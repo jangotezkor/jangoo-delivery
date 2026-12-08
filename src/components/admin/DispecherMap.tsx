@@ -1,0 +1,167 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import { Branch, Order } from '../../types';
+
+interface DispecherMapProps {
+  branches: Branch[];
+  activeOrders: Order[];
+  selectedOrderId?: string;
+  onSelectOrder?: (orderId: string) => void;
+}
+
+export const DispecherMap: React.FC<DispecherMapProps> = ({
+  branches,
+  activeOrders,
+  selectedOrderId,
+  onSelectOrder
+}) => {
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+
+    // Initialize Leaflet map centered on Buvayda tumani
+    if (!mapInstanceRef.current) {
+      const map = L.map(mapContainerRef.current, {
+        center: [40.5847, 71.0425],
+        zoom: 12,
+        zoomControl: false
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      mapInstanceRef.current = map;
+      markersLayerRef.current = L.layerGroup().addTo(map);
+    }
+
+    const map = mapInstanceRef.current;
+    const markersLayer = markersLayerRef.current;
+    if (!map || !markersLayer) return;
+
+    markersLayer.clearLayers();
+
+    // 1. Branch Markers (Green Icons)
+    branches.forEach(branch => {
+      const lat = branch.lat || 40.5847;
+      const lng = branch.lng || 71.0425;
+
+      const branchIcon = L.divIcon({
+        className: 'custom-branch-marker',
+        html: `
+          <div style="background-color: #7AC943; color: white; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(122,201,67,0.4); border: 2px solid white;">
+            🏪
+          </div>
+        `,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+
+      const marker = L.marker([lat, lng], { icon: branchIcon }).addTo(markersLayer);
+      marker.bindPopup(`
+        <div style="font-family: sans-serif; padding: 4px;">
+          <h4 style="margin: 0; font-weight: 800; font-size: 13px; color: #111;">${branch.nameUz}</h4>
+          <p style="margin: 4px 0 0 0; font-size: 11px; color: #666;">${branch.addressUz}</p>
+          <span style="display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;">Ochiq ✓</span>
+        </div>
+      `);
+    });
+
+    // 2. Active Orders Markers
+    activeOrders.forEach((order, idx) => {
+      // Offset slightly for demonstration in Buvayda villages if lat/lng missing
+      const baseLat = 40.5847 + ((idx % 5) - 2) * 0.012;
+      const baseLng = 71.0425 + (((idx * 3) % 7) - 3) * 0.015;
+      const isSelected = order.id === selectedOrderId;
+      const isDelayed = order.isDelayed || false;
+
+      const markerBg = isDelayed
+        ? '#ef4444' // Red for delayed
+        : order.status === 'delivering'
+        ? '#3b82f6' // Blue for courier in transit
+        : '#f59e0b'; // Amber for cooking / ready
+
+      const orderIcon = L.divIcon({
+        className: 'custom-order-marker',
+        html: `
+          <div style="background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}">
+            ${order.status === 'delivering' ? '🛵' : '📍'}
+          </div>
+        `,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      const marker = L.marker([baseLat, baseLng], { icon: orderIcon }).addTo(markersLayer);
+      marker.on('click', () => {
+        onSelectOrder?.(order.id);
+      });
+
+      marker.bindPopup(`
+        <div style="font-family: sans-serif; padding: 4px; min-width: 160px;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong style="color: #111; font-size: 12px;">#${order.id}</strong>
+            <span style="font-size: 10px; font-weight: 800; color: ${markerBg}; text-transform: uppercase;">${order.status}</span>
+          </div>
+          <p style="margin: 4px 0 2px 0; font-size: 11px; color: #333;"><strong>Mijoz:</strong> ${order.customerName || 'Mijoz'}</p>
+          <p style="margin: 0; font-size: 11px; color: #666;">${order.address}</p>
+          <p style="margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;">${order.total.toLocaleString()} so'm</p>
+        </div>
+      `);
+    });
+
+  }, [branches, activeOrders, selectedOrderId, onSelectOrder]);
+
+  return (
+    <div className="relative w-full h-[460px] lg:h-[580px] rounded-3xl overflow-hidden border border-gray-200 dark:border-slate-800 shadow-md">
+      <div ref={mapContainerRef} className="w-full h-full z-10" />
+
+      {/* Map Legend Overlay */}
+      <div className="absolute top-3 left-3 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-2 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-sm text-[11px] font-bold space-y-1">
+        <div className="flex items-center space-x-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#7AC943]" />
+          <span className="text-gray-800 dark:text-slate-200">Restoran Filiali</span>
+        </div>
+        <div className="flex items-center space-x-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+          <span className="text-gray-800 dark:text-slate-200">Yo'ldagi Kuryer</span>
+        </div>
+        <div className="flex items-center space-x-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+          <span className="text-red-600 dark:text-red-400">Kechikkan (Xavf 🚨)</span>
+        </div>
+      </div>
+
+      {/* Map Control Buttons */}
+      <div className="absolute bottom-3 right-3 z-20 flex flex-col space-y-1.5">
+        <button
+          type="button"
+          onClick={() => mapInstanceRef.current?.zoomIn()}
+          className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
+          title="Kattalashtirish"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => mapInstanceRef.current?.zoomOut()}
+          className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
+          title="Kichiklashtirish"
+        >
+          -
+        </button>
+        <button
+          type="button"
+          onClick={() => mapInstanceRef.current?.setView([40.5847, 71.0425], 12)}
+          className="w-8 h-8 rounded-xl bg-emerald-600 text-white shadow-md flex items-center justify-center text-xs active:scale-95"
+          title="Buvayda markaziga qaytish"
+        >
+          🎯
+        </button>
+      </div>
+    </div>
+  );
+};

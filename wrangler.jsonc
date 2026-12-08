@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jangoo-delivery",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-23",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jangoo-db",
+      "database_id": "e5bb5b9f-563c-426e-942b-f76c05dfb9b6"
+    }
+  ],
+  // BOT_TOKEN and STAFF_BOT_TOKEN are Cloudflare secrets, set with:
+  //   npx wrangler secret put BOT_TOKEN
+  //   npx wrangler secret put STAFF_BOT_TOKEN
+  "vars": {
+    "WEBAPP_URL": "https://jangoo-delivery.cartercrons.workers.dev"
+  },
+  "placement": {
+    "mode": "smart"
+  },
+  "queues": {
+    "producers": [
+      {
+        "queue": "jangoo-order-events",
+        "binding": "ORDER_QUEUE"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "jangoo-order-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5
+      }
+    ]
+  }
+}

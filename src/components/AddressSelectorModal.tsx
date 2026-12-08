@@ -1,0 +1,850 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  X, 
+  MapPin, 
+  Building, 
+  Home, 
+  CheckCircle2, 
+  Navigation, 
+  Clock, 
+  Compass, 
+  Loader2, 
+  AlertCircle,
+  ZoomIn,
+  ZoomOut,
+  Crosshair,
+  Trash2,
+  BookmarkPlus
+} from 'lucide-react';
+import L from 'leaflet';
+import { useApp } from '../context/AppContext';
+import { useTelegram } from '../hooks/useTelegram';
+import { Branch } from '../types';
+
+// Buvayda tumani MFY va qishloqlari koordinatalari
+const BUVAYDA_AREAS = [
+  { name: "Yangiqo'rg'on (Markaz)", street: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1", lat: 40.5847, lng: 71.0425 },
+  { name: "Jaloyir", street: "Buvayda tumani, Jaloyir MFY, Farg'ona yo'li, 15", lat: 40.5710, lng: 71.0250 },
+  { name: "Buvayda qishloq", street: "Buvayda tumani, Buvayda qishlog'i, Markaziy ko'cha, 44", lat: 40.5920, lng: 71.0560 },
+  { name: "Yuqori Bachqir", street: "Buvayda tumani, Yuqori Bachqir MFY, Shifokorlar ko'chasi, 12", lat: 40.6120, lng: 71.0850 },
+  { name: "Quyi Bachqir", street: "Buvayda tumani, Quyi Bachqir MFY, Maktab ko'chasi, 8", lat: 40.6030, lng: 71.0720 },
+  { name: "Qum qishloq", street: "Buvayda tumani, Qum MFY, Tinchlik ko'chasi, 22", lat: 40.5580, lng: 71.0110 },
+  { name: "Qo'ng'irot", street: "Buvayda tumani, Qo'ng'irot MFY, Dehqonlar ko'chasi, 19", lat: 40.5690, lng: 71.0650 },
+  { name: "Oqtepa", street: "Buvayda tumani, Oqtepa MFY, Yangi hayot ko'chasi, 5", lat: 40.5780, lng: 71.0340 },
+  { name: "Beshkapa", street: "Buvayda tumani, Beshkapa MFY, Bog'bonlar ko'chasi, 31", lat: 40.6210, lng: 71.0990 },
+  { name: "Alchazor", street: "Buvayda tumani, Alchazor MFY, Bahor ko'chasi, 17", lat: 40.5950, lng: 71.0280 },
+  { name: "Dodxox", street: "Buvayda tumani, Dodxox MFY, Guliston ko'chasi, 9", lat: 40.5890, lng: 71.0720 },
+  { name: "Shakar", street: "Buvayda tumani, Shakar MFY, Do'stlik ko'chasi, 14", lat: 40.5750, lng: 71.0520 }
+];
+
+// Quick landmark suggestion chips
+const QUICK_LANDMARKS = [
+  "🏫 1-maktab ro'parasi",
+  "🛒 Dehqon bozori / Do'kon yonida",
+  "🕌 Masjid yaqinida",
+  "🏥 Poliklinika ro'parasi",
+  "🚦 Buvayda chorrahasi",
+  "🛑 Bosh bekat yonida",
+  "🚪 Sariq darvoza",
+  "🏢 Yangi ko'p qavatli bino"
+];
+
+export const AddressSelectorModal: React.FC = () => {
+  const { 
+    isAddressModalOpen, 
+    setIsAddressModalOpen, 
+    lang, 
+    deliveryType, 
+    setDeliveryType,
+    selectedAddress, 
+    setSelectedAddress,
+    selectedBranch, 
+    setSelectedBranch,
+    branches,
+    user,
+    addSavedAddress,
+    deleteSavedAddress,
+    setDefaultAddress
+  } = useApp();
+  const { hapticImpact, hapticNotification } = useTelegram();
+
+  // Address and detailed orientation states
+  const [streetAddress, setStreetAddress] = useState(selectedAddress || "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1");
+  const [landmark, setLandmark] = useState('');
+  const [apartment, setApartment] = useState('');
+  const [entrance, setEntrance] = useState('');
+  const [floor, setFloor] = useState('');
+  const [intercom, setIntercom] = useState('');
+  const [courierNote, setCourierNote] = useState('');
+  const [addressTag, setAddressTag] = useState<'Uy' | 'Ish' | 'Boshqa'>('Uy');
+  const [saveForFuture, setSaveForFuture] = useState<boolean>(false);
+  
+  // Geolocation and map states (Buvayda markazi koordinatalari)
+  const [isLocating, setIsLocating] = useState(false);
+  const [gpsCoordinates, setGpsCoordinates] = useState<{ lat: number; lng: number }>({ lat: 40.5847, lng: 71.0425 });
+  const [geoSuccessMessage, setGeoSuccessMessage] = useState<string | null>(null);
+  const [geoErrorMessage, setGeoErrorMessage] = useState<string | null>(null);
+  
+  const [selectedBranchLocal, setSelectedBranchLocal] = useState<Branch>(selectedBranch || branches[0]);
+
+  // Leaflet map refs
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+
+  // Sync initial address
+  useEffect(() => {
+    if (selectedAddress) {
+      setStreetAddress(selectedAddress);
+    }
+  }, [selectedAddress]);
+
+  // Reverse Geocoding helper
+  const reverseGeocode = async (lat: number, lng: number) => {
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+        { headers: { 'Accept-Language': 'uz,ru,en' } }
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const addr = data.address || {};
+        const road = addr.road || addr.street || addr.neighbourhood || addr.suburb || '';
+        const house = addr.house_number ? `, ${addr.house_number}-uy` : '';
+        const district = addr.city_district || addr.district || addr.county || 'Buvayda tumani';
+
+        if (road) {
+          const formatted = `${district}, ${road}${house}`.trim();
+          setStreetAddress(formatted);
+          setGeoSuccessMessage(`Xaritadan belgilandi: ${formatted}`);
+        } else if (data.display_name) {
+          const short = data.display_name.split(',').slice(0, 3).join(', ');
+          setStreetAddress(short);
+          setGeoSuccessMessage(`Xaritadan belgilandi: ${short}`);
+        }
+      }
+    } catch (e) {
+      console.error("Reverse geocoding error:", e);
+    }
+  };
+
+  // Initialize Leaflet Map
+  useEffect(() => {
+    if (!isAddressModalOpen || deliveryType !== 'delivery' || !mapContainerRef.current) return;
+
+    // Small delay to ensure container is rendered and sized in DOM
+    const timer = setTimeout(() => {
+      if (!mapContainerRef.current) return;
+
+      // If already initialized, remove old instance
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+
+      const initialLat = gpsCoordinates.lat || 40.5847;
+      const initialLng = gpsCoordinates.lng || 71.0425;
+
+      // Create custom sharp SVG pin icon with Jangoo Delivery branding (Scooter & Brand colors)
+      const customPinIcon = L.divIcon({
+        className: 'custom-leaflet-marker',
+        html: `
+          <div style="position: relative; transform: translate(-50%, -100%); cursor: grab;">
+            <div style="position: absolute; left: 50%; top: 22px; width: 34px; height: 34px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(16, 185, 129, 0.35); animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
+            <div style="width: 44px; height: 44px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border: 3px solid #ffffff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 6px 18px rgba(5, 150, 105, 0.5); display: flex; align-items: center; justify-content: center;">
+              <div style="transform: rotate(45deg); display: flex; align-items: center; justify-content: center;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="18.5" cy="17.5" r="3.5"/>
+                  <circle cx="5.5" cy="17.5" r="3.5"/>
+                  <circle cx="15" cy="5" r="1"/>
+                  <path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
+                </svg>
+              </div>
+            </div>
+            <div style="width: 20px; height: 6px; background: rgba(0,0,0,0.35); border-radius: 50%; margin: 2px auto 0 auto; filter: blur(2px);"></div>
+          </div>
+        `,
+        iconSize: [44, 52],
+        iconAnchor: [22, 52],
+      });
+
+      const map = L.map(mapContainerRef.current, {
+        center: [initialLat, initialLng],
+        zoom: 16,
+        zoomControl: false,
+        attributionControl: false
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+      }).addTo(map);
+
+      // Add draggable target marker
+      const marker = L.marker([initialLat, initialLng], {
+        icon: customPinIcon,
+        draggable: true,
+      }).addTo(map);
+
+      // Add Branch markers on map with restaurant pin
+      const branchCoords: Record<string, [number, number]> = {
+        'b-buv-markaz': [40.5847, 71.0425],
+        'b-jaloyir': [40.5710, 71.0250],
+        'b-bachqir': [40.6120, 71.0850],
+        'b-qumtepa': [40.5580, 71.0110]
+      };
+
+      const branchPinIcon = L.divIcon({
+        className: 'custom-branch-marker',
+        html: `
+          <div style="position: relative; transform: translate(-50%, -100%); cursor: pointer;">
+            <div style="width: 36px; height: 36px; background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%); border: 2.5px solid #ffffff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45); display: flex; align-items: center; justify-content: center;">
+              <div style="transform: rotate(45deg); display: flex; align-items: center; justify-content: center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+                  <path d="M7 2v20"/>
+                  <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+                </svg>
+              </div>
+            </div>
+            <div style="width: 16px; height: 5px; background: rgba(0,0,0,0.25); border-radius: 50%; margin: 2px auto 0 auto; filter: blur(2px);"></div>
+          </div>
+        `,
+        iconSize: [36, 43],
+        iconAnchor: [18, 43],
+      });
+
+      branches.forEach(b => {
+        const coords = branchCoords[b.id] || [40.5847, 71.0425];
+        const bMarker = L.marker(coords, { icon: branchPinIcon }).addTo(map);
+        bMarker.bindTooltip(`<b>${b.nameUz}</b><br/><span style="color:#059669;">● ${b.isOpen ? 'Ochiq' : 'Yopiq'}</span>`, {
+          permanent: false,
+          direction: 'top',
+          offset: [0, -43]
+        });
+      });
+
+      markerRef.current = marker;
+      mapInstanceRef.current = map;
+
+      // Marker Drag Event
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        setGpsCoordinates({ lat: pos.lat, lng: pos.lng });
+        reverseGeocode(pos.lat, pos.lng);
+        hapticImpact('light');
+      });
+
+      // Map Click Event to move marker
+      map.on('click', (e) => {
+        const { lat, lng } = e.latlng;
+        marker.setLatLng([lat, lng]);
+        setGpsCoordinates({ lat, lng });
+        reverseGeocode(lat, lng);
+        hapticImpact('light');
+      });
+
+      // Invalidate size to ensure tiles render properly
+      map.invalidateSize();
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, [isAddressModalOpen, deliveryType]);
+
+  if (!isAddressModalOpen) return null;
+
+  // Real GPS Geolocation detection
+  const handleDetectLocation = () => {
+    if (!navigator.geolocation) {
+      setGeoErrorMessage(lang === 'uz' ? "Brauzeringiz geolokatsiyani qo'llab-quvvatlamaydi" : "Геолокация не поддерживается вашим браузером");
+      return;
+    }
+
+    setIsLocating(true);
+    setGeoErrorMessage(null);
+    setGeoSuccessMessage(null);
+    hapticImpact('medium');
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        setGpsCoordinates({ lat: latitude, lng: longitude });
+
+        // Update map position and marker
+        if (mapInstanceRef.current && markerRef.current) {
+          mapInstanceRef.current.setView([latitude, longitude], 17, { animate: true });
+          markerRef.current.setLatLng([latitude, longitude]);
+        }
+
+        await reverseGeocode(latitude, longitude);
+        setIsLocating(false);
+        hapticNotification('success');
+      },
+      (error) => {
+        setIsLocating(false);
+        let msg = lang === 'uz' ? "Geolokatsiyaga ruxsat berilmadi yoki aniqlab bo'lmadi" : "Не удалось определить местоположение";
+        if (error.code === error.PERMISSION_DENIED) {
+          msg = lang === 'uz' ? "Brauzeringizda geolokatsiyaga ruxsat bering" : "Разрешите доступ к геолокации в браузере";
+        }
+        setGeoErrorMessage(msg);
+        hapticNotification('error');
+      },
+      { timeout: 10000, enableHighAccuracy: true }
+    );
+  };
+
+  // Quick Area Select (Buvayda)
+  const handleSelectDistrict = (item: typeof BUVAYDA_AREAS[0]) => {
+    setStreetAddress(item.street);
+    setGpsCoordinates({ lat: item.lat, lng: item.lng });
+    setGeoSuccessMessage(`${item.name} hududi tanlandi`);
+    setGeoErrorMessage(null);
+    hapticImpact('light');
+
+    if (mapInstanceRef.current && markerRef.current) {
+      mapInstanceRef.current.setView([item.lat, item.lng], 16, { animate: true });
+      markerRef.current.setLatLng([item.lat, item.lng]);
+    }
+  };
+
+  // Zoom controls
+  const handleZoomIn = () => {
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.zoomIn();
+    }
+  };
+
+  const handleZoomOut = () => {
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.zoomOut();
+    }
+  };
+
+  const handleRecenter = () => {
+    if (mapInstanceRef.current && markerRef.current) {
+      mapInstanceRef.current.setView([gpsCoordinates.lat, gpsCoordinates.lng], 17, { animate: true });
+      markerRef.current.setLatLng([gpsCoordinates.lat, gpsCoordinates.lng]);
+    }
+  };
+
+  // Append landmark chip
+  const handleAddLandmark = (lm: string) => {
+    const clean = lm.replace(/^[^\w\s\u0400-\u04FF]+/, '').trim();
+    if (!landmark) {
+      setLandmark(clean);
+    } else if (!landmark.includes(clean)) {
+      setLandmark(prev => `${prev}, ${clean}`);
+    }
+    hapticImpact('light');
+  };
+
+  // Save address logic
+  const handleSave = () => {
+    hapticImpact('heavy');
+    if (deliveryType === 'delivery') {
+      let fullAddr = streetAddress.trim();
+      if (apartment) fullAddr += `, ${apartment}-xonadon`;
+      if (entrance) fullAddr += `, ${entrance}-podezd`;
+      if (floor) fullAddr += `, ${floor}-qavat`;
+      if (landmark) fullAddr += ` (Mo'ljal: ${landmark.trim()})`;
+
+      if (saveForFuture && fullAddr) {
+        addSavedAddress({
+          title: addressTag,
+          address: streetAddress.trim(),
+          apartment: apartment || undefined,
+          entrance: entrance || undefined,
+          floor: floor || undefined,
+          isDefault: true
+        });
+      }
+
+      setSelectedAddress(fullAddr);
+    } else {
+      setSelectedBranch(selectedBranchLocal);
+    }
+    setIsAddressModalOpen(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div 
+        className="absolute inset-0"
+        onClick={() => setIsAddressModalOpen(false)}
+      />
+
+      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom duration-200">
+        
+        {/* Header */}
+        <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+              <MapPin className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-black text-base text-gray-900 dark:text-white">
+                {lang === 'uz' ? 'Yetkazish manzilini belgilash' : 'Указать адрес доставки'}
+              </h3>
+              <p className="text-[11px] text-gray-500 dark:text-slate-400">Interaktiv xarita va aniq mo'ljal</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setIsAddressModalOpen(false)}
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Delivery / Pickup Tab Switcher */}
+        <div className="p-3 pb-2 bg-white dark:bg-slate-900">
+          <div className="p-1 bg-gray-100 dark:bg-slate-800 rounded-2xl flex">
+            <button
+              onClick={() => setDeliveryType('delivery')}
+              className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
+                deliveryType === 'delivery'
+                  ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/20'
+                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white'
+              }`}
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>{lang === 'uz' ? 'Yetkazib berish (Kuryer)' : 'Доставка курьером'}</span>
+            </button>
+            <button
+              onClick={() => setDeliveryType('pickup')}
+              className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
+                deliveryType === 'pickup'
+                  ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/20'
+                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white'
+              }`}
+            >
+              <Building className="w-3.5 h-3.5" />
+              <span>{lang === 'uz' ? 'Olib ketish (Restoran)' : 'Самовывоз'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Body */}
+        <div className="overflow-y-auto no-scrollbar p-4 space-y-4 flex-1">
+          {deliveryType === 'delivery' ? (
+            <>
+              {/* REAL INTERACTIVE LEAFLET MAP */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-slate-300">
+                  <span className="flex items-center space-x-1">
+                    <span>Xaritadan joylashuvni tanlang (Pinni suring yoki bosing)</span>
+                  </span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                    Jonli Xarita
+                  </span>
+                </div>
+
+                <div className="relative h-56 rounded-2xl overflow-hidden border-2 border-emerald-500/40 shadow-md">
+                  {/* Map DOM Element */}
+                  <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+                  {/* On-Map Floating Controls */}
+                  <div className="absolute right-3 top-3 z-10 flex flex-col space-y-1.5 shadow-md">
+                    <button
+                      type="button"
+                      onClick={handleZoomIn}
+                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-slate-900/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-emerald-50 transition-colors border border-gray-200 dark:border-slate-700 shadow-xs"
+                      title="Yaqinlashtirish (+)"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleZoomOut}
+                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-slate-900/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-emerald-50 transition-colors border border-gray-200 dark:border-slate-700 shadow-xs"
+                      title="Uzoqlashtirish (-)"
+                    >
+                      <ZoomOut className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRecenter}
+                      className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black hover:bg-emerald-700 transition-colors shadow-xs"
+                      title="Pinga markazlashtirish"
+                    >
+                      <Crosshair className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Top-left Helper Pill */}
+                  <div className="absolute left-3 top-3 z-10 px-2.5 py-1 rounded-xl bg-slate-900/85 backdrop-blur-md text-[10px] font-bold text-white shadow-md border border-slate-700 flex items-center space-x-1">
+                    <MapPin className="w-3 h-3 text-emerald-400" />
+                    <span>{gpsCoordinates ? `${gpsCoordinates.lat.toFixed(4)}, ${gpsCoordinates.lng.toFixed(4)}` : 'Buvayda Markaz'}</span>
+                  </div>
+
+                  {/* Bottom Delivery Estimation Pill */}
+                  <div className="absolute left-3 bottom-3 z-10 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-[10px] font-black text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 shadow-sm flex items-center space-x-1">
+                    <Clock className="w-3 h-3" />
+                    <span>Yetkazish: 25-35 daqiqa</span>
+                  </div>
+                </div>
+
+                {/* GPS Auto-detect Button */}
+                <button
+                  type="button"
+                  onClick={handleDetectLocation}
+                  disabled={isLocating}
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black text-xs shadow-md shadow-emerald-700/20 flex items-center justify-center space-x-2 transition-all active:scale-98 disabled:opacity-60"
+                >
+                  {isLocating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{lang === 'uz' ? 'Sun\'iy yo\'ldosh orqali aniqlanmoqda...' : 'Определяем местоположение...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Compass className="w-4 h-4 animate-pulse" />
+                      <span>{lang === 'uz' ? '📍 Hozirgi joylashuvimni aniqlash (GPS)' : '📍 Определить мое местоположение (GPS)'}</span>
+                    </>
+                  )}
+                </button>
+
+                {geoSuccessMessage && (
+                  <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center space-x-2 text-emerald-800 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate">{geoSuccessMessage}</span>
+                  </div>
+                )}
+
+                {geoErrorMessage && (
+                  <div className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl flex items-center space-x-2 text-red-600 dark:text-red-400 text-xs font-semibold animate-in fade-in">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{geoErrorMessage}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Buvayda Areas Quick Selector */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  {lang === 'uz' ? 'Buvayda tuman qishloqlari va MFY (Tezkor o\'tish)' : 'Села и махалли Бувайдинского района'}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {BUVAYDA_AREAS.map((dist) => (
+                    <button
+                      key={dist.name}
+                      type="button"
+                      onClick={() => handleSelectDistrict(dist)}
+                      className="px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-800 dark:text-slate-200 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-slate-700"
+                    >
+                      📍 {dist.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* DETAILED ADDRESS INPUTS (HIGH CONTRAST & FULLY EDITABLE) */}
+              <div className="space-y-3 pt-1 border-t border-gray-100 dark:border-slate-800">
+                
+                {/* 1. Street and House Input */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-black text-gray-900 dark:text-slate-100 uppercase tracking-wider">
+                      {lang === 'uz' ? "Ko'cha, uy va mo'ljal (Qo'lda yozish)" : 'Улица, дом и ориентир'}
+                    </label>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      Erkin tahrirlash ✍️
+                    </span>
+                  </div>
+                  
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={streetAddress}
+                      onChange={(e) => setStreetAddress(e.target.value)}
+                      placeholder={lang === 'uz' ? "Masalan: Yangiqo'rg'on shoh ko'chasi, 24-uy (yoki mo'ljal)" : 'Например: Бувайда, ул. Мустакиллик, 24'}
+                      className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-500 dark:border-emerald-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 shadow-xs"
+                      required
+                    />
+                    <MapPin className="w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    
+                    {streetAddress && (
+                      <button
+                        type="button"
+                        onClick={() => setStreetAddress('')}
+                        className="w-6 h-6 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 absolute right-3 top-1/2 -translate-y-1/2 hover:text-gray-900 dark:hover:text-white"
+                        title="Tozalash"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. DEDICATED PROMINENT LANDMARK (MO'LJAL) FIELD */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-black text-gray-900 dark:text-slate-100 uppercase tracking-wider">
+                      {lang === 'uz' ? 'Mo\'ljal (Orientir - Kuryer oson topishi uchun)' : 'Ориентир для курьера'}
+                    </label>
+                    <span className="text-[10px] text-amber-700 dark:text-amber-400 font-extrabold bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
+                      Muhim 📍
+                    </span>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={landmark}
+                    onChange={(e) => setLandmark(e.target.value)}
+                    placeholder={lang === 'uz' ? "Masalan: 1-maktab ro'parasi, Buvayda markaziy bozori yonidagi do'kon" : 'Например: напротив школы №1, возле базара Бувайда'}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-amber-500 dark:border-amber-500/80 text-xs font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-amber-600 focus:ring-2 focus:ring-amber-400/20 shadow-xs"
+                  />
+
+                  {/* Quick Landmark Chips */}
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {QUICK_LANDMARKS.map((lm) => (
+                      <button
+                        key={lm}
+                        type="button"
+                        onClick={() => handleAddLandmark(lm)}
+                        className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
+                      >
+                        {lm}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. Sub-inputs: Flat, Entrance, Floor, Intercom */}
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    Xonadon, Yo'lak, Qavat va Domofon
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    <div>
+                      <input
+                        type="text"
+                        value={apartment}
+                        onChange={(e) => setApartment(e.target.value)}
+                        placeholder="Xonadon"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                      />
+                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Xonadon</span>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        value={entrance}
+                        onChange={(e) => setEntrance(e.target.value)}
+                        placeholder="Podezd"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                      />
+                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Podezd</span>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        value={floor}
+                        onChange={(e) => setFloor(e.target.value)}
+                        placeholder="Qavat"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                      />
+                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Qavat</span>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        value={intercom}
+                        onChange={(e) => setIntercom(e.target.value)}
+                        placeholder="Domofon"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                      />
+                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Domofon</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Note for Courier & Address Tag (Uy/Ish/Boshqa - UberEatsClone NewAddressView) */}
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                    {lang === 'uz' ? 'Kuryer uchun qo\'shimcha izoh' : 'Комментарий для курьера'}
+                  </label>
+                  <input
+                    type="text"
+                    value={courierNote}
+                    onChange={(e) => setCourierNote(e.target.value)}
+                    placeholder={lang === 'uz' ? "Masalan: Eshik qo'ng'irog'i buzilgan, yetib kelgach telefon qiling" : 'Например: звонок не работает, позвоните'}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-semibold text-gray-900 dark:text-white focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                  />
+                </div>
+
+                {/* Address Label & Save Toggle */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center space-x-1.5">
+                    {(['Uy', 'Ish', 'Boshqa'] as const).map(tag => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setAddressTag(tag)}
+                        className={`px-3 py-1 rounded-xl text-[11px] font-black transition-all ${
+                          addressTag === tag
+                            ? 'bg-[#7AC943] text-white shadow-xs'
+                            : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {tag === 'Uy' ? '🏠 Uy' : tag === 'Ish' ? '💼 Ish' : '📍 Boshqa'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSaveForFuture(!saveForFuture)}
+                    className={`px-3 py-1 rounded-xl text-[11px] font-bold flex items-center space-x-1 border transition-all ${
+                      saveForFuture
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    <span>{saveForFuture ? 'Saqlanadi ✓' : 'Manzilni saqlash'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Saved Addresses Quick Select */}
+              {user.savedAddresses && user.savedAddresses.length > 0 && (
+                <div className="pt-2 border-t border-gray-100 dark:border-slate-800">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                    {lang === 'uz' ? 'Saqlangan manzillar' : 'Сохраненные адреса'}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {user.savedAddresses.map((addr) => {
+                      const isCurrent = streetAddress.includes(addr.address) || streetAddress === addr.address;
+                      return (
+                        <div
+                          key={addr.id}
+                          onClick={() => {
+                            setStreetAddress(addr.address);
+                            setDefaultAddress(addr.id);
+                          }}
+                          className={`p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
+                            isCurrent
+                              ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
+                              : 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-800 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2 min-w-0">
+                            <div className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 shadow-2xs flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                              {addr.title === 'Uy' ? <Home className="w-3.5 h-3.5" /> : <Building className="w-3.5 h-3.5" />}
+                            </div>
+                            <div className="truncate">
+                              <p className="text-xs font-bold truncate">
+                                {addr.title} {addr.isDefault && <span className="text-[9px] text-[#7AC943]">★</span>}
+                              </p>
+                              <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">{addr.address}</p>
+                            </div>
+                          </div>
+                          {user.savedAddresses.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                deleteSavedAddress(addr.id);
+                              }}
+                              className="p-1 text-gray-400 hover:text-red-500 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Pickup Branch List */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                  {lang === 'uz' ? 'Olib ketish uchun filialni tanlang' : 'Выберите филиал для самовывоза'}
+                </label>
+                <div className="space-y-2.5">
+                  {branches.map((b) => {
+                    const isSelected = selectedBranchLocal.id === b.id;
+                    return (
+                      <div
+                        key={b.id}
+                        onClick={() => setSelectedBranchLocal(b)}
+                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start justify-between ${
+                          isSelected
+                            ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-xs ring-1 ring-emerald-500/20'
+                            : 'border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 hover:bg-gray-100/50 dark:hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <div className="flex items-start space-x-3">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected 
+                              ? 'bg-emerald-600 text-white' 
+                              : 'bg-white dark:bg-slate-700 border border-gray-200 dark:border-slate-600 text-emerald-600 dark:text-emerald-400'
+                          }`}>
+                            <Building className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-bold text-gray-900 dark:text-white">
+                              {lang === 'uz' ? b.nameUz : b.nameRu}
+                            </h4>
+                            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                              {lang === 'uz' ? b.addressUz : b.addressRu}
+                            </p>
+                            <div className="flex items-center space-x-3 text-[11px] text-gray-400 dark:text-slate-500 mt-1.5 font-medium">
+                              <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <Clock className="w-3 h-3" />
+                                <span>{b.workHours}</span>
+                              </span>
+                              <span>&bull;</span>
+                              <span>{b.distance}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="p-4 border-t border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex space-x-2">
+          <button
+            type="button"
+            onClick={() => setIsAddressModalOpen(false)}
+            className="flex-1 py-3.5 rounded-2xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="flex-2 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-emerald-700/20 flex items-center justify-center space-x-2"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{lang === 'uz' ? 'Manzilni tasdiqlash' : 'Подтвердить адрес'}</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  );
+};

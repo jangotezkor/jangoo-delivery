@@ -1,0 +1,277 @@
+import React, { useState, useEffect } from 'react';
+import { X, Plus, Minus, Check, Flame, Weight, Heart, MessageSquare, Trash2 } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { ProductSize, ProductAddon } from '../types';
+
+export const ProductDetailModal: React.FC = () => {
+  const { 
+    activeProductModal, 
+    setActiveProductModal, 
+    lang, 
+    addToCart, 
+    favoriteProductIds, 
+    toggleFavoriteProduct,
+    isAdminLoggedIn,
+    deleteProduct
+  } = useApp();
+  
+  const [selectedSize, setSelectedSize] = useState<ProductSize | undefined>(undefined);
+  const [selectedAddons, setSelectedAddons] = useState<ProductAddon[]>([]);
+  const [quantity, setQuantity] = useState(1);
+  const [remarks, setRemarks] = useState('');
+
+  useEffect(() => {
+    if (activeProductModal) {
+      setSelectedSize(activeProductModal.sizes ? activeProductModal.sizes[0] : undefined);
+      setSelectedAddons([]);
+      setQuantity(1);
+      setRemarks('');
+    }
+  }, [activeProductModal]);
+
+  if (!activeProductModal) return null;
+
+  const isFav = favoriteProductIds.includes(activeProductModal.id);
+
+  const toggleAddon = (addon: ProductAddon) => {
+    setSelectedAddons(prev => {
+      const exists = prev.some(a => a.id === addon.id);
+      if (exists) {
+        return prev.filter(a => a.id !== addon.id);
+      } else {
+        return [...prev, addon];
+      }
+    });
+  };
+
+  const unitPrice = activeProductModal.price + 
+    (selectedSize ? selectedSize.priceDelta : 0) + 
+    selectedAddons.reduce((sum, a) => sum + a.price, 0);
+
+  const totalPrice = unitPrice * quantity;
+
+  const handleAddToCart = () => {
+    addToCart(activeProductModal, selectedSize, selectedAddons, quantity, remarks);
+    setActiveProductModal(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      {/* Click outside backdrop */}
+      <div 
+        className="absolute inset-0" 
+        onClick={() => setActiveProductModal(null)} 
+      />
+
+      {/* Modal Card / Bottom Sheet */}
+      <div className="relative z-10 w-full max-w-lg max-h-[90vh] bg-white dark:bg-[#242526] rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-[#3A3B3C] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+        
+        {/* Top Action Buttons: Delete (Admin) + Favorite + Close */}
+        <div className="absolute top-4 right-4 z-20 flex items-center space-x-2">
+          {isAdminLoggedIn && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm(`Haqiqatan ham "${activeProductModal.titleUz}" taomini butunlay o'chirmoqchimisiz?`)) {
+                  deleteProduct(activeProductModal.id);
+                  setActiveProductModal(null);
+                }
+              }}
+              className="px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white shadow-md flex items-center space-x-1 text-xs font-bold active:scale-90 transition-transform"
+              title="Taomni o'chirish"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>O'chirish</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => toggleFavoriteProduct(activeProductModal.id)}
+            className="w-9 h-9 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md shadow-md flex items-center justify-center active:scale-90 transition-transform"
+          >
+            <Heart className={`w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-slate-200'}`} />
+          </button>
+          <button
+            onClick={() => setActiveProductModal(null)}
+            className="w-9 h-9 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md shadow-md flex items-center justify-center text-gray-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 active:scale-90 transition-transform"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="overflow-y-auto no-scrollbar pb-24">
+          {/* Header Image */}
+          <div className="relative w-full h-56 sm:h-64 bg-gray-100 dark:bg-slate-800">
+            <img
+              src={activeProductModal.image}
+              alt={activeProductModal.titleUz}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+          </div>
+
+          <div className="p-5">
+            {/* Title & Metadata */}
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white leading-tight">
+                  {lang === 'uz' ? activeProductModal.titleUz : activeProductModal.titleRu}
+                </h2>
+                <div className="flex items-center space-x-3 text-xs text-gray-500 dark:text-slate-400 mt-1.5">
+                  {activeProductModal.weight && (
+                    <span className="flex items-center space-x-1">
+                      <Weight className="w-3.5 h-3.5 text-gray-400 dark:text-slate-500" />
+                      <span>{activeProductModal.weight}</span>
+                    </span>
+                  )}
+                  {activeProductModal.calories && (
+                    <span className="flex items-center space-x-1 text-amber-600 dark:text-amber-400 font-semibold">
+                      <Flame className="w-3.5 h-3.5" />
+                      <span>{activeProductModal.calories} kcal</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Description */}
+            <p className="text-sm text-gray-600 dark:text-slate-300 mt-3 leading-relaxed">
+              {lang === 'uz' ? activeProductModal.descriptionUz : activeProductModal.descriptionRu}
+            </p>
+
+            {/* Size Options (if available) */}
+            {activeProductModal.sizes && activeProductModal.sizes.length > 0 && (
+              <div className="mt-5">
+                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                  {lang === 'uz' ? "O'lchamni tanlang" : 'Выберите размер'}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {activeProductModal.sizes.map((size) => {
+                    const isSelected = selectedSize?.id === size.id;
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        onClick={() => setSelectedSize(size)}
+                        className={`p-2.5 rounded-xl border text-center transition-all ${
+                          isSelected
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold shadow-xs'
+                            : 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-700 dark:text-slate-300 font-medium hover:bg-gray-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="text-xs">{lang === 'uz' ? size.nameUz : size.nameRu}</div>
+                        {size.priceDelta > 0 && (
+                          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">
+                            +{size.priceDelta.toLocaleString()} so'm
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Addons / Toppings (if available) */}
+            {activeProductModal.addons && activeProductModal.addons.length > 0 && (
+              <div className="mt-5">
+                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                  {lang === 'uz' ? "Qo'shimchalar va souslar" : 'Добавки и соусы'}
+                </label>
+                <div className="space-y-2">
+                  {activeProductModal.addons.map((addon) => {
+                    const isChecked = selectedAddons.some(a => a.id === addon.id);
+                    return (
+                      <div
+                        key={addon.id}
+                        onClick={() => toggleAddon(addon)}
+                        className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                          isChecked
+                            ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 dark:border-emerald-500'
+                            : 'border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 hover:bg-gray-100/50 dark:hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors ${
+                            isChecked
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600'
+                          }`}>
+                            {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </div>
+                          <span className="text-xs font-semibold text-gray-800 dark:text-slate-200">
+                            {lang === 'uz' ? addon.nameUz : addon.nameRu}
+                          </span>
+                        </div>
+                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          +{addon.price.toLocaleString()} so'm
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Dish Remarks / Izoh (UberEatsClone DishView feature) */}
+            <div className="mt-5">
+              <label className="flex items-center space-x-1.5 text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                <MessageSquare className="w-3.5 h-3.5 text-[#7AC943]" />
+                <span>{lang === 'uz' ? 'Oshxona uchun izoh (ixtiyoriy)' : 'Примечание для кухни (необязательно)'}</span>
+              </label>
+              <textarea
+                rows={2}
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                placeholder={lang === 'uz' ? "Masalan: Piyozsiz, achchiq sous ko'proq soling..." : 'Например: без лука, больше соуса...'}
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-[#18191A] border border-gray-200 dark:border-[#3A3B3C] text-xs font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-hidden focus:border-[#7AC943]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Sticky Bottom Actions Bar */}
+        <div className="absolute bottom-0 left-0 right-0 p-4 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center space-x-3">
+          {activeProductModal.inStock === false ? (
+            <div className="w-full py-3.5 px-4 bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 font-extrabold text-sm rounded-2xl text-center border border-gray-200 dark:border-slate-700">
+              {lang === 'uz' ? "Ushbu taom vaqtincha tugagan (Stop-list)" : "Блюдо временно недоступно (Стоп-лист)"}
+            </div>
+          ) : (
+            <>
+              {/* Quantity Stepper */}
+              <div className="flex items-center space-x-2 bg-gray-100 dark:bg-slate-800 rounded-2xl p-1.5 shrink-0">
+                <button
+                  onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                  disabled={quantity <= 1}
+                  className="w-8 h-8 rounded-xl bg-white dark:bg-slate-700 disabled:opacity-40 text-gray-800 dark:text-slate-100 shadow-xs flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="font-extrabold text-sm w-5 text-center text-gray-900 dark:text-white">
+                  {quantity}
+                </span>
+                <button
+                  onClick={() => setQuantity(q => q + 1)}
+                  className="w-8 h-8 rounded-xl bg-white dark:bg-slate-700 text-gray-800 dark:text-slate-100 shadow-xs flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Add to Cart Submit Button */}
+              <button
+                onClick={handleAddToCart}
+                className="flex-1 py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-emerald-700/20 flex items-center justify-between"
+              >
+                <span>{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
+                <span>{totalPrice.toLocaleString()} {lang === 'uz' ? "so'm" : 'сум'}</span>
+              </button>
+            </>
+          )}
+        </div>
+
+      </div>
+    </div>
+  );
+};

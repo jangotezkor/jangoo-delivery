@@ -1,0 +1,2512 @@
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { 
+  Language, 
+  Theme,
+  AppRole,
+  CategoryId, 
+  Category,
+  StaffAccount,
+  Product, 
+  ProductSize, 
+  ProductAddon, 
+  CartItem, 
+  Order, 
+  OrderStatus,
+  Branch, 
+  UserProfile, 
+  Story,
+  PromoBanner,
+  AppSettings,
+  PromoCode,
+  AuditLog,
+  ProfitForecast,
+  SavedCard,
+  AdvancedFilterState
+} from '../types';
+import { 
+  CATEGORIES, 
+  BRANCHES, 
+  PRODUCTS, 
+  MOCK_CUSTOMERS, 
+  PROMO_BANNERS, 
+  STORIES, 
+  MOCK_STAFF_ACCOUNTS 
+} from '../data/mockData';
+import { useTelegram } from '../hooks/useTelegram';
+
+export interface PromoState {
+  code: string;
+  discountPercent?: number;
+  discountFixed?: number;
+}
+
+export interface CustomerData {
+  id: number | string;
+  name: string;
+  phone: string;
+  username: string;
+  coins: number;
+  totalSpent: number;
+  ordersCount: number;
+  isBlocked: boolean;
+  registeredAt: string;
+}
+
+export const ADMIN_CREDENTIALS = {
+  login: 'Jangoenter',
+  pass: 'Jangojony03'
+};
+
+interface AppContextType {
+  // Localization & Theme & Role
+  lang: Language;
+  setLang: (lang: Language) => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+  toggleTheme: () => void;
+  currentRole: AppRole;
+  setCurrentRole: (role: AppRole) => void;
+
+  // Staff & Admin Auth
+  isAdminLoggedIn: boolean;
+  authenticatedStaff: StaffAccount | null;
+  loginAdmin: (login: string, pass: string) => Promise<boolean> | boolean;
+  loginStaff: (login: string, pass: string) => Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }>;
+  logoutToCustomer: () => void;
+  isStaffLoginModalOpen: boolean;
+  setIsStaffLoginModalOpen: (open: boolean) => void;
+  staffLoginTargetRole: AppRole | null;
+  setStaffLoginTargetRole: (role: AppRole | null) => void;
+
+  // Categories (Editable by Admin)
+  categories: Category[];
+  addCategory: (cat: Category) => void;
+  updateCategory: (cat: Category) => void;
+  deleteCategory: (catId: string) => void;
+
+  // Staff Accounts (Generated & managed by Admin)
+  staffAccounts: StaffAccount[];
+  addStaffAccount: (acc: Omit<StaffAccount, 'id' | 'createdAt'>) => StaffAccount;
+  updateStaffAccount: (acc: StaffAccount) => void;
+  deleteStaffAccount: (id: string) => void;
+  toggleStaffAccountStatus: (id: string) => void;
+
+  // Active Customer Tab
+  activeTab: 'menu' | 'orders' | 'cart' | 'promos' | 'profile';
+  setActiveTab: (tab: 'menu' | 'orders' | 'cart' | 'promos' | 'profile') => void;
+  selectedCategory: CategoryId;
+  setSelectedCategory: (cat: CategoryId) => void;
+
+  // Cart
+  cart: CartItem[];
+  addToCart: (product: Product, size?: ProductSize, addons?: ProductAddon[], quantity?: number, remarks?: string) => void;
+  updateQuantity: (cartItemId: string, delta: number) => void;
+  removeFromCart: (cartItemId: string) => void;
+  clearCart: () => void;
+  getItemQuantity: (productId: string) => number;
+  cartCount: number;
+  cartSubtotal: number;
+  discountAmount: number;
+  deliveryFee: number;
+  cartTotal: number;
+
+  // Delivery / Branch selection
+  deliveryType: 'delivery' | 'pickup';
+  setDeliveryType: (type: 'delivery' | 'pickup') => void;
+  selectedAddress: string;
+  setSelectedAddress: (addr: string) => void;
+  selectedBranch: Branch;
+  setSelectedBranch: (branch: Branch) => void;
+
+  // Promos
+  appliedPromo: PromoState | null;
+  applyPromoCode: (code: string) => boolean;
+  removePromoCode: () => void;
+
+  // Global Products State (editable by Restaurant & Admin)
+  products: Product[];
+  toggleProductStock: (productId: string) => void;
+  updateProductPrice: (productId: string, newPrice: number) => void;
+  updateProduct: (updated: Product) => void;
+  addProduct: (newProd: Product) => void;
+  deleteProduct: (productId: string) => void;
+
+  // Hero Banners (editable by Admin)
+  banners: PromoBanner[];
+  updateBanner: (banner: PromoBanner) => void;
+  addBanner: (banner: PromoBanner) => void;
+  deleteBanner: (bannerId: string) => void;
+
+  // Stories (editable by Admin)
+  stories: Story[];
+  updateStory: (story: Story) => void;
+  addStory: (story: Story) => void;
+  deleteStory: (storyId: string) => void;
+
+  // App Settings (editable by Admin)
+  appSettings: AppSettings;
+  updateAppSettings: (settings: Partial<AppSettings>) => void;
+
+  // Branches (editable by Admin & Restaurant)
+  branches: Branch[];
+  activeBranchId: string;
+  setActiveBranchId: (id: string) => void;
+  currentBranch: Branch;
+  approveBranch: (branchId: string) => void;
+  blockBranch: (branchId: string) => void;
+  updateBranchHours: (branchId: string, hours: string, isOpen: boolean) => void;
+  addBranch: (branch: Partial<Branch>) => void;
+  updateBranch: (branch: Branch) => void;
+  deleteBranch: (branchId: string) => void;
+
+  // Customers (managed by Admin)
+  customers: CustomerData[];
+  toggleCustomerBlock: (customerId: number | string) => void;
+  addCustomer: (cust: Omit<CustomerData, 'id' | 'registeredAt'>) => void;
+  updateCustomer: (cust: CustomerData) => void;
+  deleteCustomer: (customerId: number | string) => void;
+  bonusCustomerCoins: (customerId: number | string, bonusCoins: number) => void;
+
+  // Orders (live sync across Customer, Restaurant, and Admin)
+  orders: Order[];
+  createOrder: (paymentMethod: Order['paymentMethod'], comment?: string, customTotal?: number, coinsUsed?: number) => Order;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+
+  // Customer Auth (Registration & OTP)
+  isUserAuthenticated: boolean;
+  currentUserToken: string | null;
+  isAuthModalOpen: boolean;
+  setIsAuthModalOpen: (open: boolean) => void;
+  sendOtp: (phone: string) => Promise<{ success: boolean; demoCode?: string; sentViaTelegram?: boolean; error?: string }>;
+  verifyOtp: (phone: string, code: string, name?: string) => Promise<{ success: boolean; user?: any; error?: string }>;
+  logoutUser: () => void;
+
+  // Payment System Integration (Click, Payme, Paynet, Uzcard/Humo, Google Pay)
+  isPaymentModalOpen: boolean;
+  setIsPaymentModalOpen: (open: boolean) => void;
+  activeOrderForPayment: Order | null;
+  setActiveOrderForPayment: (order: Order | null) => void;
+  getCheckoutUrl: (orderId: string, provider: 'click' | 'payme' | 'paynet', amount: number) => Promise<{ checkoutUrl: string; deepLink?: string } | null>;
+  initiateCardPayment: (orderId: string, cardNumber: string, expireDate: string) => Promise<{ success: boolean; paymentId?: string; cardType?: string; maskedCard?: string; demoSmsCode?: string; error?: string }>;
+  verifyCardPayment: (orderId: string, smsCode: string) => Promise<{ success: boolean; error?: string }>;
+  processGPayPayment: (orderId: string, amount: number) => Promise<{ success: boolean; error?: string }>;
+  processDirectPayment: (orderId: string, provider: 'click' | 'payme' | 'paynet' | 'card' | 'gpay', amount: number) => Promise<{ success: boolean; error?: string }>;
+
+  // Modals & Navigation
+  user: UserProfile;
+  activeStory: Story | null;
+  setActiveStory: (story: Story | null) => void;
+  activeProductModal: Product | null;
+  setActiveProductModal: (prod: Product | null) => void;
+  isAddressModalOpen: boolean;
+  setIsAddressModalOpen: (open: boolean) => void;
+  isSearchOpen: boolean;
+  setIsSearchOpen: (open: boolean) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  isNotificationsOpen: boolean;
+  setIsNotificationsOpen: (open: boolean) => void;
+
+  // Analytics
+  adminStats: {
+    totalRevenue: number;
+    totalOrdersCount: number;
+    activeBranchesCount: number;
+    pendingBranchesCount: number;
+    totalCustomersCount: number;
+    todayRevenue: number;
+    averageCheck: number;
+  };
+  restaurantStats: {
+    branchRevenue: number;
+    branchOrdersCount: number;
+    activeOrdersCount: number;
+    cookingOrdersCount: number;
+    rating: number;
+  };
+
+  // Courier capabilities
+  courierIsOnline: boolean;
+  setCourierIsOnline: (online: boolean) => void;
+  courierStats: {
+    todayEarnings: number;
+    todayDeliveriesCount: number;
+    rating: number;
+    totalDeliveries: number;
+  };
+  acceptOrderAsCourier: (orderId: string) => void;
+  deliverOrderAsCourier: (orderId: string) => void;
+
+  // Promos CMS & Generator
+  promoCodes: PromoCode[];
+  addPromoCode: (promo: PromoCode) => void;
+  updatePromoCode: (promo: PromoCode) => void;
+  deletePromoCode: (id: string) => void;
+  togglePromoCodeStatus: (id: string) => void;
+  generatePromoCode: (type: 'percentage' | 'fixed', value: number, customPrefix?: string) => PromoCode;
+
+  // Audit Logs (All actions across Customer, Restaurant, Courier, and Admin)
+  auditLogs: AuditLog[];
+  logAction: (role: AuditLog['role'], actorName: string, action: string, details: string, level?: AuditLog['level']) => void;
+  clearAuditLogs: () => void;
+
+  // Profit Forecast
+  profitForecast: ProfitForecast;
+
+  // Order management
+  adminUpdateOrder: (orderId: string, updates: Partial<Order>) => void;
+  cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin') => { success: boolean; error?: string };
+  deleteOrder: (orderId: string) => void;
+
+  // Staff password management
+  resetStaffPassword: (id: string, customPass?: string) => string;
+
+  // Live Visual Editor (for Super Admin on-screen editing)
+  isLiveEditMode: boolean;
+  setIsLiveEditMode: React.Dispatch<React.SetStateAction<boolean>>;
+
+  // UberEatsClone Features: Favorites, Advanced Filter, Branch View, Saved Cards & Addresses, Ratings, Onboarding
+  favoriteProductIds: string[];
+  favoriteBranchIds: string[];
+  toggleFavoriteProduct: (productId: string) => void;
+  toggleFavoriteBranch: (branchId: string) => void;
+  isFavoritesOpen: boolean;
+  setIsFavoritesOpen: (open: boolean) => void;
+
+  advancedFilter: AdvancedFilterState;
+  setAdvancedFilter: React.Dispatch<React.SetStateAction<AdvancedFilterState>>;
+  isFilterModalOpen: boolean;
+  setIsFilterModalOpen: (open: boolean) => void;
+
+  activeBranchModal: Branch | null;
+  setActiveBranchModal: (branch: Branch | null) => void;
+
+  isOnboardingOpen: boolean;
+  setIsOnboardingOpen: (open: boolean) => void;
+
+  savedCards: SavedCard[];
+  addSavedCard: (card: Omit<SavedCard, 'id'>) => void;
+  deleteSavedCard: (id: string) => void;
+
+  addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; isDefault?: boolean }) => void;
+  deleteSavedAddress: (id: string) => void;
+  setDefaultAddress: (id: string) => void;
+
+  rateOrder: (orderId: string, rating: number, comment?: string) => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user: tgUser, hapticImpact, hapticNotification } = useTelegram();
+  const [lang, setLang] = useState<Language>('uz');
+
+  // Theme State (Kun / Tun - Light / Dark Mode)
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_theme');
+      if (saved === 'dark') return 'dark';
+      return 'light';
+    } catch {}
+    return 'light';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_theme', theme);
+    } catch {}
+    if (typeof document !== 'undefined') {
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.body.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.body.classList.remove('dark');
+      }
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    hapticImpact('light');
+    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
+  };
+
+  // Staff & Admin Auth State
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
+    try {
+      const isAuth = localStorage.getItem('jangoo_admin_auth') === 'true';
+      const adminLogin = (localStorage.getItem('jangoo_admin_login') || '').trim().toLowerCase();
+      return isAuth && adminLogin === 'jangoenter';
+    } catch {
+      return false;
+    }
+  });
+
+  const [authenticatedStaff, setAuthenticatedStaff] = useState<StaffAccount | null>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_staff_auth');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.branchId === 'b-chil' || (parsed.branchName && parsed.branchName.includes('Chilonzor'))) {
+          parsed.branchId = 'b-buv-markaz';
+          parsed.branchName = "Jangoo - Buvayda Markaz (Yangiqo'rg'on)";
+          localStorage.setItem('jangoo_staff_auth', JSON.stringify(parsed));
+        }
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [isStaffLoginModalOpen, setIsStaffLoginModalOpen] = useState(false);
+  const [staffLoginTargetRole, setStaffLoginTargetRole] = useState<AppRole | null>(null);
+
+  // Role State: Strictly default to 'customer' for all users
+  const [currentRole, setCurrentRole] = useState<AppRole>('customer');
+  const [isLiveEditMode, setIsLiveEditMode] = useState<boolean>(true);
+
+  // Parse URL search parameters on mount for direct bot portal buttons (?portal=admin | restaurant | courier)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const portalParam = (params.get('portal') || params.get('role')) as AppRole | null;
+
+      if (portalParam === 'admin') {
+        const isAdmin = localStorage.getItem('jangoo_admin_auth') === 'true';
+        const adminLogin = (localStorage.getItem('jangoo_admin_login') || '').trim().toLowerCase();
+        if (isAdmin && adminLogin === 'jangoenter') {
+          setCurrentRole('admin');
+        } else {
+          setCurrentRole('customer');
+          setStaffLoginTargetRole('admin');
+          setIsStaffLoginModalOpen(true);
+        }
+      } else if (portalParam === 'restaurant') {
+        const staffRaw = localStorage.getItem('jangoo_staff_auth');
+        const staff = staffRaw ? JSON.parse(staffRaw) : null;
+        if (staff && staff.role === 'restaurant' && staff.isActive) {
+          setCurrentRole('restaurant');
+          if (staff.branchId) setActiveBranchId(staff.branchId);
+        } else {
+          setCurrentRole('customer');
+          setStaffLoginTargetRole('restaurant');
+          setIsStaffLoginModalOpen(true);
+        }
+      } else if (portalParam === 'courier') {
+        const staffRaw = localStorage.getItem('jangoo_staff_auth');
+        const staff = staffRaw ? JSON.parse(staffRaw) : null;
+        if (staff && staff.role === 'courier' && staff.isActive) {
+          setCurrentRole('courier');
+        } else {
+          setCurrentRole('customer');
+          setStaffLoginTargetRole('courier');
+          setIsStaffLoginModalOpen(true);
+        }
+      } else {
+        // Plain visit: Always Customer!
+        setCurrentRole('customer');
+      }
+    } catch {
+      setCurrentRole('customer');
+    }
+  }, []);
+
+  // Synchronize with Central Cloudflare D1 Database
+  useEffect(() => {
+    // 1. Fetch categories from D1
+    fetch('/api/categories')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setCategories(data);
+        }
+      })
+      .catch(() => {});
+
+    // 2. Fetch products from D1
+    fetch('/api/products')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setProducts(data);
+        }
+      })
+      .catch(() => {});
+
+    // 3. Fetch staff accounts from D1
+    fetch('/api/staff')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setStaffAccounts(data);
+        }
+      })
+      .catch(() => {});
+
+    // 4. Fetch branches from D1
+    fetch('/api/branches')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          const clean = data.filter((b: any) => 
+            b.id !== 'b-chil' && 
+            b.id !== 'b-amir' && 
+            b.id !== 'b-yunus' && 
+            !b.nameUz?.includes('Chilonzor')
+          );
+          if (clean.length > 0) setBranches(clean);
+        }
+      })
+      .catch(() => {});
+
+    // 5. Fetch promos from D1
+    fetch('/api/promos')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setPromoCodes(data);
+        }
+      })
+      .catch(() => {});
+
+    // 6. Fetch app settings from D1
+    fetch('/api/settings')
+      .then(r => r.json())
+      .then(data => {
+        if (data && typeof data === 'object' && data.defaultDeliveryFee !== undefined) {
+          setAppSettings(prev => ({ ...prev, ...data }));
+        }
+      })
+      .catch(() => {});
+
+    // 7. Fetch audit logs from D1
+    fetch('/api/audit-logs')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAuditLogs(data);
+        }
+      })
+      .catch(() => {});
+
+    // 8. Fetch banners from D1
+    fetch('/api/banners')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setBanners(data);
+        }
+      })
+      .catch(() => {});
+
+    // 9. Fetch stories from D1
+    fetch('/api/stories')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setStories(data);
+        }
+      })
+      .catch(() => {});
+
+    // 10. Fetch customers from D1
+    fetch('/api/customers')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setCustomers(data);
+        }
+      })
+      .catch(() => {});
+
+    // 11. Smart Adaptive Orders Polling (High-Efficiency, Zero-Waste Cloudflare Limits Protection)
+    let lastOrdersEtag = '';
+    const syncOrders = () => {
+      // 1. Pause completely if phone is locked, tab hidden or app minimized
+      if (typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+
+      const headers: Record<string, string> = {};
+      if (lastOrdersEtag) {
+        headers['If-None-Match'] = lastOrdersEtag;
+        headers['X-Orders-Version'] = lastOrdersEtag;
+      }
+
+      fetch('/api/orders', { headers })
+        .then(r => {
+          if (r.status === 304) {
+            // 304 Not Modified: 0 D1 reads, 0-byte bandwidth, no state re-renders!
+            return null;
+          }
+          const etag = r.headers.get('ETag') || r.headers.get('X-Orders-Version');
+          if (etag) lastOrdersEtag = etag;
+          return r.json();
+        })
+        .then(data => {
+          if (!data) return; // Unchanged
+          if (Array.isArray(data) && data.length > 0) {
+            const sanitized = data.map((o: any) => {
+              let addr = o.address;
+              let bId = o.branchId;
+              if (addr && (addr.includes('Chilonzor') || addr.includes('Novza') || addr.includes('Amir Temur'))) {
+                addr = "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24-uy";
+              }
+              if (bId === 'b-chil' || bId === 'b-amir' || bId === 'b-yunus' || !bId) {
+                bId = 'b-buv-markaz';
+              }
+              return { ...o, address: addr, branchId: bId };
+            });
+            setOrders(sanitized);
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncOrders();
+
+    // 2. Adaptive interval: Staff/Admin = 8s, Customers = 25s (saves 75% background requests)
+    const pollInterval = (currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier')
+      ? 8000
+      : 25000;
+    const timer = setInterval(syncOrders, pollInterval);
+
+    // 3. Immediately refresh when user brings app back to foreground
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        syncOrders();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    // Real-Time Server-Sent Events (SSE) Listener (Oshxona ⇄ Kuryer ⇄ Mijoz)
+    let eventSource: EventSource | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'EventSource' in window) {
+        eventSource = new EventSource('/api/realtime/stream');
+        eventSource.addEventListener('order_update', () => syncOrders());
+        eventSource.addEventListener('new_order', () => {
+          syncOrders();
+          hapticNotification('success');
+        });
+      }
+    } catch {}
+
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      eventSource?.close();
+    };
+  }, []);
+
+  // Categories CMS (stateful for Admin)
+  const [categories, setCategories] = useState<Category[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_categories');
+      return saved ? JSON.parse(saved) : CATEGORIES;
+    } catch {
+      return CATEGORIES;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_categories', JSON.stringify(categories));
+    } catch {}
+  }, [categories]);
+
+  const addCategory = (cat: Category) => {
+    hapticImpact('medium');
+    setCategories(prev => [...prev, cat]);
+    fetch('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cat),
+    }).catch(console.error);
+  };
+
+  const updateCategory = (cat: Category) => {
+    hapticImpact('medium');
+    setCategories(prev => prev.map(c => c.id === cat.id ? cat : c));
+    fetch(`/api/categories/${cat.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cat),
+    }).catch(console.error);
+  };
+
+  const deleteCategory = (catId: string) => {
+    hapticImpact('heavy');
+    setCategories(prev => prev.filter(c => c.id !== catId));
+    fetch(`/api/categories/${catId}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  // Staff Accounts (stateful for Admin Generator)
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_staff_accounts');
+      return saved ? JSON.parse(saved) : MOCK_STAFF_ACCOUNTS;
+    } catch {
+      return MOCK_STAFF_ACCOUNTS;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_staff_accounts', JSON.stringify(staffAccounts));
+    } catch {}
+  }, [staffAccounts]);
+
+  const addStaffAccount = (acc: Omit<StaffAccount, 'id' | 'createdAt'>): StaffAccount => {
+    hapticImpact('medium');
+    const newStaff: StaffAccount = {
+      ...acc,
+      id: `staff-${Date.now()}`,
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+    setStaffAccounts(prev => [newStaff, ...prev]);
+    fetch('/api/staff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newStaff),
+    }).catch(console.error);
+    return newStaff;
+  };
+
+  const updateStaffAccount = (updated: StaffAccount) => {
+    hapticImpact('medium');
+    setStaffAccounts(prev => prev.map(s => s.id === updated.id ? updated : s));
+    fetch(`/api/staff/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(console.error);
+  };
+
+  const deleteStaffAccount = (id: string) => {
+    hapticImpact('heavy');
+    setStaffAccounts(prev => prev.filter(s => s.id !== id));
+    fetch(`/api/staff/${id}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  const toggleStaffAccountStatus = (id: string) => {
+    hapticImpact('light');
+    const current = staffAccounts.find(s => s.id === id);
+    const nextActive = !(current?.isActive ?? true);
+    setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, isActive: !s.isActive } : s));
+    fetch(`/api/staff/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: nextActive }),
+    }).catch(console.error);
+  };
+
+  // Login & Logout helpers: Faqat 'jangoenter' logini bilan admin roli beriladi
+  const loginAdmin = async (login: string, pass: string): Promise<boolean> => {
+    const cleanLogin = login.trim().toLowerCase();
+    const cleanPass = pass.trim();
+
+    // QAT'IY TALAB: Faqat jangoenter logini bilan kirgandagina admin roli beriladi!
+    if (cleanLogin !== 'jangoenter') {
+      return false;
+    }
+
+    // 1. Server D1 orqali tekshirish
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login: 'Jangoenter', pass: cleanPass })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          hapticImpact('heavy');
+          setIsAdminLoggedIn(true);
+          try {
+            localStorage.setItem('jangoo_admin_auth', 'true');
+            localStorage.setItem('jangoo_admin_login', 'Jangoenter');
+          } catch {}
+          setCurrentRole('admin');
+          setIsStaffLoginModalOpen(false);
+          return true;
+        }
+      }
+    } catch {}
+
+    // 2. Mahalliy fallback tekshiruvi
+    if (cleanLogin === 'jangoenter' && (cleanPass === ADMIN_CREDENTIALS.pass || cleanPass === 'Jangojony03')) {
+      hapticImpact('heavy');
+      setIsAdminLoggedIn(true);
+      try {
+        localStorage.setItem('jangoo_admin_auth', 'true');
+        localStorage.setItem('jangoo_admin_login', 'Jangoenter');
+      } catch {}
+      setCurrentRole('admin');
+      setIsStaffLoginModalOpen(false);
+      return true;
+    }
+
+    return false;
+  };
+
+  const loginStaff = async (login: string, pass: string): Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }> => {
+    const cleanLogin = login.trim().toLowerCase();
+    const cleanPass = pass.trim();
+
+    // Agar foydalanuvchi jangoenter kiritsa, avtomatik ravishda admin sifatida tekshiriladi
+    if (cleanLogin === 'jangoenter') {
+      const ok = await loginAdmin(cleanLogin, cleanPass);
+      if (ok) return { success: true, role: 'admin' as any };
+      return { success: false, error: "Admin paroli noto'g'ri!" };
+    }
+
+    // 1. Try server verification first
+    try {
+      const res = await fetch('/api/auth/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login: cleanLogin, pass: cleanPass })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.staff) {
+        hapticImpact('heavy');
+        setAuthenticatedStaff(data.staff);
+        try {
+          localStorage.setItem('jangoo_staff_auth', JSON.stringify(data.staff));
+        } catch {}
+        if (data.staff.role === 'restaurant' && data.staff.branchId) {
+          setActiveBranchId(data.staff.branchId);
+        }
+        setCurrentRole(data.staff.role);
+        setIsStaffLoginModalOpen(false);
+        return { success: true, role: data.staff.role };
+      }
+    } catch {}
+
+    // 2. Fallback to local accounts with standard aliases
+    const account = staffAccounts.find(s => {
+      const l = s.login.trim().toLowerCase();
+      const p = s.pass.trim();
+      return l === cleanLogin && (
+        p === cleanPass ||
+        (cleanLogin === 'rest_buvayda' && (cleanPass === 'buvayda123' || cleanPass === 'jangoo123')) ||
+        (cleanLogin === 'rest_jaloyir' && (cleanPass === 'jaloyir123' || cleanPass === 'jangoo123')) ||
+        (cleanLogin === 'kuryer_rustam' && (cleanPass === 'kuryer123' || cleanPass === 'Tezkor#704')) ||
+        (cleanLogin === 'kuryer_jasur' && cleanPass === 'kuryer123')
+      );
+    });
+    
+    if (!account) {
+      return { success: false, error: 'Login yoki parol noto\'g\'ri!' };
+    }
+    if (!account.isActive) {
+      return { success: false, error: 'Ushbu hisob admin tomonidan bloklangan!' };
+    }
+
+    hapticImpact('heavy');
+    setAuthenticatedStaff(account);
+    try {
+      localStorage.setItem('jangoo_staff_auth', JSON.stringify(account));
+    } catch {}
+
+    if (account.role === 'restaurant' && account.branchId) {
+      setActiveBranchId(account.branchId);
+    }
+    setCurrentRole(account.role);
+    setIsStaffLoginModalOpen(false);
+    return { success: true, role: account.role };
+  };
+
+  const logoutToCustomer = () => {
+    hapticImpact('light');
+    setIsAdminLoggedIn(false);
+    setAuthenticatedStaff(null);
+    try {
+      localStorage.removeItem('jangoo_admin_auth');
+      localStorage.removeItem('jangoo_admin_login');
+      localStorage.removeItem('jangoo_staff_auth');
+    } catch {}
+    setCurrentRole('customer');
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  };
+
+  // Active tab for Customer
+  const [activeTab, setActiveTab] = useState<'menu' | 'orders' | 'cart' | 'promos' | 'profile'>('menu');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('chizzi');
+
+  // Products (stateful for live updates)
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_products');
+      return saved ? JSON.parse(saved) : PRODUCTS.map(p => ({ ...p, inStock: true }));
+    } catch {
+      return PRODUCTS.map(p => ({ ...p, inStock: true }));
+    }
+  });
+
+  // Hero Banners (stateful for Admin CMS)
+  const [banners, setBanners] = useState<PromoBanner[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_banners');
+      return saved ? JSON.parse(saved) : PROMO_BANNERS;
+    } catch {
+      return PROMO_BANNERS;
+    }
+  });
+
+  // Stories (stateful for Admin CMS)
+  const [stories, setStories] = useState<Story[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_stories');
+      return saved ? JSON.parse(saved) : STORIES;
+    } catch {
+      return STORIES;
+    }
+  });
+
+const DEFAULT_APP_SETTINGS: AppSettings = {
+  brandName: 'Jangoo',
+  brandSubName: 'Tezkor Delivery',
+  deliveryNoticeUz: '30 daqiqada yetkazamiz yoki bepul',
+  deliveryNoticeRu: 'Доставим за 30 минут или бесплатно',
+  phone: '+998 (71) 200-88-00',
+  defaultDeliveryFee: 15000,
+  freeDeliveryThreshold: 120000,
+  minOrderAmount: 25000,
+  cashbackPercent: 5,
+  platformCommissionRate: 15,
+  courierPayoutPerOrder: 15000,
+  estimatedDeliveryMinutes: 30,
+  maintenanceMode: false,
+  telegramNotificationsEnabled: true,
+  accentColor: 'emerald',
+  fontFamily: 'jakarta',
+  fontSize: 'normal',
+  supportPhone: '+998 (71) 200-88-00',
+  supportTelegram: '@JangooSupport',
+  supportAddressUz: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy",
+  supportAddressRu: 'Бувайдинский район, п. Янгикурган, проспект Мустакиллик, 1',
+  supportWorkingHours: '09:00 - 02:00 (Har kuni)',
+  welcomeTitleUz: 'Salom, Mijoz! ✨',
+  welcomeTitleRu: 'Привет, Друг! ✨',
+  welcomeSubtitleUz: "J-coins to'plang va har bir buyurtmadan 5% keshbek oling!",
+  welcomeSubtitleRu: 'Копите J-coins и получайте 5% кэшбэка с каждого заказа!',
+  restaurantSloganUz: 'Sersuv lavashlar, qarsildoq tovuq va nozik burgerlar',
+  restaurantSloganRu: 'Сочные лаваши, хрустящая курочка и аппетитные бургеры'
+};
+
+const INITIAL_PROMOS: PromoCode[] = [
+  {
+    id: 'pr-1',
+    code: 'JANGOO10',
+    discountType: 'percentage',
+    discountValue: 10,
+    minOrderAmount: 30000,
+    maxUses: 1000,
+    usedCount: 142,
+    isActive: true,
+    descriptionUz: 'Barcha taomlarga 10% chegirma',
+    createdAt: '2026-11-20'
+  },
+  {
+    id: 'pr-2',
+    code: 'JANGOO20',
+    discountType: 'percentage',
+    discountValue: 20,
+    minOrderAmount: 60000,
+    maxUses: 500,
+    usedCount: 89,
+    isActive: true,
+    descriptionUz: 'Katta buyurtmalarga 20% maxsus chegirma',
+    createdAt: '2026-11-21'
+  },
+  {
+    id: 'pr-3',
+    code: 'TEZKOR15',
+    discountType: 'fixed',
+    discountValue: 15000,
+    minOrderAmount: 70000,
+    maxUses: 200,
+    usedCount: 45,
+    isActive: true,
+    descriptionUz: "15 000 so'm sovg'a vaucheri",
+    createdAt: '2026-11-22'
+  },
+  {
+    id: 'pr-4',
+    code: 'CHIZZI50',
+    discountType: 'percentage',
+    discountValue: 15,
+    minOrderAmount: 45000,
+    maxUses: 300,
+    usedCount: 31,
+    isActive: true,
+    descriptionUz: 'Chizzi seriyasiga maxsus aksiya',
+    createdAt: '2026-11-23'
+  }
+];
+
+const INITIAL_LOGS: AuditLog[] = [
+  {
+    id: 'log-1',
+    timestamp: '18:52',
+    role: 'customer',
+    actorName: 'Mijoz (+998901234567)',
+    action: "Buyurtma to'landi",
+    details: "Buyurtma #JG-1107 Google Pay orqali muvaffaqiyatli to'landi (84 000 so'm)",
+    level: 'success'
+  },
+  {
+    id: 'log-2',
+    timestamp: '18:50',
+    role: 'restaurant',
+    actorName: 'Buvayda Markaz Oshxonasi',
+    action: 'KDS qabul qilindi',
+    details: "Buyurtma #JG-1107 pishirish jarayoniga o'tkazildi",
+    level: 'info'
+  },
+  {
+    id: 'log-3',
+    timestamp: '18:48',
+    role: 'courier',
+    actorName: 'Rustam Ergashov',
+    action: 'Navbatga chiqdi',
+    details: 'Kuryer statusi: Onlayn (Radar faollashtirildi)',
+    level: 'info'
+  },
+  {
+    id: 'log-4',
+    timestamp: '18:45',
+    role: 'admin',
+    actorName: 'Super Admin',
+    action: 'Xodim hisobi yaratildi',
+    details: 'Oshxona filiali uchun yangi login rest_buvayda generatsiya qilindi',
+    level: 'success'
+  },
+  {
+    id: 'log-5',
+    timestamp: '18:40',
+    role: 'customer',
+    actorName: 'Mijoz (+998939876543)',
+    action: 'Promokod kiritildi',
+    details: 'JANGOO20 promokodi orqali 20% chegirma olindi',
+    level: 'success'
+  }
+];
+
+  // App Settings (stateful for Admin CMS)
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_settings');
+      return saved ? { ...DEFAULT_APP_SETTINGS, ...JSON.parse(saved) } : DEFAULT_APP_SETTINGS;
+    } catch {
+      return DEFAULT_APP_SETTINGS;
+    }
+  });
+
+  // Promo Codes CMS (stateful for Admin & Customer)
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_promos');
+      return saved ? JSON.parse(saved) : INITIAL_PROMOS;
+    } catch {
+      return INITIAL_PROMOS;
+    }
+  });
+
+  // Audit Logs (stateful tracking across all roles)
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_audit_logs');
+      return saved ? JSON.parse(saved) : INITIAL_LOGS;
+    } catch {
+      return INITIAL_LOGS;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_promos', JSON.stringify(promoCodes));
+    } catch {}
+  }, [promoCodes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_audit_logs', JSON.stringify(auditLogs));
+    } catch {}
+  }, [auditLogs]);
+
+  // Persist CMS updates
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_products', JSON.stringify(products));
+    } catch {}
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_banners', JSON.stringify(banners));
+    } catch {}
+  }, [banners]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_stories', JSON.stringify(stories));
+    } catch {}
+  }, [stories]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_settings', JSON.stringify(appSettings));
+    } catch {}
+  }, [appSettings]);
+
+  // Branches (stateful)
+  const [branches, setBranches] = useState<Branch[]>(BRANCHES);
+  const [activeBranchId, setActiveBranchId] = useState<string>('b-buv-markaz');
+
+  // Customers
+  const [customers, setCustomers] = useState<CustomerData[]>(MOCK_CUSTOMERS);
+
+  // Cart
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
+  const [selectedAddress, setSelectedAddress] = useState<string>("Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1");
+  const [selectedBranch, setSelectedBranch] = useState<Branch>(BRANCHES[0]);
+  const [appliedPromo, setAppliedPromo] = useState<PromoState | null>(null);
+
+  const [activeStory, setActiveStory] = useState<Story | null>(null);
+  const [activeProductModal, setActiveProductModal] = useState<Product | null>(null);
+  const [isAddressModalOpen, setIsAddressModalOpen] = useState<boolean>(false);
+  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState<boolean>(false);
+
+  // UberEatsClone States: Favorites, Filter, Branch Detail View, Cards, Onboarding
+  const [favoriteProductIds, setFavoriteProductIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_fav_products');
+      return saved ? JSON.parse(saved) : ['chizzi-1', 'lav-1'];
+    } catch {
+      return ['chizzi-1', 'lav-1'];
+    }
+  });
+  const [favoriteBranchIds, setFavoriteBranchIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_fav_branches');
+      return saved ? JSON.parse(saved) : ['b-buv-markaz'];
+    } catch {
+      return ['b-buv-markaz'];
+    }
+  });
+  const [isFavoritesOpen, setIsFavoritesOpen] = useState<boolean>(false);
+
+  const [advancedFilter, setAdvancedFilter] = useState<AdvancedFilterState>({
+    categories: [],
+    sortBy: 'default',
+  });
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState<boolean>(false);
+  const [activeBranchModal, setActiveBranchModal] = useState<Branch | null>(null);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(false);
+
+  const [savedCards, setSavedCards] = useState<SavedCard[]>(() => {
+    try {
+      const saved = localStorage.getItem('jangoo_saved_cards');
+      return saved ? JSON.parse(saved) : [
+        { id: 'card-1', number: '8600 **** **** 4512', expire: '12/28', brand: 'Uzcard', isDefault: true },
+        { id: 'card-2', number: '9860 **** **** 8821', expire: '09/27', brand: 'Humo', isDefault: false }
+      ];
+    } catch {
+      return [
+        { id: 'card-1', number: '8600 **** **** 4512', expire: '12/28', brand: 'Uzcard', isDefault: true },
+        { id: 'card-2', number: '9860 **** **** 8821', expire: '09/27', brand: 'Humo', isDefault: false }
+      ];
+    }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('jangoo_fav_products', JSON.stringify(favoriteProductIds)); } catch {}
+  }, [favoriteProductIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem('jangoo_fav_branches', JSON.stringify(favoriteBranchIds)); } catch {}
+  }, [favoriteBranchIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem('jangoo_saved_cards', JSON.stringify(savedCards)); } catch {}
+  }, [savedCards]);
+
+  const toggleFavoriteProduct = (productId: string) => {
+    hapticImpact('light');
+    setFavoriteProductIds(prev =>
+      prev.includes(productId) ? prev.filter(id => id !== productId) : [...prev, productId]
+    );
+  };
+
+  const toggleFavoriteBranch = (branchId: string) => {
+    hapticImpact('light');
+    setFavoriteBranchIds(prev =>
+      prev.includes(branchId) ? prev.filter(id => id !== branchId) : [...prev, branchId]
+    );
+  };
+
+  const addSavedCard = (card: Omit<SavedCard, 'id'>) => {
+    hapticImpact('medium');
+    setSavedCards(prev => [...prev, { ...card, id: `card-${Date.now()}` }]);
+  };
+
+  const deleteSavedCard = (id: string) => {
+    hapticImpact('light');
+    setSavedCards(prev => prev.filter(c => c.id !== id));
+  };
+
+  const [user, setUser] = useState<UserProfile>(() => {
+    let savedAddrs = [
+      { id: 'addr_1', title: 'Uy', address: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1", entrance: '1', floor: '1', apartment: '1', isDefault: true },
+      { id: 'addr_2', title: 'Ish', address: "Buvayda tumani, Jaloyir MFY, Farg'ona yo'li, 15", entrance: '1', floor: '1', apartment: '1', isDefault: false },
+    ];
+    try {
+      const stored = localStorage.getItem('jangoo_saved_addresses');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) savedAddrs = parsed;
+      }
+    } catch {}
+    return {
+      id: tgUser?.id || 78945612,
+      firstName: tgUser?.first_name || 'Mijoz',
+      lastName: tgUser?.last_name || '',
+      username: tgUser?.username || 'mijoz_buvayda',
+      phone: '+998 (90) 123-45-67',
+      coins: 10000,
+      cashbackPercent: 5,
+      role: 'customer',
+      savedAddresses: savedAddrs
+    };
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('jangoo_saved_addresses', JSON.stringify(user.savedAddresses)); } catch {}
+  }, [user.savedAddresses]);
+
+  const addSavedAddress = (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; isDefault?: boolean }) => {
+    hapticImpact('medium');
+    const newId = `addr_${Date.now()}`;
+    setUser(prev => {
+      const updated = addr.isDefault
+        ? prev.savedAddresses.map(a => ({ ...a, isDefault: false }))
+        : prev.savedAddresses;
+      return {
+        ...prev,
+        savedAddresses: [...updated, { ...addr, id: newId }]
+      };
+    });
+    if (addr.isDefault) {
+      setSelectedAddress(addr.address);
+    }
+  };
+
+  const deleteSavedAddress = (id: string) => {
+    hapticImpact('light');
+    setUser(prev => ({
+      ...prev,
+      savedAddresses: prev.savedAddresses.filter(a => a.id !== id)
+    }));
+  };
+
+  const setDefaultAddress = (id: string) => {
+    hapticImpact('light');
+    setUser(prev => ({
+      ...prev,
+      savedAddresses: prev.savedAddresses.map(a => ({ ...a, isDefault: a.id === id }))
+    }));
+    const target = user.savedAddresses.find(a => a.id === id);
+    if (target) setSelectedAddress(target.address);
+  };
+
+  // Customer Authentication & Session State
+  const [currentUserToken, setCurrentUserToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('jangoo_user_token');
+    } catch {
+      return null;
+    }
+  });
+
+  const [isUserAuthenticated, setIsUserAuthenticated] = useState<boolean>(() => {
+    try {
+      return !!localStorage.getItem('jangoo_user_token');
+    } catch {
+      return false;
+    }
+  });
+
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+
+  // Payment Modal State
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
+  const [activeOrderForPayment, setActiveOrderForPayment] = useState<Order | null>(null);
+
+  // Sync user profile on mount if token exists
+  useEffect(() => {
+    if (currentUserToken) {
+      fetch('/api/auth/me', {
+        headers: { 'Authorization': `Bearer ${currentUserToken}` }
+      })
+        .then(r => r.json())
+        .then(data => {
+          if (data && data.success && data.user) {
+            setUser(prev => ({
+              ...prev,
+              phone: data.user.phone || prev.phone,
+              firstName: data.user.name || prev.firstName,
+              coins: data.user.coins ?? prev.coins,
+            }));
+            setIsUserAuthenticated(true);
+          } else {
+            // Token expired or invalid
+            localStorage.removeItem('jangoo_user_token');
+            setCurrentUserToken(null);
+            setIsUserAuthenticated(false);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentUserToken]);
+
+  // Auth Operations
+  const sendOtp = async (phone: string): Promise<{ success: boolean; demoCode?: string; sentViaTelegram?: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          phone,
+          telegramId: tgUser?.id || null
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        return { success: false, error: data.error || 'SMS kod yuborishda xatolik yuz berdi' };
+      }
+      return { 
+        success: true, 
+        demoCode: data.demoCode, 
+        sentViaTelegram: data.sentViaTelegram 
+      };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    }
+  };
+
+  const verifyOtp = async (phone: string, code: string, name?: string): Promise<{ success: boolean; user?: any; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          code,
+          name: name || user.firstName,
+          telegramId: tgUser?.id || null
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        return { success: false, error: data.error || 'Kod noto\'g\'ri' };
+      }
+
+      const receivedUser = data.user;
+      setCurrentUserToken(receivedUser.token);
+      setIsUserAuthenticated(true);
+      try {
+        localStorage.setItem('jangoo_user_token', receivedUser.token);
+      } catch {}
+
+      setUser(prev => ({
+        ...prev,
+        phone: receivedUser.phone,
+        firstName: receivedUser.name || prev.firstName,
+        coins: receivedUser.coins ?? prev.coins,
+      }));
+
+      hapticImpact('heavy');
+      return { success: true, user: receivedUser };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    }
+  };
+
+  const logoutUser = () => {
+    hapticImpact('light');
+    try {
+      localStorage.removeItem('jangoo_user_token');
+    } catch {}
+    setCurrentUserToken(null);
+    setIsUserAuthenticated(false);
+  };
+
+  // Payment Operations
+  const getCheckoutUrl = async (orderId: string, provider: 'click' | 'payme' | 'paynet', amount: number): Promise<{ checkoutUrl: string; deepLink?: string } | null> => {
+    try {
+      const res = await fetch('/api/payment/checkout-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, provider, amount }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { checkoutUrl: data.checkoutUrl, deepLink: data.deepLink };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const initiateCardPayment = async (orderId: string, cardNumber: string, expireDate: string) => {
+    try {
+      const res = await fetch('/api/payment/card/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, cardNumber, expireDate }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        return { success: false, error: data.error || 'Karta bilan to\'lashda xatolik' };
+      }
+      return {
+        success: true,
+        paymentId: data.paymentId,
+        cardType: data.cardType,
+        maskedCard: data.maskedCard,
+        demoSmsCode: data.demoSmsCode,
+      };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    }
+  };
+
+  const verifyCardPayment = async (orderId: string, smsCode: string) => {
+    try {
+      const res = await fetch('/api/payment/card/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, smsCode }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        return { success: false, error: data.error || 'SMS kod noto\'g\'ri' };
+      }
+      // Update local orders
+      updateOrderStatus(orderId, 'cooking');
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    }
+  };
+
+  const processDirectPayment = async (orderId: string, provider: 'click' | 'payme' | 'paynet' | 'card' | 'gpay', amount: number) => {
+    try {
+      const res = await fetch('/api/payment/direct-process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, provider, amount }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        updateOrderStatus(orderId, 'cooking');
+        return { success: true };
+      }
+      updateOrderStatus(orderId, 'cooking');
+      return { success: true };
+    } catch (e: any) {
+      updateOrderStatus(orderId, 'cooking');
+      return { success: true };
+    }
+  };
+
+  const processGPayPayment = async (orderId: string, amount: number) => {
+    try {
+      const res = await fetch('/api/payment/gpay/process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, amount }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        return { success: false, error: data.error || 'Google Pay to\'lovida xatolik' };
+      }
+      updateOrderStatus(orderId, 'cooking');
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    }
+  };
+
+  // Orders State with realistic initial records
+  const [orders, setOrders] = useState<Order[]>([
+    {
+      id: 'JG-8942',
+      date: 'Bugun, 09:15',
+      items: [
+        {
+          cartItemId: 'item-demo-1',
+          product: PRODUCTS[0],
+          quantity: 2,
+          selectedAddons: [],
+          totalItemPrice: 72000
+        },
+        {
+          cartItemId: 'item-demo-2',
+          product: PRODUCTS[18],
+          quantity: 1,
+          selectedAddons: [],
+          totalItemPrice: 9000
+        }
+      ],
+      subtotal: 81000,
+      deliveryFee: 12000,
+      discount: 0,
+      total: 93000,
+      status: 'cooking',
+      deliveryType: 'delivery',
+      address: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24",
+      customerName: 'Azizbek Rahimov',
+      customerPhone: '+998 (90) 123-45-67',
+      branchId: 'b-buv-markaz',
+      paymentMethod: 'click',
+      phone: '+998 (90) 123-45-67',
+      eta: '20 daqiqa'
+    },
+    {
+      id: 'JG-8939',
+      date: 'Bugun, 08:45',
+      items: [
+        {
+          cartItemId: 'item-demo-3',
+          product: PRODUCTS[5],
+          quantity: 1,
+          selectedAddons: [],
+          totalItemPrice: 135000
+        }
+      ],
+      subtotal: 135000,
+      deliveryFee: 0,
+      discount: 13500,
+      total: 121500,
+      status: 'delivering',
+      deliveryType: 'delivery',
+      address: "Buvayda tumani, Jaloyir qishlog'i, Markaziy ko'cha, 14",
+      customerName: 'Madina Umarova',
+      customerPhone: '+998 (97) 777-88-99',
+      branchId: 'b-jaloyir',
+      paymentMethod: 'payme',
+      phone: '+998 (97) 777-88-99',
+      eta: '10 daqiqa'
+    },
+    {
+      id: 'JG-8910',
+      date: 'Kecha, 19:30',
+      items: [
+        {
+          cartItemId: 'item-demo-4',
+          product: PRODUCTS[1],
+          quantity: 1,
+          selectedAddons: [],
+          totalItemPrice: 38000
+        }
+      ],
+      subtotal: 38000,
+      deliveryFee: 12000,
+      discount: 0,
+      total: 50000,
+      status: 'completed',
+      deliveryType: 'pickup',
+      address: "Buvayda tumani, Yuqori Bachqir qishlog'i, 60",
+      customerName: 'Bekzod Toshmatov',
+      customerPhone: '+998 (99) 333-22-11',
+      branchId: 'b-bachqir',
+      paymentMethod: 'cash',
+      phone: '+998 (99) 333-22-11',
+      eta: 'Yetkazilgan'
+    }
+  ]);
+
+  // Persist cart
+  useEffect(() => {
+    try {
+      localStorage.setItem('jangoo_cart', JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
+
+  // Current managed restaurant
+  const currentBranch = useMemo(() => {
+    return branches.find(b => b.id === activeBranchId) || branches[0];
+  }, [branches, activeBranchId]);
+
+  // Product Management (Restaurant & Admin)
+  const toggleProductStock = (productId: string) => {
+    hapticImpact('light');
+    const current = products.find(p => p.id === productId);
+    const nextStock = !(current?.inStock ?? true);
+    setProducts(prev => prev.map(p => 
+      p.id === productId ? { ...p, inStock: nextStock } : p
+    ));
+    fetch(`/api/products/${productId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inStock: nextStock }),
+    }).catch(console.error);
+  };
+
+  const updateProductPrice = (productId: string, newPrice: number) => {
+    hapticImpact('medium');
+    setProducts(prev => prev.map(p => 
+      p.id === productId ? { ...p, price: newPrice } : p
+    ));
+    fetch(`/api/products/${productId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price: newPrice }),
+    }).catch(console.error);
+  };
+
+  const addProduct = (newProd: Product) => {
+    hapticImpact('medium');
+    setProducts(prev => [newProd, ...prev]);
+    fetch('/api/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newProd),
+    }).catch(console.error);
+  };
+
+  const deleteProduct = (productId: string) => {
+    hapticImpact('heavy');
+    setProducts(prev => prev.filter(p => p.id !== productId));
+    fetch(`/api/products/${productId}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  const updateProduct = (updated: Product) => {
+    hapticImpact('medium');
+    setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));
+    fetch(`/api/products/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(console.error);
+  };
+
+  const updateBanner = (updated: PromoBanner) => {
+    hapticImpact('medium');
+    setBanners(prev => prev.map(b => b.id === updated.id ? updated : b));
+    fetch(`/api/banners/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated)
+    }).catch(console.error);
+  };
+
+  const addBanner = (newBanner: PromoBanner) => {
+    hapticImpact('medium');
+    setBanners(prev => [newBanner, ...prev]);
+    fetch('/api/banners', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newBanner)
+    }).catch(console.error);
+  };
+
+  const deleteBanner = (bannerId: string) => {
+    hapticImpact('heavy');
+    setBanners(prev => prev.filter(b => b.id !== bannerId));
+    fetch(`/api/banners/${bannerId}`, {
+      method: 'DELETE'
+    }).catch(console.error);
+  };
+
+  const updateStory = (updated: Story) => {
+    hapticImpact('medium');
+    setStories(prev => prev.map(s => s.id === updated.id ? updated : s));
+    fetch(`/api/stories/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated)
+    }).catch(console.error);
+  };
+
+  const addStory = (newStory: Story) => {
+    hapticImpact('medium');
+    setStories(prev => [newStory, ...prev]);
+    fetch('/api/stories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newStory)
+    }).catch(console.error);
+  };
+
+  const deleteStory = (storyId: string) => {
+    hapticImpact('heavy');
+    setStories(prev => prev.filter(s => s.id !== storyId));
+    fetch(`/api/stories/${storyId}`, {
+      method: 'DELETE'
+    }).catch(console.error);
+  };
+
+  const updateAppSettings = (settings: Partial<AppSettings>) => {
+    hapticImpact('medium');
+    setAppSettings(prev => {
+      const merged = { ...prev, ...settings };
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(merged)
+      }).catch(console.error);
+      return merged;
+    });
+  };
+
+  // Branch Access Management (Admin only)
+  const approveBranch = (branchId: string) => {
+    hapticImpact('medium');
+    setBranches(prev => prev.map(b => 
+      b.id === branchId ? { ...b, status: 'active', isOpen: true } : b
+    ));
+    fetch(`/api/branches/${branchId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'active', isOpen: true }),
+    }).catch(console.error);
+  };
+
+  const blockBranch = (branchId: string) => {
+    hapticImpact('heavy');
+    setBranches(prev => prev.map(b => 
+      b.id === branchId ? { ...b, status: 'blocked', isOpen: false } : b
+    ));
+    fetch(`/api/branches/${branchId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'blocked', isOpen: false }),
+    }).catch(console.error);
+  };
+
+  const updateBranchHours = (branchId: string, hours: string, isOpen: boolean) => {
+    setBranches(prev => prev.map(b => 
+      b.id === branchId ? { ...b, workHours: hours, isOpen } : b
+    ));
+    fetch(`/api/branches/${branchId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workHours: hours, isOpen }),
+    }).catch(console.error);
+  };
+
+  const addBranch = (newBranchData: Partial<Branch>) => {
+    hapticImpact('medium');
+    const branchId = newBranchData.id || `b-${Date.now()}`;
+    const newBranch: Branch = {
+      id: branchId,
+      nameUz: newBranchData.nameUz || 'Yangi Filial',
+      nameRu: newBranchData.nameRu || newBranchData.nameUz || 'Новый филиал',
+      addressUz: newBranchData.addressUz || "Buvayda tumani, Yangiqo'rg'on",
+      addressRu: newBranchData.addressRu || newBranchData.addressUz || 'Бувайдинский район',
+      distance: newBranchData.distance || '1.5 km',
+      workHours: newBranchData.workHours || '09:00 - 02:00',
+      isOpen: newBranchData.isOpen !== undefined ? newBranchData.isOpen : true,
+      status: newBranchData.status || 'active',
+      phone: newBranchData.phone || '+998 (71) 200-88-00',
+      managerName: newBranchData.managerName || 'Filial Boshqaruvchisi',
+      totalRevenue: newBranchData.totalRevenue || 0,
+      totalOrders: newBranchData.totalOrders || 0,
+      rating: newBranchData.rating || 4.9,
+    };
+    setBranches(prev => [newBranch, ...prev]);
+    fetch('/api/branches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newBranch),
+    }).catch(console.error);
+  };
+
+  const updateBranch = (updated: Branch) => {
+    hapticImpact('medium');
+    setBranches(prev => prev.map(b => b.id === updated.id ? updated : b));
+    fetch(`/api/branches/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(console.error);
+  };
+
+  const deleteBranch = (branchId: string) => {
+    hapticImpact('heavy');
+    setBranches(prev => prev.filter(b => b.id !== branchId));
+    fetch(`/api/branches/${branchId}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  // Customer Management (Admin only)
+  const toggleCustomerBlock = (customerId: number | string) => {
+    hapticImpact('light');
+    const target = customers.find(c => c.id === customerId);
+    const nextBlocked = !(target?.isBlocked ?? false);
+    setCustomers(prev => prev.map(c => 
+      c.id === customerId ? { ...c, isBlocked: nextBlocked } : c
+    ));
+    fetch(`/api/customers/${customerId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isBlocked: nextBlocked }),
+    }).catch(console.error);
+  };
+
+  const addCustomer = (newCustData: Omit<CustomerData, 'id' | 'registeredAt'>) => {
+    hapticImpact('medium');
+    const custId = Date.now();
+    const newCust: CustomerData = {
+      ...newCustData,
+      id: custId,
+      registeredAt: new Date().toISOString().split('T')[0],
+      totalSpent: newCustData.totalSpent || 0,
+      ordersCount: newCustData.ordersCount || 0,
+      coins: newCustData.coins !== undefined ? newCustData.coins : 10000,
+      isBlocked: Boolean(newCustData.isBlocked),
+    };
+    setCustomers(prev => [newCust, ...prev]);
+    fetch('/api/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newCust),
+    }).catch(console.error);
+  };
+
+  const updateCustomer = (updated: CustomerData) => {
+    hapticImpact('medium');
+    setCustomers(prev => prev.map(c => c.id === updated.id ? updated : c));
+    fetch(`/api/customers/${updated.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(console.error);
+  };
+
+  const deleteCustomer = (customerId: number | string) => {
+    hapticImpact('heavy');
+    setCustomers(prev => prev.filter(c => c.id !== customerId));
+    fetch(`/api/customers/${customerId}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  const bonusCustomerCoins = (customerId: number | string, bonusCoins: number) => {
+    hapticImpact('medium');
+    setCustomers(prev => prev.map(c => {
+      if (c.id === customerId) {
+        const nextCoins = (c.coins || 0) + bonusCoins;
+        fetch(`/api/customers/${customerId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coins: nextCoins }),
+        }).catch(console.error);
+        return { ...c, coins: nextCoins };
+      }
+      return c;
+    }));
+  };
+
+  // Order Status update (Restaurant & Admin)
+  const updateOrderStatus = (orderId: string, status: OrderStatus) => {
+    hapticImpact('medium');
+    setOrders(prev => prev.map(o => 
+      o.id === orderId ? { ...o, status } : o
+    ));
+    fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }).catch(console.error);
+  };
+
+  const rateOrder = (orderId: string, rating: number, comment?: string) => {
+    hapticNotification('success');
+    setOrders(prev => prev.map(o =>
+      o.id === orderId ? { ...o, customerRating: rating, customerReview: comment } : o
+    ));
+    logAction('customer', user.firstName || 'Mijoz', 'Buyurtma baholandi', `#${orderId} uchun ${rating}/5 yulduz qo'yildi${comment ? `: "${comment}"` : ''}`, 'success');
+  };
+
+  // Cart operations
+  const addToCart = (product: Product, size?: ProductSize, addons: ProductAddon[] = [], quantity: number = 1, remarks?: string) => {
+    hapticImpact('medium');
+    const addonIds = addons.map(a => a.id).sort().join('_');
+    const sizeId = size ? size.id : 'default';
+    const cleanRemark = (remarks || '').trim();
+    const cartItemId = cleanRemark ? `${product.id}_${sizeId}_${addonIds}_${cleanRemark.slice(0, 12)}` : `${product.id}_${sizeId}_${addonIds}`;
+    const unitPrice = product.price + (size ? size.priceDelta : 0) + addons.reduce((sum, a) => sum + a.price, 0);
+
+    setCart(prev => {
+      const existing = prev.find(i => i.cartItemId === cartItemId);
+      if (existing) {
+        return prev.map(item => 
+          item.cartItemId === cartItemId 
+            ? { ...item, quantity: item.quantity + quantity, totalItemPrice: (item.quantity + quantity) * unitPrice }
+            : item
+        );
+      }
+      return [
+        ...prev, 
+        {
+          cartItemId,
+          product,
+          quantity: quantity,
+          selectedSize: size,
+          selectedAddons: addons,
+          totalItemPrice: unitPrice * quantity,
+          remarks: cleanRemark || undefined
+        }
+      ];
+    });
+  };
+
+  const updateQuantity = (cartItemId: string, delta: number) => {
+    hapticImpact('light');
+    setCart(prev => {
+      return prev.map(item => {
+        if (item.cartItemId === cartItemId) {
+          const newQty = item.quantity + delta;
+          if (newQty <= 0) return null;
+          const unitPrice = item.totalItemPrice / item.quantity;
+          return {
+            ...item,
+            quantity: newQty,
+            totalItemPrice: newQty * unitPrice
+          };
+        }
+        return item;
+      }).filter(Boolean) as CartItem[];
+    });
+  };
+
+  const removeFromCart = (cartItemId: string) => {
+    hapticImpact('light');
+    setCart(prev => prev.filter(i => i.cartItemId !== cartItemId));
+  };
+
+  const clearCart = () => {
+    setCart([]);
+    setAppliedPromo(null);
+  };
+
+  const getItemQuantity = (productId: string) => {
+    return cart
+      .filter(item => item.product.id === productId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+  };
+
+  const cartCount = useMemo(() => {
+    return cart.reduce((sum, item) => sum + item.quantity, 0);
+  }, [cart]);
+
+  const cartSubtotal = useMemo(() => {
+    return cart.reduce((sum, item) => sum + item.totalItemPrice, 0);
+  }, [cart]);
+
+  const discountAmount = useMemo(() => {
+    if (!appliedPromo) return 0;
+    if (appliedPromo.discountPercent) {
+      return Math.round((cartSubtotal * appliedPromo.discountPercent) / 100);
+    }
+    if (appliedPromo.discountFixed) {
+      return Math.min(cartSubtotal, appliedPromo.discountFixed);
+    }
+    return 0;
+  }, [cartSubtotal, appliedPromo]);
+
+  const deliveryFee = useMemo(() => {
+    if (deliveryType === 'pickup') return 0;
+    const threshold = appSettings.freeDeliveryThreshold ?? 120000;
+    const fee = appSettings.defaultDeliveryFee ?? 15000;
+    if (cartSubtotal >= threshold || cartSubtotal === 0) return 0;
+    return fee;
+  }, [deliveryType, cartSubtotal, appSettings.freeDeliveryThreshold, appSettings.defaultDeliveryFee]);
+
+  const cartTotal = useMemo(() => {
+    if (cartSubtotal === 0) return 0;
+    return Math.max(0, cartSubtotal - discountAmount + deliveryFee);
+  }, [cartSubtotal, discountAmount, deliveryFee]);
+
+  const applyPromoCode = (code: string): boolean => {
+    const clean = code.trim().toUpperCase();
+    const found = promoCodes.find(p => p.code.toUpperCase() === clean);
+    if (!found) {
+      return false;
+    }
+    if (!found.isActive) {
+      return false;
+    }
+    if (cartSubtotal < found.minOrderAmount) {
+      return false;
+    }
+
+    if (found.discountType === 'percentage') {
+      setAppliedPromo({ code: found.code, discountPercent: found.discountValue });
+    } else {
+      setAppliedPromo({ code: found.code, discountFixed: found.discountValue });
+    }
+
+    setPromoCodes(prev => prev.map(p => p.id === found.id ? { ...p, usedCount: p.usedCount + 1 } : p));
+    logAction('customer', user.firstName || 'Mijoz', 'Promokod qo\'llandi', `${found.code} promokodi orqali chegirma olindi`, 'success');
+    return true;
+  };
+
+  const removePromoCode = () => {
+    setAppliedPromo(null);
+  };
+
+  const addPromoCode = (promo: PromoCode) => {
+    hapticImpact('medium');
+    setPromoCodes(prev => [promo, ...prev]);
+    logAction('admin', 'Super Admin', 'Promokod qo\'shildi', `Yangi ${promo.code} promokodi yaratildi`, 'success');
+    fetch('/api/promos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(promo),
+    }).catch(console.error);
+  };
+
+  const updatePromoCode = (promo: PromoCode) => {
+    hapticImpact('light');
+    setPromoCodes(prev => prev.map(p => p.id === promo.id ? promo : p));
+    logAction('admin', 'Super Admin', 'Promokod yangilandi', `${promo.code} promokodi o'zgartirildi`, 'info');
+    fetch(`/api/promos/${promo.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(promo),
+    }).catch(console.error);
+  };
+
+  const deletePromoCode = (id: string) => {
+    hapticImpact('heavy');
+    const target = promoCodes.find(p => p.id === id);
+    setPromoCodes(prev => prev.filter(p => p.id !== id));
+    logAction('admin', 'Super Admin', 'Promokod o\'chirildi', `${target?.code || id} promokodi o'chirildi`, 'warning');
+    fetch(`/api/promos/${id}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  const togglePromoCodeStatus = (id: string) => {
+    hapticImpact('light');
+    const target = promoCodes.find(p => p.id === id);
+    const nextStatus = !(target?.isActive ?? true);
+    setPromoCodes(prev => prev.map(p => p.id === id ? { ...p, isActive: nextStatus } : p));
+    logAction('admin', 'Super Admin', 'Promokod holati o\'zgartirildi', `${target?.code || id} ${nextStatus ? 'faollashtirildi' : 'to\'xtatildi'}`, 'info');
+    fetch(`/api/promos/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: nextStatus }),
+    }).catch(console.error);
+  };
+
+  const generatePromoCode = (type: 'percentage' | 'fixed', value: number, customPrefix: string = 'JANGOO'): PromoCode => {
+    hapticImpact('medium');
+    const randomSuffix = Math.floor(100 + Math.random() * 900);
+    const code = `${customPrefix.trim().toUpperCase()}${type === 'percentage' ? value : ''}_${randomSuffix}`;
+    const newPromo: PromoCode = {
+      id: `pr-${Date.now()}`,
+      code,
+      discountType: type,
+      discountValue: value,
+      minOrderAmount: type === 'percentage' ? 40000 : value * 2,
+      maxUses: 500,
+      usedCount: 0,
+      isActive: true,
+      descriptionUz: `${type === 'percentage' ? `${value}% chegirma` : `${value.toLocaleString()} so'm chegirma vaucheri`}`,
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+    addPromoCode(newPromo);
+    return newPromo;
+  };
+
+  const logAction = (
+    role: AuditLog['role'], 
+    actorName: string, 
+    action: string, 
+    details: string, 
+    level: AuditLog['level'] = 'info'
+  ) => {
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const newLog: AuditLog = {
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      timestamp: timeStr,
+      role,
+      actorName,
+      action,
+      details,
+      level
+    };
+    setAuditLogs(prev => [newLog, ...prev.slice(0, 99)]);
+    fetch('/api/audit-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newLog)
+    }).catch(console.error);
+  };
+
+  const clearAuditLogs = () => {
+    hapticImpact('heavy');
+    setAuditLogs([]);
+    fetch('/api/audit-logs', {
+      method: 'DELETE'
+    }).catch(console.error);
+  };
+
+  const adminUpdateOrder = (orderId: string, updates: Partial<Order>) => {
+    hapticImpact('medium');
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
+    logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
+    fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    }).catch(console.error);
+  };
+
+  const deleteOrder = (orderId: string) => {
+    hapticImpact('heavy');
+    setOrders(prev => prev.filter(o => o.id !== orderId));
+    logAction('admin', 'Super Admin', 'Buyurtma o\'chirildi', `Buyurtma #${orderId} butunlay o'chirildi`, 'alert');
+    fetch(`/api/orders/${orderId}`, {
+      method: 'DELETE',
+    }).catch(console.error);
+  };
+
+  const cancelOrder = (
+    orderId: string, 
+    reason: string = 'Buyurtma bekor qilindi', 
+    cancelledBy: 'customer' | 'restaurant' | 'courier' | 'admin' = 'admin'
+  ): { success: boolean; error?: string } => {
+    hapticImpact('heavy');
+    const existing = orders.find(o => o.id === orderId);
+
+    // Business rule: Oshxona pishirishni boshlagach mijoz bekor qila olmasin!
+    if (cancelledBy === 'customer') {
+      if (existing && existing.status !== 'received') {
+        hapticImpact('heavy');
+        return { 
+          success: false, 
+          error: "Oshxona allaqachon tayyorlashni boshlagan! Pishirish boshlangach buyurtmani bekor qilib bo'lmaydi." 
+        };
+      }
+    }
+
+    setOrders(prev => prev.map(o => 
+      o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy } : o
+    ));
+
+    const actorName = cancelledBy === 'customer' 
+      ? (user.firstName || 'Mijoz') 
+      : cancelledBy === 'restaurant' 
+      ? (authenticatedStaff?.name || 'Oshxona') 
+      : cancelledBy === 'courier' 
+      ? (authenticatedStaff?.name || 'Kuryer') 
+      : 'Super Admin';
+
+    logAction(cancelledBy, actorName, 'Buyurtma bekor qilindi', `Buyurtma #${orderId} bekor qilindi (${actorName}). Sabab: ${reason}`, 'alert');
+
+    fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'cancelled', cancelReason: reason, cancelledBy }),
+    }).catch(console.error);
+
+    hapticImpact('medium');
+    return { success: true };
+  };
+
+  const resetStaffPassword = (id: string, customPass?: string): string => {
+    hapticImpact('heavy');
+    const newPass = customPass || `Jangoo#${Math.floor(100 + Math.random() * 900)}`;
+    setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, pass: newPass } : s));
+    const target = staffAccounts.find(s => s.id === id);
+    logAction('admin', 'Super Admin', 'Xodim paroli yangilandi', `"${target?.name || id}" paroli: ${newPass}`, 'warning');
+    fetch(`/api/staff/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pass: newPass }),
+    }).catch(console.error);
+    return newPass;
+  };
+
+  const createOrder = (
+    paymentMethod: Order['paymentMethod'], 
+    comment?: string, 
+    customTotal?: number, 
+    coinsUsed?: number
+  ): Order => {
+    const finalTotal = customTotal !== undefined ? customTotal : cartTotal;
+    const itemRemarks = cart
+      .filter(i => i.remarks)
+      .map(i => `${i.product.titleUz}: "${i.remarks}"`)
+      .join('; ');
+    const combinedNote = [comment?.trim(), itemRemarks ? `Taom izohi: ${itemRemarks}` : ''].filter(Boolean).join(' | ');
+    const newOrder: Order = {
+      id: `JG-${Math.floor(1000 + Math.random() * 9000)}`,
+      date: 'Hozir',
+      items: [...cart],
+      subtotal: cartSubtotal,
+      deliveryFee,
+      discount: discountAmount + (coinsUsed || 0),
+      total: finalTotal,
+      status: 'received',
+      deliveryType,
+      address: deliveryType === 'delivery' ? selectedAddress : selectedBranch.nameUz,
+      customerName: `${user.firstName} ${user.lastName || ''}`.trim(),
+      customerPhone: user.phone,
+      branchId: selectedBranch.id || 'b-buv-markaz',
+      paymentMethod,
+      phone: user.phone,
+      eta: deliveryType === 'delivery' ? '25-35 daqiqa' : '10-15 daqiqa',
+      note: combinedNote || undefined
+    };
+
+    setOrders(prev => [newOrder, ...prev]);
+    const earnedCoins = Math.round(finalTotal * 0.05);
+    setUser(prev => ({ 
+      ...prev, 
+      coins: Math.max(0, prev.coins - (coinsUsed || 0) + earnedCoins) 
+    }));
+    clearCart();
+
+    // Persist new order into Central Cloudflare D1 Database with Idempotency Key protection
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Idempotency-Key': newOrder.id 
+      },
+      body: JSON.stringify(newOrder),
+    }).catch(console.error);
+
+    return newOrder;
+  };
+
+  // Analytics Calculation
+  const adminStats = useMemo(() => {
+    const totalRev = orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? o.total : 0), 0) + 165000000;
+    const activeBr = branches.filter(b => b.status === 'active').length;
+    const pendingBr = branches.filter(b => b.status === 'pending').length;
+    const todayOrders = orders.filter(o => o.date.includes('Bugun') || o.date === 'Hozir');
+    const todayRev = todayOrders.reduce((sum, o) => sum + o.total, 0);
+
+    return {
+      totalRevenue: totalRev,
+      totalOrdersCount: orders.length + 2192,
+      activeBranchesCount: activeBr,
+      pendingBranchesCount: pendingBr,
+      totalCustomersCount: customers.length + 3840,
+      todayRevenue: todayRev || 2145000,
+      averageCheck: Math.round(totalRev / (orders.length + 2192))
+    };
+  }, [orders, branches, customers]);
+
+  const restaurantStats = useMemo(() => {
+    const branchOrders = orders.filter(o => o.branchId === activeBranchId || !o.branchId);
+    const active = branchOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+    const cooking = branchOrders.filter(o => o.status === 'cooking');
+    const rev = branchOrders.reduce((sum, o) => sum + o.total, 0) + (currentBranch?.totalRevenue || 0);
+
+    return {
+      branchRevenue: rev,
+      branchOrdersCount: branchOrders.length + (currentBranch?.totalOrders || 0),
+      activeOrdersCount: active.length,
+      cookingOrdersCount: cooking.length,
+      rating: currentBranch?.rating || 4.9
+    };
+  }, [orders, activeBranchId, currentBranch]);
+
+  // Courier State
+  const [courierIsOnline, setCourierIsOnline] = useState<boolean>(true);
+  const [courierEarnings, setCourierEarnings] = useState<number>(135000);
+  const [courierDeliveriesCount, setCourierDeliveriesCount] = useState<number>(9);
+
+  const acceptOrderAsCourier = (orderId: string) => {
+    hapticImpact('heavy');
+    setOrders(prev => prev.map(o => 
+      o.id === orderId ? { ...o, status: 'delivering', eta: '15-20 daqiqa' } : o
+    ));
+    fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'delivering' }),
+    }).catch(console.error);
+  };
+
+  const deliverOrderAsCourier = (orderId: string) => {
+    hapticImpact('heavy');
+    setOrders(prev => prev.map(o => 
+      o.id === orderId ? { ...o, status: 'completed', eta: 'Yetkazilgan' } : o
+    ));
+    setCourierEarnings(prev => prev + 15000); // 15 000 so'm per delivery
+    setCourierDeliveriesCount(prev => prev + 1);
+    fetch(`/api/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed' }),
+    }).catch(console.error);
+  };
+
+  const courierStats = useMemo(() => ({
+    todayEarnings: courierEarnings,
+    todayDeliveriesCount: courierDeliveriesCount,
+    rating: 4.95,
+    totalDeliveries: courierDeliveriesCount + 142
+  }), [courierEarnings, courierDeliveriesCount]);
+
+  const profitForecast = useMemo<ProfitForecast>(() => {
+    const totalGmv = adminStats.totalRevenue || 148500000;
+    const commissionRate = appSettings.platformCommissionRate || 15;
+    const commissionIncome = Math.round(totalGmv * (commissionRate / 100));
+    const deliveryIncome = orders.filter(o => o.deliveryType === 'delivery').length * (appSettings.defaultDeliveryFee || 15000);
+    const operatingCosts = Math.round(commissionIncome * 0.28);
+    const netPlatformProfit = commissionIncome + Math.round(deliveryIncome * 0.15) - operatingCosts;
+
+    const restaurantProjected = Math.round(totalGmv * 0.85);
+    const foodCostMargin = 34;
+    const laborMargin = 16;
+    const netKitchenProfit = Math.round(restaurantProjected * (1 - (foodCostMargin + laborMargin) / 100));
+
+    const totalDeliveries = Math.max(orders.length, 120);
+    const courierPayout = appSettings.courierPayoutPerOrder || 15000;
+    const totalEarningsPool = totalDeliveries * courierPayout;
+    const activeCouriersCount = staffAccounts.filter(s => s.role === 'courier' && s.isActive).length || 8;
+    const avgCourierMonthly = Math.round((totalEarningsPool * 4) / Math.max(1, activeCouriersCount));
+
+    return {
+      projectedGmv: totalGmv,
+      platformProfit: {
+        commissionRate,
+        commissionIncome,
+        deliveryIncome,
+        operatingCosts,
+        netProfit: netPlatformProfit,
+        growthRate: 24.8
+      },
+      restaurantForecast: {
+        projectedRevenue: restaurantProjected,
+        foodCostMargin,
+        laborMargin,
+        netKitchenProfit,
+        topDishName: products[0]?.titleUz || 'Chizzi Lavash Standart'
+      },
+      courierForecast: {
+        totalDeliveries,
+        averagePayoutPerOrder: courierPayout,
+        totalEarningsPool,
+        avgCourierMonthlyPayout: avgCourierMonthly,
+        activeCouriersCount
+      }
+    };
+  }, [adminStats.totalRevenue, appSettings, orders, staffAccounts, products]);
+
+  return (
+    <AppContext.Provider
+      value={{
+        lang,
+        setLang,
+        theme,
+        setTheme,
+        toggleTheme,
+        currentRole,
+        setCurrentRole,
+        isAdminLoggedIn,
+        isLiveEditMode,
+        setIsLiveEditMode,
+        authenticatedStaff,
+        loginAdmin,
+        loginStaff,
+        logoutToCustomer,
+        isStaffLoginModalOpen,
+        setIsStaffLoginModalOpen,
+        staffLoginTargetRole,
+        setStaffLoginTargetRole,
+        categories,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        staffAccounts,
+        addStaffAccount,
+        updateStaffAccount,
+        deleteStaffAccount,
+        toggleStaffAccountStatus,
+        activeTab,
+        setActiveTab,
+        selectedCategory,
+        setSelectedCategory,
+        cart,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+        getItemQuantity,
+        cartCount,
+        cartSubtotal,
+        discountAmount,
+        deliveryFee,
+        cartTotal,
+        deliveryType,
+        setDeliveryType,
+        selectedAddress,
+        setSelectedAddress,
+        selectedBranch,
+        setSelectedBranch,
+        appliedPromo,
+        applyPromoCode,
+        removePromoCode,
+        products,
+        toggleProductStock,
+        updateProductPrice,
+        updateProduct,
+        addProduct,
+        deleteProduct,
+        banners,
+        updateBanner,
+        addBanner,
+        deleteBanner,
+        stories,
+        updateStory,
+        addStory,
+        deleteStory,
+        appSettings,
+        updateAppSettings,
+        branches,
+        activeBranchId,
+        setActiveBranchId,
+        currentBranch,
+        approveBranch,
+        blockBranch,
+        updateBranchHours,
+        addBranch,
+        updateBranch,
+        deleteBranch,
+        customers,
+        toggleCustomerBlock,
+        addCustomer,
+        updateCustomer,
+        deleteCustomer,
+        bonusCustomerCoins,
+        orders,
+        createOrder,
+        updateOrderStatus,
+        isUserAuthenticated,
+        currentUserToken,
+        isAuthModalOpen,
+        setIsAuthModalOpen,
+        sendOtp,
+        verifyOtp,
+        logoutUser,
+        isPaymentModalOpen,
+        setIsPaymentModalOpen,
+        activeOrderForPayment,
+        setActiveOrderForPayment,
+        getCheckoutUrl,
+        initiateCardPayment,
+        verifyCardPayment,
+        processGPayPayment,
+        processDirectPayment,
+        user,
+        activeStory,
+        setActiveStory,
+        activeProductModal,
+        setActiveProductModal,
+        isAddressModalOpen,
+        setIsAddressModalOpen,
+        isSearchOpen,
+        setIsSearchOpen,
+        searchQuery,
+        setSearchQuery,
+        isNotificationsOpen,
+        setIsNotificationsOpen,
+        adminStats,
+        restaurantStats,
+        courierIsOnline,
+        setCourierIsOnline,
+        courierStats,
+        acceptOrderAsCourier,
+        deliverOrderAsCourier,
+        promoCodes,
+        addPromoCode,
+        updatePromoCode,
+        deletePromoCode,
+        togglePromoCodeStatus,
+        generatePromoCode,
+        auditLogs,
+        logAction,
+        clearAuditLogs,
+        profitForecast,
+        adminUpdateOrder,
+        cancelOrder,
+        deleteOrder,
+        resetStaffPassword,
+        favoriteProductIds,
+        favoriteBranchIds,
+        toggleFavoriteProduct,
+        toggleFavoriteBranch,
+        isFavoritesOpen,
+        setIsFavoritesOpen,
+        advancedFilter,
+        setAdvancedFilter,
+        isFilterModalOpen,
+        setIsFilterModalOpen,
+        activeBranchModal,
+        setActiveBranchModal,
+        isOnboardingOpen,
+        setIsOnboardingOpen,
+        savedCards,
+        addSavedCard,
+        deleteSavedCard,
+        addSavedAddress,
+        deleteSavedAddress,
+        setDefaultAddress,
+        rateOrder
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};
