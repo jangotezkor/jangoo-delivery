@@ -54,6 +54,12 @@ CREATE TABLE IF NOT EXISTS courier_locations (
   updated_at INTEGER NOT NULL
 );
 
+-- Columns the API has always written but the production table never had
+-- (every order insert failed with "no such column: note").
+ALTER TABLE orders ADD COLUMN note TEXT;
+ALTER TABLE orders ADD COLUMN cancel_reason TEXT;
+ALTER TABLE orders ADD COLUMN cancelled_by TEXT;
+
 -- The old staff bot table let anyone subscribe to order notifications.
 DROP TABLE IF EXISTS staff_bot_chats;
 
