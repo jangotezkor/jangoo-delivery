@@ -162,7 +162,7 @@ export const ProfileTab: React.FC = () => {
         )}
       </div>
 
-      {/* Super Admin & DevOps Center (Faqat 'jangoenter' logini bilan kirilganda ko'rinadi) */}
+      {/* Super Admin & DevOps Center (faqat admin sessiyasida ko'rinadi) */}
       {isAdminLoggedIn && (
         <div className="p-4 rounded-3xl bg-gradient-to-r from-purple-900 via-indigo-950 to-slate-900 border-2 border-purple-500/50 shadow-xl text-white space-y-3">
           <div className="flex items-center justify-between">
@@ -178,7 +178,7 @@ export const ProfileTab: React.FC = () => {
           </div>
 
           <p className="text-[11px] text-purple-200/90 leading-snug">
-            Siz <b>jangoenter</b> logini bilan kirdingiz. Har qanday taom, kategoriya, banner, buyurtma va sozlamalarni bevosita boshqarishingiz mumkin.
+            Siz admin sifatida kirdingiz. Har qanday taom, kategoriya, banner, buyurtma va sozlamalarni bevosita boshqarishingiz mumkin.
           </p>
 
           <div className="grid grid-cols-2 gap-2 pt-1">

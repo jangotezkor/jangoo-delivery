@@ -36,7 +36,8 @@ import {
   Map,
   ListFilter
 } from 'lucide-react';
-import { useApp, CustomerData } from '../../context/AppContext';
+import { useApp, CustomerData, generateStaffPassword } from '../../context/AppContext';
+import { setStaffToken } from '../../utils/apiAuth';
 import { Product, PromoBanner, Story, Category, StaffAccount, OrderStatus, Branch } from '../../types';
 import { DevOpsConsole } from './DevOpsConsole';
 import { DispecherMap } from './DispecherMap';
@@ -111,7 +112,7 @@ export const AdminPortal: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
 
   // New Admin Credentials state
-  const [adminNewLogin, setAdminNewLogin] = useState('jangoenter');
+  const [adminNewLogin, setAdminNewLogin] = useState('');
   const [adminCurrentPass, setAdminCurrentPass] = useState('');
   const [adminNewPass, setAdminNewPass] = useState('');
 
@@ -220,40 +221,29 @@ export const AdminPortal: React.FC = () => {
     setTimeout(() => setSavedMessage(null), 2500);
   };
 
-  // Handle Admin Login submission: Faqat Jangoenter logini bilan
+  // Handle Admin Login submission (role is verified by the server)
   const handleAdminAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
 
-    const clean = adminLoginInput.trim().toLowerCase();
-    if (clean !== 'jangoenter') {
-      setAuthError("Admin roli faqat 'Jangoenter' logini bilan beriladi!");
-      return;
-    }
-
     const success = await loginAdmin(adminLoginInput, adminPassInput);
     if (!success) {
-      setAuthError("Admin paroli noto'g'ri! (Parol: Jangojony03)");
+      setAuthError("Login yoki parol noto'g'ri, yoki bu hisobda admin huquqi yo'q");
     }
   };
 
   // Generator for Random Staff Credentials
   const handleGenerateStaffCredentials = () => {
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    if (newStaffRole === 'restaurant') {
-      setNewStaffLogin(`rest_jangoo_${randomSuffix}`);
-      setNewStaffPass(`Jangoo#${randomSuffix}`);
-    } else {
-      setNewStaffLogin(`kuryer_${randomSuffix}`);
-      setNewStaffPass(`Tezkor#${randomSuffix}`);
-    }
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    setNewStaffLogin(newStaffRole === 'restaurant' ? `rest_jangoo_${randomSuffix}` : `kuryer_${randomSuffix}`);
+    setNewStaffPass(generateStaffPassword());
   };
 
   // Copy staff credentials to clipboard for Telegram
   const handleCopyStaffCredentials = (acc: StaffAccount) => {
     const text = `Assalomu alaykum, ${acc.name}!\n` +
       `Sizning Jangoo tizimiga kirish ma'lumotlaringiz:\n\n` +
-      `🌐 Sayt: https://jangoo-delivery.cartercrons.workers.dev\n` +
+      `🌐 Sayt: ${window.location.origin}\n` +
       `🔑 Rol: ${acc.role === 'restaurant' ? 'Restoran / Oshxona' : 'Tezkor Kuryer'}\n` +
       `👤 Login: ${acc.login}\n` +
       `🔒 Parol: ${acc.pass}\n\n` +
@@ -620,7 +610,7 @@ export const AdminPortal: React.FC = () => {
                   type="text"
                   value={adminLoginInput}
                   onChange={(e) => setAdminLoginInput(e.target.value)}
-                  placeholder="Jangoenter"
+                  placeholder="Admin login"
                   required
                   className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-sm font-semibold text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-purple-600 focus:ring-1 focus:ring-purple-600"
                 />
@@ -1470,7 +1460,7 @@ export const AdminPortal: React.FC = () => {
                     <div className="flex items-center space-x-1.5">
                       <button
                         onClick={() => {
-                          navigator.clipboard.writeText(`🔥 Jangoo yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString()} so'm`}!\n👉 https://jangoo-delivery.cartercrons.workers.dev`);
+                          navigator.clipboard.writeText(`🔥 Jangoo yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString()} so'm`}!\n👉 ${window.location.origin}`);
                           showSaved(`"${promo.code}" promokodi nusxalandi!`);
                         }}
                         className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-600 hover:text-white transition-colors"
@@ -1875,7 +1865,7 @@ export const AdminPortal: React.FC = () => {
                     🔐 Super Admin & DevOps Kirish Ma'lumotlarini O'zgartirish
                   </h4>
                   <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                    Admin login va maxfiy parolini xavfsiz o'zgartirish (Standart login: jangoenter)
+                    Admin login va parolini o'zgartirish (kamida 10 belgi, harf va raqam)
                   </p>
                 </div>
               </div>
@@ -1883,8 +1873,8 @@ export const AdminPortal: React.FC = () => {
               <form 
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!adminNewPass) {
-                    alert("Iltimos, yangi parolni kiriting!");
+                  if (!adminNewPass || !adminCurrentPass || !adminNewLogin) {
+                    alert("Iltimos, login, hozirgi va yangi parolni kiriting!");
                     return;
                   }
                   try {
@@ -1892,13 +1882,15 @@ export const AdminPortal: React.FC = () => {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
-                        currentPass: adminCurrentPass || 'Jangojony03',
-                        newLogin: adminNewLogin || 'Jangoenter',
+                        currentPass: adminCurrentPass,
+                        newLogin: adminNewLogin,
                         newPass: adminNewPass
                       })
                     });
-                    const data = await res.json();
+                    const data = await res.json().catch(() => ({}));
                     if (res.ok) {
+                      // Other sessions were revoked; keep this one with the fresh token.
+                      if (data.token) setStaffToken(data.token);
                       alert("Admin paroli muvaffaqiyatli saqlandi va yangilandi! ✨");
                       setAdminNewPass('');
                       setAdminCurrentPass('');
@@ -1906,7 +1898,7 @@ export const AdminPortal: React.FC = () => {
                       alert(data.error || "Xatolik yuz berdi");
                     }
                   } catch {
-                    alert("Admin paroli mahalliy xotirada saqlandi!");
+                    alert("Server bilan aloqa yo'q. Parol o'zgartirilmadi.");
                   }
                 }}
                 className="space-y-3 text-xs"
@@ -1914,7 +1906,7 @@ export const AdminPortal: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">
-                      Admin Login (Faqat jangoenter):
+                      Admin Login:
                     </label>
                     <input
                       type="text"

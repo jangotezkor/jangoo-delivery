@@ -60,7 +60,7 @@ export const CartTab: React.FC = () => {
 
   const [promoInput, setPromoInput] = useState('');
   const [promoError, setPromoError] = useState(false);
-  const [selectedPayment, setSelectedPayment] = useState<PaymentMethod>('gpay');
+  const [selectedPayment, setSelectedPayment] = useState<PaymentMethod>('cash');
   const [orderComment, setOrderComment] = useState('');
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
 
@@ -102,6 +102,12 @@ export const CartTab: React.FC = () => {
 
   const handleCheckout = useCallback(() => {
     hapticImpact('heavy');
+    // Orders require a verified phone number (login code via the Telegram bot)
+    if (!isUserAuthenticated) {
+      hapticNotification('warning');
+      setIsAuthModalOpen(true);
+      return;
+    }
     try { tg?.MainButton?.hide(); } catch {}
     
     // Build comprehensive note including courier instructions
@@ -153,7 +159,10 @@ export const CartTab: React.FC = () => {
     adjustedTotal,
     setActiveOrderForPayment,
     setIsPaymentModalOpen,
-    sendData
+    sendData,
+    isUserAuthenticated,
+    setIsAuthModalOpen,
+    hapticNotification
   ]);
 
   // Synchronize Telegram native MainButton

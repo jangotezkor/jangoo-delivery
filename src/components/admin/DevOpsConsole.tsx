@@ -11,6 +11,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { setStaffToken } from '../../utils/apiAuth';
 
 export const DevOpsConsole: React.FC = () => {
   const { appSettings, updateAppSettings } = useApp();
@@ -37,10 +38,10 @@ export const DevOpsConsole: React.FC = () => {
   // SQL Presets
   const sqlPresets = [
     { label: "📋 Buyurtmalar", sql: "SELECT id, customer_name, total, status, address, date FROM orders ORDER BY created_at DESC LIMIT 15;" },
-    { label: "🔑 Xodimlar & Parollar", sql: "SELECT id, role, login, pass, name, phone, branch_name FROM staff_accounts;" },
+    { label: "🔑 Xodimlar", sql: "SELECT id, role, login, name, phone, branch_name, is_active FROM staff_accounts;" },
     { label: "🏢 Filiallar", sql: "SELECT id, name_uz, address_uz, phone, status FROM branches;" },
-    { label: "🍔 Taomlar", sql: "SELECT id, titleUz, price, oldPrice, inStock FROM products LIMIT 20;" },
-    { label: "👥 Mijozlar", sql: "SELECT id, phone, first_name, coins FROM users LIMIT 15;" },
+    { label: "🍔 Taomlar", sql: "SELECT id, title_uz, price, old_price, in_stock FROM products LIMIT 20;" },
+    { label: "👥 Mijozlar", sql: "SELECT id, phone, name, coins FROM users LIMIT 15;" },
     { label: "⚙️ Tizim Sozlamalari", sql: "SELECT * FROM app_settings;" },
     { label: "📜 Audit Tarixi", sql: "SELECT id, role, actor_name, action, details FROM audit_logs ORDER BY created_at DESC LIMIT 15;" },
   ];
@@ -122,6 +123,7 @@ export const DevOpsConsole: React.FC = () => {
       const data = await res.json();
 
       if (data.success) {
+        if (data.token) setStaffToken(data.token);
         setCredStatus({ type: 'success', message: "Admin login va paroli muvaffaqiyatli o'zgartirildi! Yangi ma'lumotlar saqlandi." });
         setCurrentPass('');
         setNewPass('');
@@ -299,7 +301,7 @@ export const DevOpsConsole: React.FC = () => {
               type="password"
               value={currentPass}
               onChange={(e) => setCurrentPass(e.target.value)}
-              placeholder="Masalan: Jangojony03"
+              placeholder="Kamida 10 belgi, harf va raqam"
               className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
               required
             />

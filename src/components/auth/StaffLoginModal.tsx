@@ -12,7 +12,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  Sparkles,
   ArrowRight
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -67,25 +66,15 @@ export const StaffLoginModal: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      if (activeTab === 'admin' || cleanLogin.toLowerCase() === 'jangoenter') {
-        if (cleanLogin.toLowerCase() !== 'jangoenter') {
-          setError(
-            lang === 'uz' 
-              ? "Admin roli faqat 'Jangoenter' logini bilan kirganda beriladi!" 
-              : "Роль администратора выдается только при входе с логином 'Jangoenter'!"
-          );
-          setIsSubmitting(false);
-          return;
-        }
-
+      if (activeTab === 'admin') {
         const ok = await loginAdmin(cleanLogin, cleanPassword);
         if (ok) {
           setSuccess(true);
         } else {
           setError(
-            lang === 'uz' 
-              ? "Admin paroli noto'g'ri! (Login: Jangoenter)" 
-              : "Неверный пароль администратора! (Логин: Jangoenter)"
+            lang === 'uz'
+              ? "Login yoki parol noto'g'ri, yoki bu hisobda admin huquqi yo'q"
+              : 'Неверный логин/пароль или нет прав администратора'
           );
         }
       } else {
@@ -101,12 +90,6 @@ export const StaffLoginModal: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleQuickLogin = (quickLogin: string, quickPass: string) => {
-    setLogin(quickLogin);
-    setPassword(quickPass);
-    setError(null);
   };
 
   return (
@@ -188,87 +171,6 @@ export const StaffLoginModal: React.FC = () => {
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           
-          {/* Quick Login Chips based on role */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-[11px] text-gray-600 dark:text-gray-300 uppercase tracking-wider flex items-center space-x-1">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Tezkor kirish (1-bosish):</span>
-              </span>
-            </div>
-
-            {activeTab === 'restaurant' && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('rest_buvayda', 'jangoo123')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-amber-900 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Buvayda markaz</span>
-                  <span className="text-gray-400 font-mono">(jangoo123)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('rest_jaloyir', 'jangoo123')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-amber-900 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Jaloyir filiali</span>
-                  <span className="text-gray-400 font-mono">(jangoo123)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('rest_bachqir', 'jangoo123')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-amber-900 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Bachqir filiali</span>
-                  <span className="text-gray-400 font-mono">(jangoo123)</span>
-                </button>
-              </div>
-            )}
-
-            {activeTab === 'courier' && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('kuryer_rustam', 'kuryer123')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-slate-700 text-indigo-900 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Rustam (#701)</span>
-                  <span className="text-gray-400 font-mono">(kuryer123)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('kuryer_jasur', 'kuryer123')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-slate-700 text-indigo-900 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Jasur (#702)</span>
-                  <span className="text-gray-400 font-mono">(kuryer123)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('kuryer_704', 'Tezkor#704')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-slate-700 text-indigo-900 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Tezkor 704</span>
-                  <span className="text-gray-400 font-mono">(Tezkor#704)</span>
-                </button>
-              </div>
-            )}
-
-            {activeTab === 'admin' && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleQuickLogin('Jangoenter', 'Jangojony03')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-purple-200 dark:border-slate-700 text-purple-900 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-slate-700 text-[11px] font-bold shadow-2xs transition-all flex items-center space-x-1"
-                >
-                  <span>Super Admin</span>
-                  <span className="text-gray-400 font-mono">(Jangoenter)</span>
-                </button>
-              </div>
-            )}
-          </div>
-
           {/* Error Message */}
           {error && (
             <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start space-x-2 text-red-700 dark:text-red-400 text-xs animate-shake">
@@ -298,7 +200,7 @@ export const StaffLoginModal: React.FC = () => {
                 type="text"
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
-                placeholder={activeTab === 'admin' ? 'Jangoenter' : 'Loginni kiriting'}
+                placeholder={activeTab === 'admin' ? 'Admin login' : 'Loginni kiriting'}
                 className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 required
               />

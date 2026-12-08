@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3001;
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
-const WEBAPP_URL = process.env.WEBAPP_URL || 'https://jangoo-delivery.cartercrons.workers.dev';
+const WEBAPP_URL = process.env.WEBAPP_URL || 'https://jangoo-delivery.jangotezkor.workers.dev';
 
 app.use(cors());
 app.use(express.json());

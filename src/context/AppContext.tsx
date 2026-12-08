@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Language, 
   Theme,
@@ -29,10 +29,27 @@ import {
   PRODUCTS, 
   MOCK_CUSTOMERS, 
   PROMO_BANNERS, 
-  STORIES, 
-  MOCK_STAFF_ACCOUNTS 
+  STORIES
 } from '../data/mockData';
 import { useTelegram } from '../hooks/useTelegram';
+import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
+
+/** Unguessable order id, e.g. JG-7K2QX9M4PA (must match the server's format). */
+function generateOrderId(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  return 'JG-' + Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+}
+
+/** Strong random password for new staff accounts (shown once to the admin). */
+export function generateStaffPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const body = Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+  return `${body}#${(bytes[0] % 90) + 10}`;
+}
 
 export interface PromoState {
   code: string;
@@ -51,11 +68,6 @@ export interface CustomerData {
   isBlocked: boolean;
   registeredAt: string;
 }
-
-export const ADMIN_CREDENTIALS = {
-  login: 'Jangoenter',
-  pass: 'Jangojony03'
-};
 
 interface AppContextType {
   // Localization & Theme & Role
@@ -334,9 +346,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Staff & Admin Auth State
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
     try {
-      const isAuth = localStorage.getItem('jangoo_admin_auth') === 'true';
-      const adminLogin = (localStorage.getItem('jangoo_admin_login') || '').trim().toLowerCase();
-      return isAuth && adminLogin === 'jangoenter';
+      // UI hint only: every admin API call is authorized on the server by the session token.
+      return localStorage.getItem('jangoo_admin_auth') === 'true' && Boolean(getStaffToken());
     } catch {
       return false;
     }
@@ -345,7 +356,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authenticatedStaff, setAuthenticatedStaff] = useState<StaffAccount | null>(() => {
     try {
       const saved = localStorage.getItem('jangoo_staff_auth');
-      if (saved) {
+      if (saved && getStaffToken()) {
         const parsed = JSON.parse(saved);
         if (parsed.branchId === 'b-chil' || (parsed.branchName && parsed.branchName.includes('Chilonzor'))) {
           parsed.branchId = 'b-buv-markaz';
@@ -374,9 +385,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const portalParam = (params.get('portal') || params.get('role')) as AppRole | null;
 
       if (portalParam === 'admin') {
-        const isAdmin = localStorage.getItem('jangoo_admin_auth') === 'true';
-        const adminLogin = (localStorage.getItem('jangoo_admin_login') || '').trim().toLowerCase();
-        if (isAdmin && adminLogin === 'jangoenter') {
+        const isAdmin = localStorage.getItem('jangoo_admin_auth') === 'true' && Boolean(getStaffToken());
+        if (isAdmin) {
           setCurrentRole('admin');
         } else {
           setCurrentRole('customer');
@@ -386,7 +396,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (portalParam === 'restaurant') {
         const staffRaw = localStorage.getItem('jangoo_staff_auth');
         const staff = staffRaw ? JSON.parse(staffRaw) : null;
-        if (staff && staff.role === 'restaurant' && staff.isActive) {
+        if (staff && staff.role === 'restaurant' && staff.isActive && getStaffToken()) {
           setCurrentRole('restaurant');
           if (staff.branchId) setActiveBranchId(staff.branchId);
         } else {
@@ -397,7 +407,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (portalParam === 'courier') {
         const staffRaw = localStorage.getItem('jangoo_staff_auth');
         const staff = staffRaw ? JSON.parse(staffRaw) : null;
-        if (staff && staff.role === 'courier' && staff.isActive) {
+        if (staff && staff.role === 'courier' && staff.isActive && getStaffToken()) {
           setCurrentRole('courier');
         } else {
           setCurrentRole('customer');
@@ -431,16 +441,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
           setProducts(data);
-        }
-      })
-      .catch(() => {});
-
-    // 3. Fetch staff accounts from D1
-    fetch('/api/staff')
-      .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setStaffAccounts(data);
         }
       })
       .catch(() => {});
@@ -481,16 +481,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .catch(() => {});
 
-    // 7. Fetch audit logs from D1
-    fetch('/api/audit-logs')
-      .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setAuditLogs(data);
-        }
-      })
-      .catch(() => {});
-
     // 8. Fetch banners from D1
     fetch('/api/banners')
       .then(r => r.json())
@@ -511,99 +501,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .catch(() => {});
 
-    // 10. Fetch customers from D1
+  }, []);
+
+  // Admin-only data (staff, customers, audit logs) is loaded only with an admin session.
+  useEffect(() => {
+    if (!isAdminLoggedIn) return;
+    fetch('/api/staff')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (Array.isArray(data)) setStaffAccounts(data); })
+      .catch(() => {});
     fetch('/api/customers')
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (Array.isArray(data)) setCustomers(data); })
+      .catch(() => {});
+    fetch('/api/audit-logs')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (Array.isArray(data) && data.length > 0) setAuditLogs(data); })
+      .catch(() => {});
+  }, [isAdminLoggedIn]);
+
+  // Validate a stored staff session with the server on startup; drop it if expired.
+  useEffect(() => {
+    if (!getStaffToken()) return;
+    fetch('/api/auth/session')
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setCustomers(data);
+        if (!data || data.kind !== 'staff') {
+          clearStaffSession();
+          return;
         }
+        if (data.role === 'admin') setIsAdminLoggedIn(true);
       })
       .catch(() => {});
+    const onExpired = () => clearStaffSession();
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
 
-    // 11. Smart Adaptive Orders Polling (High-Efficiency, Zero-Waste Cloudflare Limits Protection)
+  // Smart adaptive orders polling. Staff get all orders; a logged-in customer gets
+  // their own; an anonymous customer polls only the order ids they placed.
+  useEffect(() => {
     let lastOrdersEtag = '';
+    const isStaffRole = currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier';
+
     const syncOrders = () => {
-      // 1. Pause completely if phone is locked, tab hidden or app minimized
-      if (typeof document !== 'undefined' && document.hidden) {
-        return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+
+      let url = '/api/orders';
+      if (!getStaffToken() && !localStorage.getItem('jangoo_user_token')) {
+        const ids = ordersRef.current.map(o => o.id).filter(id => /^JG-[A-Z0-9]{8,24}$/.test(id)).slice(0, 20);
+        if (ids.length === 0) return;
+        url += `?ids=${encodeURIComponent(ids.join(','))}`;
       }
 
       const headers: Record<string, string> = {};
-      if (lastOrdersEtag) {
-        headers['If-None-Match'] = lastOrdersEtag;
-        headers['X-Orders-Version'] = lastOrdersEtag;
-      }
+      if (lastOrdersEtag) headers['If-None-Match'] = lastOrdersEtag;
 
-      fetch('/api/orders', { headers })
+      fetch(url, { headers })
         .then(r => {
-          if (r.status === 304) {
-            // 304 Not Modified: 0 D1 reads, 0-byte bandwidth, no state re-renders!
-            return null;
-          }
-          const etag = r.headers.get('ETag') || r.headers.get('X-Orders-Version');
+          if (r.status === 304 || !r.ok) return null;
+          const etag = r.headers.get('ETag');
           if (etag) lastOrdersEtag = etag;
           return r.json();
         })
         .then(data => {
-          if (!data) return; // Unchanged
-          if (Array.isArray(data) && data.length > 0) {
-            const sanitized = data.map((o: any) => {
-              let addr = o.address;
-              let bId = o.branchId;
-              if (addr && (addr.includes('Chilonzor') || addr.includes('Novza') || addr.includes('Amir Temur'))) {
-                addr = "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24-uy";
-              }
-              if (bId === 'b-chil' || bId === 'b-amir' || bId === 'b-yunus' || !bId) {
-                bId = 'b-buv-markaz';
-              }
-              return { ...o, address: addr, branchId: bId };
-            });
+          if (!Array.isArray(data)) return;
+          const sanitized = data.map((o: any) => {
+            let addr = o.address;
+            let bId = o.branchId;
+            if (addr && (addr.includes('Chilonzor') || addr.includes('Novza') || addr.includes('Amir Temur'))) {
+              addr = "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24-uy";
+            }
+            if (bId === 'b-chil' || bId === 'b-amir' || bId === 'b-yunus' || !bId) {
+              bId = 'b-buv-markaz';
+            }
+            return { ...o, address: addr, branchId: bId };
+          });
+          if (isStaffRole || getStaffToken()) {
             setOrders(sanitized);
+          } else {
+            // Merge server state into the customer's own orders (keeps not-yet-synced ones)
+            setOrders(prev => {
+              const byId = new Map(sanitized.map((o: Order) => [o.id, o]));
+              const merged = prev.map(o => byId.get(o.id) || o);
+              const known = new Set(prev.map(o => o.id));
+              return [...sanitized.filter((o: Order) => !known.has(o.id)), ...merged];
+            });
           }
         })
         .catch(() => {});
     };
 
     syncOrders();
-
-    // 2. Adaptive interval: Staff/Admin = 8s, Customers = 25s (saves 75% background requests)
-    const pollInterval = (currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier')
-      ? 8000
-      : 25000;
-    const timer = setInterval(syncOrders, pollInterval);
-
-    // 3. Immediately refresh when user brings app back to foreground
+    const timer = setInterval(syncOrders, isStaffRole ? 8000 : 25000);
     const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        syncOrders();
-      }
+      if (!document.hidden) syncOrders();
     };
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-    }
-
-    // Real-Time Server-Sent Events (SSE) Listener (Oshxona ⇄ Kuryer ⇄ Mijoz)
-    let eventSource: EventSource | null = null;
-    try {
-      if (typeof window !== 'undefined' && 'EventSource' in window) {
-        eventSource = new EventSource('/api/realtime/stream');
-        eventSource.addEventListener('order_update', () => syncOrders());
-        eventSource.addEventListener('new_order', () => {
-          syncOrders();
-          hapticNotification('success');
-        });
-      }
-    } catch {}
-
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       clearInterval(timer);
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
-      }
-      eventSource?.close();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [currentRole, isAdminLoggedIn]);
 
   // Categories CMS (stateful for Admin)
   const [categories, setCategories] = useState<Category[]>(() => {
@@ -649,27 +648,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }).catch(console.error);
   };
 
-  // Staff Accounts (stateful for Admin Generator)
-  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
-    try {
-      const saved = localStorage.getItem('jangoo_staff_accounts');
-      return saved ? JSON.parse(saved) : MOCK_STAFF_ACCOUNTS;
-    } catch {
-      return MOCK_STAFF_ACCOUNTS;
-    }
-  });
+  // Staff Accounts (loaded from the server for admins; passwords are never sent back)
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('jangoo_staff_accounts', JSON.stringify(staffAccounts));
-    } catch {}
-  }, [staffAccounts]);
+    // Older versions cached staff passwords in localStorage: remove them.
+    try { localStorage.removeItem('jangoo_staff_accounts'); } catch {}
+  }, []);
 
   const addStaffAccount = (acc: Omit<StaffAccount, 'id' | 'createdAt'>): StaffAccount => {
     hapticImpact('medium');
     const newStaff: StaffAccount = {
       ...acc,
-      id: `staff-${Date.now()}`,
+      id: `staff-${Date.now().toString(36)}`,
       createdAt: new Date().toISOString().split('T')[0]
     };
     setStaffAccounts(prev => [newStaff, ...prev]);
@@ -677,24 +668,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newStaff),
-    }).catch(console.error);
+    })
+      .then(async r => {
+        if (!r.ok) {
+          const data = await r.json().catch(() => ({}));
+          setStaffAccounts(prev => prev.filter(s => s.id !== newStaff.id));
+          alert(data.error || "Xodimni saqlab bo'lmadi");
+        }
+      })
+      .catch(console.error);
     return newStaff;
   };
 
   const updateStaffAccount = (updated: StaffAccount) => {
     hapticImpact('medium');
     setStaffAccounts(prev => prev.map(s => s.id === updated.id ? updated : s));
-    fetch(`/api/staff/${updated.id}`, {
+    fetch(`/api/staff/${encodeURIComponent(updated.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updated),
-    }).catch(console.error);
+    })
+      .then(async r => {
+        if (!r.ok) {
+          const data = await r.json().catch(() => ({}));
+          alert(data.error || "Xodim ma'lumotlarini saqlab bo'lmadi");
+        }
+      })
+      .catch(console.error);
   };
 
   const deleteStaffAccount = (id: string) => {
     hapticImpact('heavy');
     setStaffAccounts(prev => prev.filter(s => s.id !== id));
-    fetch(`/api/staff/${id}`, {
+    fetch(`/api/staff/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }).catch(console.error);
   };
@@ -704,132 +710,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const current = staffAccounts.find(s => s.id === id);
     const nextActive = !(current?.isActive ?? true);
     setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, isActive: !s.isActive } : s));
-    fetch(`/api/staff/${id}`, {
+    fetch(`/api/staff/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isActive: nextActive }),
     }).catch(console.error);
   };
 
-  // Login & Logout helpers: Faqat 'jangoenter' logini bilan admin roli beriladi
-  const loginAdmin = async (login: string, pass: string): Promise<boolean> => {
-    const cleanLogin = login.trim().toLowerCase();
-    const cleanPass = pass.trim();
-
-    // QAT'IY TALAB: Faqat jangoenter logini bilan kirgandagina admin roli beriladi!
-    if (cleanLogin !== 'jangoenter') {
-      return false;
-    }
-
-    // 1. Server D1 orqali tekshirish
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: 'Jangoenter', pass: cleanPass })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          hapticImpact('heavy');
-          setIsAdminLoggedIn(true);
-          try {
-            localStorage.setItem('jangoo_admin_auth', 'true');
-            localStorage.setItem('jangoo_admin_login', 'Jangoenter');
-          } catch {}
-          setCurrentRole('admin');
-          setIsStaffLoginModalOpen(false);
-          return true;
-        }
-      }
-    } catch {}
-
-    // 2. Mahalliy fallback tekshiruvi
-    if (cleanLogin === 'jangoenter' && (cleanPass === ADMIN_CREDENTIALS.pass || cleanPass === 'Jangojony03')) {
-      hapticImpact('heavy');
-      setIsAdminLoggedIn(true);
-      try {
-        localStorage.setItem('jangoo_admin_auth', 'true');
-        localStorage.setItem('jangoo_admin_login', 'Jangoenter');
-      } catch {}
-      setCurrentRole('admin');
-      setIsStaffLoginModalOpen(false);
-      return true;
-    }
-
-    return false;
-  };
-
-  const loginStaff = async (login: string, pass: string): Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }> => {
-    const cleanLogin = login.trim().toLowerCase();
-    const cleanPass = pass.trim();
-
-    // Agar foydalanuvchi jangoenter kiritsa, avtomatik ravishda admin sifatida tekshiriladi
-    if (cleanLogin === 'jangoenter') {
-      const ok = await loginAdmin(cleanLogin, cleanPass);
-      if (ok) return { success: true, role: 'admin' as any };
-      return { success: false, error: "Admin paroli noto'g'ri!" };
-    }
-
-    // 1. Try server verification first
-    try {
-      const res = await fetch('/api/auth/staff-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: cleanLogin, pass: cleanPass })
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.staff) {
-        hapticImpact('heavy');
-        setAuthenticatedStaff(data.staff);
-        try {
-          localStorage.setItem('jangoo_staff_auth', JSON.stringify(data.staff));
-        } catch {}
-        if (data.staff.role === 'restaurant' && data.staff.branchId) {
-          setActiveBranchId(data.staff.branchId);
-        }
-        setCurrentRole(data.staff.role);
-        setIsStaffLoginModalOpen(false);
-        return { success: true, role: data.staff.role };
-      }
-    } catch {}
-
-    // 2. Fallback to local accounts with standard aliases
-    const account = staffAccounts.find(s => {
-      const l = s.login.trim().toLowerCase();
-      const p = s.pass.trim();
-      return l === cleanLogin && (
-        p === cleanPass ||
-        (cleanLogin === 'rest_buvayda' && (cleanPass === 'buvayda123' || cleanPass === 'jangoo123')) ||
-        (cleanLogin === 'rest_jaloyir' && (cleanPass === 'jaloyir123' || cleanPass === 'jangoo123')) ||
-        (cleanLogin === 'kuryer_rustam' && (cleanPass === 'kuryer123' || cleanPass === 'Tezkor#704')) ||
-        (cleanLogin === 'kuryer_jasur' && cleanPass === 'kuryer123')
-      );
-    });
-    
-    if (!account) {
-      return { success: false, error: 'Login yoki parol noto\'g\'ri!' };
-    }
-    if (!account.isActive) {
-      return { success: false, error: 'Ushbu hisob admin tomonidan bloklangan!' };
-    }
-
-    hapticImpact('heavy');
-    setAuthenticatedStaff(account);
-    try {
-      localStorage.setItem('jangoo_staff_auth', JSON.stringify(account));
-    } catch {}
-
-    if (account.role === 'restaurant' && account.branchId) {
-      setActiveBranchId(account.branchId);
-    }
-    setCurrentRole(account.role);
-    setIsStaffLoginModalOpen(false);
-    return { success: true, role: account.role };
-  };
-
-  const logoutToCustomer = () => {
-    hapticImpact('light');
+  // Login & Logout. The server decides the role; the client only stores the session token.
+  const clearStaffSession = () => {
+    setStaffToken(null);
     setIsAdminLoggedIn(false);
     setAuthenticatedStaff(null);
     try {
@@ -838,6 +728,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem('jangoo_staff_auth');
     } catch {}
     setCurrentRole('customer');
+  };
+
+  const staffLoginRequest = async (
+    login: string,
+    pass: string
+  ): Promise<{ success: boolean; role?: AppRole; staff?: StaffAccount; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login: login.trim(), pass })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.token) {
+        return { success: false, error: data.error || "Login yoki parol noto'g'ri!" };
+      }
+      setStaffToken(data.token);
+      return { success: true, role: data.role, staff: data.staff };
+    } catch {
+      return { success: false, error: "Server bilan aloqa yo'q. Internetni tekshiring." };
+    }
+  };
+
+  const applyStaffLogin = (role: AppRole, staff?: StaffAccount) => {
+    hapticImpact('heavy');
+    if (role === 'admin') {
+      setIsAdminLoggedIn(true);
+      setAuthenticatedStaff(null);
+      try {
+        localStorage.setItem('jangoo_admin_auth', 'true');
+        localStorage.removeItem('jangoo_staff_auth');
+      } catch {}
+    } else if (staff) {
+      setIsAdminLoggedIn(false);
+      setAuthenticatedStaff(staff);
+      try {
+        localStorage.setItem('jangoo_staff_auth', JSON.stringify({ ...staff, pass: '' }));
+        localStorage.removeItem('jangoo_admin_auth');
+      } catch {}
+      if (staff.role === 'restaurant' && staff.branchId) {
+        setActiveBranchId(staff.branchId);
+      }
+    }
+    setCurrentRole(role);
+    setIsStaffLoginModalOpen(false);
+  };
+
+  const loginAdmin = async (login: string, pass: string): Promise<boolean> => {
+    const res = await staffLoginRequest(login, pass);
+    if (!res.success) return false;
+    if (res.role !== 'admin') {
+      // Valid staff credentials but not an admin: do not keep the session.
+      setStaffToken(null);
+      return false;
+    }
+    applyStaffLogin('admin');
+    return true;
+  };
+
+  const loginStaff = async (login: string, pass: string): Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }> => {
+    const res = await staffLoginRequest(login, pass);
+    if (!res.success || !res.role) return { success: false, error: res.error };
+    applyStaffLogin(res.role, res.staff);
+    return { success: true, role: res.role as 'restaurant' | 'courier' };
+  };
+
+  const logoutToCustomer = () => {
+    hapticImpact('light');
+    if (getStaffToken()) {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    }
+    clearStaffSession();
     if (window.history && window.history.replaceState) {
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -1301,10 +1263,7 @@ const INITIAL_LOGS: AuditLog[] = [
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          phone,
-          telegramId: tgUser?.id || null
-        }),
+        body: JSON.stringify({ phone }),
       });
       const data = await res.json();
       if (!res.ok || data.error) {
@@ -1328,8 +1287,7 @@ const INITIAL_LOGS: AuditLog[] = [
         body: JSON.stringify({
           phone,
           code,
-          name: name || user.firstName,
-          telegramId: tgUser?.id || null
+          name: name || user.firstName
         }),
       });
       const data = await res.json();
@@ -1360,6 +1318,12 @@ const INITIAL_LOGS: AuditLog[] = [
 
   const logoutUser = () => {
     hapticImpact('light');
+    if (currentUserToken) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${currentUserToken}` }
+      }).catch(() => {});
+    }
     try {
       localStorage.removeItem('jangoo_user_token');
     } catch {}
@@ -1419,8 +1383,8 @@ const INITIAL_LOGS: AuditLog[] = [
       if (!res.ok || data.error) {
         return { success: false, error: data.error || 'SMS kod noto\'g\'ri' };
       }
-      // Update local orders
-      updateOrderStatus(orderId, 'cooking');
+      // The server already moved the order to 'cooking'; mirror it locally.
+      setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
       return { success: false, error: e?.message || 'Tarmoq xatosi' };
@@ -1434,16 +1398,15 @@ const INITIAL_LOGS: AuditLog[] = [
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderId, provider, amount }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
-        updateOrderStatus(orderId, 'cooking');
-        return { success: true };
+        // Never pretend a payment succeeded.
+        return { success: false, error: data.error || "To'lovni amalga oshirib bo'lmadi" };
       }
-      updateOrderStatus(orderId, 'cooking');
+      setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
-      updateOrderStatus(orderId, 'cooking');
-      return { success: true };
+      return { success: false, error: e?.message || 'Tarmoq xatosi' };
     }
   };
 
@@ -1458,101 +1421,35 @@ const INITIAL_LOGS: AuditLog[] = [
       if (!res.ok || data.error) {
         return { success: false, error: data.error || 'Google Pay to\'lovida xatolik' };
       }
-      updateOrderStatus(orderId, 'cooking');
+      setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
       return { success: false, error: e?.message || 'Tarmoq xatosi' };
     }
   };
 
-  // Orders State with realistic initial records
-  const [orders, setOrders] = useState<Order[]>([
-    {
-      id: 'JG-8942',
-      date: 'Bugun, 09:15',
-      items: [
-        {
-          cartItemId: 'item-demo-1',
-          product: PRODUCTS[0],
-          quantity: 2,
-          selectedAddons: [],
-          totalItemPrice: 72000
-        },
-        {
-          cartItemId: 'item-demo-2',
-          product: PRODUCTS[18],
-          quantity: 1,
-          selectedAddons: [],
-          totalItemPrice: 9000
-        }
-      ],
-      subtotal: 81000,
-      deliveryFee: 12000,
-      discount: 0,
-      total: 93000,
-      status: 'cooking',
-      deliveryType: 'delivery',
-      address: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24",
-      customerName: 'Azizbek Rahimov',
-      customerPhone: '+998 (90) 123-45-67',
-      branchId: 'b-buv-markaz',
-      paymentMethod: 'click',
-      phone: '+998 (90) 123-45-67',
-      eta: '20 daqiqa'
-    },
-    {
-      id: 'JG-8939',
-      date: 'Bugun, 08:45',
-      items: [
-        {
-          cartItemId: 'item-demo-3',
-          product: PRODUCTS[5],
-          quantity: 1,
-          selectedAddons: [],
-          totalItemPrice: 135000
-        }
-      ],
-      subtotal: 135000,
-      deliveryFee: 0,
-      discount: 13500,
-      total: 121500,
-      status: 'delivering',
-      deliveryType: 'delivery',
-      address: "Buvayda tumani, Jaloyir qishlog'i, Markaziy ko'cha, 14",
-      customerName: 'Madina Umarova',
-      customerPhone: '+998 (97) 777-88-99',
-      branchId: 'b-jaloyir',
-      paymentMethod: 'payme',
-      phone: '+998 (97) 777-88-99',
-      eta: '10 daqiqa'
-    },
-    {
-      id: 'JG-8910',
-      date: 'Kecha, 19:30',
-      items: [
-        {
-          cartItemId: 'item-demo-4',
-          product: PRODUCTS[1],
-          quantity: 1,
-          selectedAddons: [],
-          totalItemPrice: 38000
-        }
-      ],
-      subtotal: 38000,
-      deliveryFee: 12000,
-      discount: 0,
-      total: 50000,
-      status: 'completed',
-      deliveryType: 'pickup',
-      address: "Buvayda tumani, Yuqori Bachqir qishlog'i, 60",
-      customerName: 'Bekzod Toshmatov',
-      customerPhone: '+998 (99) 333-22-11',
-      branchId: 'b-bachqir',
-      paymentMethod: 'cash',
-      phone: '+998 (99) 333-22-11',
-      eta: 'Yetkazilgan'
+  // Orders: staff load them from the server; a customer keeps their own recent
+  // orders locally so they can be tracked after a reload.
+  const [orders, setOrders] = useState<Order[]>(() => {
+    try {
+      if (getStaffToken()) return [];
+      const saved = localStorage.getItem('jangoo_my_orders');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
     }
-  ]);
+  });
+  const ordersRef = useRef<Order[]>(orders);
+
+  useEffect(() => {
+    ordersRef.current = orders;
+    try {
+      // Never cache other people's orders on a staff device.
+      if (!getStaffToken()) localStorage.setItem('jangoo_my_orders', JSON.stringify(orders.slice(0, 30)));
+      else localStorage.removeItem('jangoo_my_orders');
+    } catch {}
+  }, [orders]);
 
   // Persist cart
   useEffect(() => {
@@ -2153,11 +2050,12 @@ const INITIAL_LOGS: AuditLog[] = [
 
   const resetStaffPassword = (id: string, customPass?: string): string => {
     hapticImpact('heavy');
-    const newPass = customPass || `Jangoo#${Math.floor(100 + Math.random() * 900)}`;
+    const newPass = customPass || generateStaffPassword();
     setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, pass: newPass } : s));
     const target = staffAccounts.find(s => s.id === id);
-    logAction('admin', 'Super Admin', 'Xodim paroli yangilandi', `"${target?.name || id}" paroli: ${newPass}`, 'warning');
-    fetch(`/api/staff/${id}`, {
+    // Never write passwords into audit logs.
+    logAction('admin', 'Super Admin', 'Xodim paroli yangilandi', `"${target?.name || id}" uchun yangi parol o'rnatildi`, 'warning');
+    fetch(`/api/staff/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pass: newPass }),
@@ -2178,7 +2076,7 @@ const INITIAL_LOGS: AuditLog[] = [
       .join('; ');
     const combinedNote = [comment?.trim(), itemRemarks ? `Taom izohi: ${itemRemarks}` : ''].filter(Boolean).join(' | ');
     const newOrder: Order = {
-      id: `JG-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: generateOrderId(),
       date: 'Hozir',
       items: [...cart],
       subtotal: cartSubtotal,
@@ -2205,35 +2103,57 @@ const INITIAL_LOGS: AuditLog[] = [
     }));
     clearCart();
 
-    // Persist new order into Central Cloudflare D1 Database with Idempotency Key protection
+    // Persist the order. The server recomputes prices, fees and discounts and
+    // returns the authoritative order, which replaces the local draft.
     fetch('/api/orders', {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
-        'Idempotency-Key': newOrder.id 
+        'Idempotency-Key': newOrder.id
       },
-      body: JSON.stringify(newOrder),
-    }).catch(console.error);
+      body: JSON.stringify({ ...newOrder, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
+    })
+      .then(async r => {
+        const data = await r.json().catch(() => ({}));
+        if (r.ok && data.order) {
+          setOrders(prev => prev.map(o => o.id === newOrder.id ? { ...o, ...data.order, id: data.orderId || data.order.id } : o));
+        } else {
+          setOrders(prev => prev.filter(o => o.id !== newOrder.id));
+          alert(data.error || "Buyurtmani yuborib bo'lmadi. Iltimos, qayta urinib ko'ring.");
+        }
+      })
+      .catch(() => {
+        alert("Internet aloqasi yo'q: buyurtma serverga yuborilmadi.");
+        setOrders(prev => prev.filter(o => o.id !== newOrder.id));
+      });
 
     return newOrder;
   };
 
   // Analytics Calculation
   const adminStats = useMemo(() => {
-    const totalRev = orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? o.total : 0), 0) + 165000000;
+    // Real numbers only (previously inflated with hard-coded constants).
+    const validOrders = orders.filter(o => o.status !== 'cancelled');
+    const totalRev = validOrders.reduce((sum, o) => sum + o.total, 0);
     const activeBr = branches.filter(b => b.status === 'active').length;
     const pendingBr = branches.filter(b => b.status === 'pending').length;
-    const todayOrders = orders.filter(o => o.date.includes('Bugun') || o.date === 'Hozir');
-    const todayRev = todayOrders.reduce((sum, o) => sum + o.total, 0);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayRev = validOrders
+      .filter(o => {
+        const created = Number((o as any).createdAt);
+        return created ? created >= startOfToday.getTime() : (o.date.includes('Bugun') || o.date === 'Hozir');
+      })
+      .reduce((sum, o) => sum + o.total, 0);
 
     return {
       totalRevenue: totalRev,
-      totalOrdersCount: orders.length + 2192,
+      totalOrdersCount: orders.length,
       activeBranchesCount: activeBr,
       pendingBranchesCount: pendingBr,
-      totalCustomersCount: customers.length + 3840,
-      todayRevenue: todayRev || 2145000,
-      averageCheck: Math.round(totalRev / (orders.length + 2192))
+      totalCustomersCount: customers.length,
+      todayRevenue: todayRev,
+      averageCheck: validOrders.length ? Math.round(totalRev / validOrders.length) : 0
     };
   }, [orders, branches, customers]);
 

@@ -29,7 +29,6 @@ export const UserAuthModal: React.FC = () => {
     verifyOtp, 
     user,
     lang,
-    loginAdmin,
     loginStaff,
     setIsLiveEditMode,
     setCurrentRole
@@ -42,12 +41,12 @@ export const UserAuthModal: React.FC = () => {
   const [showAdminPass, setShowAdminPass] = useState(false);
 
   const [step, setStep] = useState<'phone' | 'otp' | 'success'>('phone');
-  const [phoneNumber, setPhoneNumber] = useState(user.phone || '+998901234567');
+  const [phoneNumber, setPhoneNumber] = useState(user.phone || '+998');
   const [fullName, setFullName] = useState(user.firstName || tgUser?.first_name || 'Mijoz');
   const [otpCode, setOtpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [demoCodeHint, setDemoCodeHint] = useState<string>('1234');
+  const [demoCodeHint, setDemoCodeHint] = useState<string>('');
   const [sentViaTelegram, setSentViaTelegram] = useState<boolean>(false);
   const [countdown, setCountdown] = useState<number>(60);
 
@@ -74,12 +73,6 @@ export const UserAuthModal: React.FC = () => {
 
   // Format phone number to +998 (XX) XXX-XX-XX
   const handlePhoneChange = (val: string) => {
-    // If user types 'jango', switch to admin mode automatically
-    if (val.toLowerCase().includes('jango')) {
-      setAuthMode('admin');
-      setAdminLogin('Jangoenter');
-      return;
-    }
     let raw = val.replace(/[^\d+]/g, '');
     if (!raw.startsWith('+998')) {
       if (raw.startsWith('998')) {
@@ -106,27 +99,12 @@ export const UserAuthModal: React.FC = () => {
     setIsLoading(true);
     setErrorMessage('');
 
-    // QAT'IY TALAB: jangoenter logini bilan kirganda Super Admin & DevOps roli beriladi!
-    if (cleanLogin === 'jangoenter') {
-      const ok = await loginAdmin(cleanLogin, cleanPass);
-      setIsLoading(false);
-      if (ok) {
-        hapticNotification('success');
-        setIsLiveEditMode(true);
-        setCurrentRole('admin');
-        setIsAuthModalOpen(false);
-        setStep('phone');
-        return;
-      } else {
-        setErrorMessage(lang === 'uz' ? "Admin paroli noto'g'ri!" : 'Неверный пароль администратора!');
-        hapticNotification('error');
-        return;
-      }
-    }
-
-    // Xodimlar (restoran yoki kuryer) kirishi
+    // Xodim yoki admin kirishi: rolni server belgilaydi
     const staffRes = await loginStaff(cleanLogin, cleanPass);
     setIsLoading(false);
+    if (staffRes.success && (staffRes.role as string) === 'admin') {
+      setIsLiveEditMode(true);
+    }
     if (staffRes.success) {
       hapticNotification('success');
       if (staffRes.role) setCurrentRole(staffRes.role);
@@ -158,9 +136,9 @@ export const UserAuthModal: React.FC = () => {
 
     if (res.success) {
       hapticImpact('medium');
-      const code = res.demoCode || '1234';
-      setDemoCodeHint(code);
-      setOtpCode(code); // Pre-fill generated code so user never gets stuck
+      // demoCode is only returned when the server runs with OTP_DEV_MODE=true
+      setDemoCodeHint(res.demoCode || '');
+      setOtpCode('');
       setSentViaTelegram(Boolean(res.sentViaTelegram || tgUser?.id));
       setCountdown(60);
       setStep('otp');
@@ -288,7 +266,7 @@ export const UserAuthModal: React.FC = () => {
                   <span>DevOps & Xodimlar Xizmati</span>
                 </span>
                 <p className="text-[11px] text-purple-700 dark:text-purple-300">
-                  Faqat maxsus vakolatli admin yoki xodimlar uchun. Admin logini: <b>jangoenter</b>
+                  Faqat maxsus vakolatli admin yoki xodimlar uchun.
                 </p>
               </div>
 
@@ -302,7 +280,7 @@ export const UserAuthModal: React.FC = () => {
                     type="text"
                     value={adminLogin}
                     onChange={(e) => setAdminLogin(e.target.value)}
-                    placeholder="Masalan: jangoenter"
+                    placeholder="Login"
                     autoCapitalize="none"
                     autoCorrect="off"
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-gray-900 dark:text-white focus:outline-hidden focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
@@ -435,7 +413,7 @@ export const UserAuthModal: React.FC = () => {
                     {sentViaTelegram ? 'Telegram botga kod yuborildi ✈️' : 'Tasdiqlash kodi tayyor'}
                   </p>
                   <p className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5 leading-snug">
-                    <span className="font-bold">@Jangoo_Tezkor_bot</span> yoki quyidagi koddan foydalaning.
+                    Kodni <span className="font-bold">Telegram botimizdagi</span> xabardan oling.
                   </p>
                 </div>
               </div>
@@ -455,17 +433,19 @@ export const UserAuthModal: React.FC = () => {
                   className="w-full text-center py-3 text-3xl font-black tracking-widest rounded-2xl border-2 border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 text-emerald-950 dark:text-emerald-300 focus:outline-hidden"
                 />
 
-                {/* 1-Tap Auto Fill Chip with Generated Code */}
-                <div className="mt-2.5 p-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl text-center">
-                  <button
-                    type="button"
-                    onClick={() => setOtpCode(demoCodeHint || '1234')}
-                    className="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline flex items-center justify-center space-x-1.5 w-full"
-                  >
-                    <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                    <span>Generatsiya kodi: <strong className="font-mono font-black text-sm underline">{demoCodeHint || '1234'}</strong> (1-klikda to'ldirish)</span>
-                  </button>
-                </div>
+                {/* Dev-mode only: the server returns the code when OTP_DEV_MODE=true */}
+                {demoCodeHint && (
+                  <div className="mt-2.5 p-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl text-center">
+                    <button
+                      type="button"
+                      onClick={() => setOtpCode(demoCodeHint)}
+                      className="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline flex items-center justify-center space-x-1.5 w-full"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      <span>Dev kod: <strong className="font-mono font-black text-sm underline">{demoCodeHint}</strong> (1-klikda to'ldirish)</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Countdown & Resend */}

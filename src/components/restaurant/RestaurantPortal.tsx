@@ -39,6 +39,127 @@ const RESTAURANT_CANCEL_REASONS = [
 ];
 
 export const RestaurantPortal: React.FC = () => {
+  const { authenticatedStaff, isAdminLoggedIn } = useApp();
+  // Separate components keep the hook order stable (hooks must not run after an early return).
+  if (!isAdminLoggedIn && (!authenticatedStaff || authenticatedStaff.role !== 'restaurant')) {
+    return <RestaurantLogin />;
+  }
+  return <RestaurantDashboard />;
+};
+
+const RestaurantLogin: React.FC = () => {
+  const { logoutToCustomer, loginStaff } = useApp();
+  const [loginInput, setLoginInput] = useState('');
+  const [passInput, setPassInput] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  const handleRestaurantLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setIsLoggingIn(true);
+    try {
+      const res = await loginStaff(loginInput, passInput);
+      if (!res.success) {
+        setLoginError(res.error || "Login yoki parol noto'g'ri!");
+      }
+    } catch {
+      setLoginError("Tizimga kirishda xatolik yuz berdi");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  // 0. AUTHENTICATION BARRIER: Strict Login & Password Required
+  return (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900 border border-amber-900/60 rounded-3xl p-6 shadow-2xl text-white">
+        <div className="flex items-center space-x-3 mb-6">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30">
+            <ChefHat className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="font-black text-base">Jangoo Restoran Oshxonasi (KDS)</h2>
+            <p className="text-xs text-amber-300">Tizimga kirish uchun filial logini va paroli talab qilinadi</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleRestaurantLoginSubmit} className="space-y-4">
+          {loginError && (
+            <div className="p-3 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{loginError}</span>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              Filial Logini (Oshxona hisobi)
+            </label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+                <User className="w-4 h-4" />
+              </span>
+              <input
+                type="text"
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="Masalan: rest_buvayda"
+                required
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-300 mb-1.5">
+              Maxfiy Parol
+            </label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+                <Lock className="w-4 h-4" />
+              </span>
+              <input
+                type={showPass ? 'text' : 'password'}
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+                placeholder="Parolni kiriting"
+                required
+                className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-white"
+              >
+                {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isLoggingIn}
+            className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-98 rounded-2xl font-black text-sm text-white shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center space-x-2"
+          >
+            {isLoggingIn ? <span>Tekshirilmoqda...</span> : <span>Oshxona Paneliga Kirish</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={logoutToCustomer}
+            className="w-full py-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
+          >
+            ← Mijoz ilovasiga qaytish
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const RestaurantDashboard: React.FC = () => {
   const { 
     currentBranch, 
     branches, 
@@ -56,19 +177,12 @@ export const RestaurantPortal: React.FC = () => {
     logoutToCustomer,
     authenticatedStaff,
     isAdminLoggedIn,
-    loginStaff,
     staffAccounts,
     categories,
     theme,
     toggleTheme,
     setCurrentRole
   } = useApp();
-
-  const [loginInput, setLoginInput] = useState('');
-  const [passInput, setPassInput] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [loginError, setLoginError] = useState<string | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'kds' | 'menu' | 'stats' | 'staff' | 'settings'>('kds');
   const [orderFilter, setOrderFilter] = useState<'all' | 'received' | 'cooking' | 'ready' | 'delivering' | 'completed'>('all');
@@ -78,111 +192,6 @@ export const RestaurantPortal: React.FC = () => {
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
   const [selectedCancelReason, setSelectedCancelReason] = useState<string>(RESTAURANT_CANCEL_REASONS[0]);
   const [customCancelReason, setCustomCancelReason] = useState<string>('');
-
-  const handleRestaurantLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError(null);
-    setIsLoggingIn(true);
-    try {
-      const res = await loginStaff(loginInput, passInput);
-      if (!res.success) {
-        setLoginError(res.error || "Login yoki parol noto'g'ri! Masalan: rest_buvayda / buvayda123");
-      }
-    } catch {
-      setLoginError("Tizimga kirishda xatolik yuz berdi");
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  // 0. AUTHENTICATION BARRIER: Strict Login & Password Required
-  if (!isAdminLoggedIn && (!authenticatedStaff || authenticatedStaff.role !== 'restaurant')) {
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-slate-900 border border-amber-900/60 rounded-3xl p-6 shadow-2xl text-white">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30">
-              <ChefHat className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="font-black text-base">Jangoo Restoran Oshxonasi (KDS)</h2>
-              <p className="text-xs text-amber-300">Tizimga kirish uchun filial logini va paroli talab qilinadi</p>
-            </div>
-          </div>
-
-          <form onSubmit={handleRestaurantLoginSubmit} className="space-y-4">
-            {loginError && (
-              <div className="p-3 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold flex items-center space-x-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{loginError}</span>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Filial Logini (Oshxona hisobi)
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
-                  <User className="w-4 h-4" />
-                </span>
-                <input
-                  type="text"
-                  value={loginInput}
-                  onChange={(e) => setLoginInput(e.target.value)}
-                  placeholder="Masalan: rest_buvayda"
-                  required
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Maxfiy Parol
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
-                  <Lock className="w-4 h-4" />
-                </span>
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  value={passInput}
-                  onChange={(e) => setPassInput(e.target.value)}
-                  placeholder="Parolni kiriting"
-                  required
-                  className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:outline-hidden focus:border-amber-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-white"
-                >
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-98 rounded-2xl font-black text-sm text-white shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center space-x-2"
-            >
-              {isLoggingIn ? <span>Tekshirilmoqda...</span> : <span>Oshxona Paneliga Kirish</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={logoutToCustomer}
-              className="w-full py-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
-            >
-              ← Mijoz ilovasiga qaytish
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
   
   // Kitchen preparation checklist per order item
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});

@@ -45,8 +45,8 @@ export const PaymentModal: React.FC = () => {
   const [cardStep, setCardStep] = useState<'card_input' | 'sms_input' | 'success'>('card_input');
   const [cardNumber, setCardNumber] = useState<string>('8600 1234 5678 9012');
   const [expireDate, setExpireDate] = useState<string>('12/28');
-  const [smsCode, setSmsCode] = useState<string>('7777');
-  const [demoSms, setDemoSms] = useState<string | null>('7777');
+  const [smsCode, setSmsCode] = useState<string>('');
+  const [demoSms, setDemoSms] = useState<string | null>(null);
   const [maskedCardPan, setMaskedCardPan] = useState<string>('8600 **** **** 9012');
 
   // Checkout URL & Deep link
@@ -172,8 +172,8 @@ export const PaymentModal: React.FC = () => {
     if (res.success) {
       hapticImpact('medium');
       setMaskedCardPan(res.maskedCard || `${cleanCard.slice(0, 4)} **** **** ${cleanCard.slice(-4)}`);
-      setDemoSms(res.demoSmsCode || '7777');
-      setSmsCode('7777'); // Pre-fill SMS code
+      setDemoSms(res.demoSmsCode || null);
+      setSmsCode('');
       setCardStep('sms_input');
     } else {
       setErrorMessage(res.error || "Karta orqali to'lov boshlashda xatolik");

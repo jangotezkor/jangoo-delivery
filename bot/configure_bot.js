@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const BOT_TOKEN = process.env.BOT_TOKEN || process.argv[2];
-const WEBAPP_URL = process.env.WEBAPP_URL || 'https://jangoo-delivery.cartercrons.workers.dev';
+const WEBAPP_URL = process.env.WEBAPP_URL || 'https://jangoo-delivery.jangotezkor.workers.dev';
 
 if (!BOT_TOKEN) {
   console.error("❌ Xatolik: BOT_TOKEN ko'rsatilmadi!");
@@ -62,6 +62,33 @@ async function configureBot() {
     ]
   });
   console.log('4. Bot buyruqlari (/start, /menu, /status, /aloqa):', cmdRes.ok ? '✅ O\'rnatildi' : `❌ ${cmdRes.description}`);
+
+  // 5. Webhooks with secret_token (the Worker rejects updates without it)
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (secret) {
+    const hook = await apiCall('setWebhook', {
+      url: `${WEBAPP_URL}/webhook/telegram`,
+      secret_token: secret,
+      allowed_updates: ['message', 'callback_query']
+    });
+    console.log('5. Mijoz boti webhook:', hook.ok ? '✅ O\'rnatildi' : `❌ ${hook.description}`);
+
+    const staffToken = process.env.STAFF_BOT_TOKEN;
+    if (staffToken) {
+      const res = await fetch(`https://api.telegram.org/bot${staffToken}/setWebhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: `${WEBAPP_URL}/webhook/staff-bot`,
+          secret_token: secret,
+          allowed_updates: ['message', 'callback_query']
+        })
+      }).then(r => r.json());
+      console.log('6. Xodimlar boti webhook:', res.ok ? '✅ O\'rnatildi' : `❌ ${res.description}`);
+    }
+  } else {
+    console.log('5. ⚠️ TELEGRAM_WEBHOOK_SECRET berilmagan: webhooklar o\'rnatilmadi (Worker ularsiz so\'rovlarni rad etadi).');
+  }
 
   console.log('\n🎉 Barcha sozlamalar muvaffaqiyatli yakunlandi!');
 }

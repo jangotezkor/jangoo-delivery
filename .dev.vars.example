@@ -1,0 +1,23 @@
+# Local secrets for `npx wrangler dev`. Copy to .dev.vars (git-ignored) and fill in.
+# In production set each one with: npx wrangler secret put NAME
+
+BOT_TOKEN=
+STAFF_BOT_TOKEN=
+# Any long random string; also passed to setWebhook as secret_token
+TELEGRAM_WEBHOOK_SECRET=
+
+# First admin login (bootstrap). After the first login, change the password in the admin panel.
+ADMIN_LOGIN=Jangoenter
+ADMIN_PASSWORD=
+
+# Payment merchants (leave empty until the contracts are signed)
+CLICK_SERVICE_ID=
+CLICK_MERCHANT_ID=
+CLICK_SECRET_KEY=
+PAYME_MERCHANT_ID=
+PAYME_KEY=
+
+# Local development only
+OTP_DEV_MODE=true
+PAYMENTS_TEST_MODE=true
+ALLOWED_ORIGINS=http://localhost:5173

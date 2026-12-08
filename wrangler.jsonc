@@ -6,23 +6,36 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // API and webhooks are always handled by the Worker, never by the asset server
+    "run_worker_first": ["/api/*", "/webhook/*"]
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "jangoo-db",
-      "database_id": "cbe3be0b-4961-45d3-9de8-7dfef2f58306"
+      "database_id": "cbe3be0b-4961-45d3-9de8-7dfef2f58306",
+      "migrations_dir": "migrations"
     }
   ],
-  // BOT_TOKEN and STAFF_BOT_TOKEN are Cloudflare secrets, set with:
-  //   npx wrangler secret put BOT_TOKEN
-  //   npx wrangler secret put STAFF_BOT_TOKEN
+  // Secrets (never commit them). Set each with `npx wrangler secret put NAME`:
+  //   BOT_TOKEN, STAFF_BOT_TOKEN       Telegram bot tokens
+  //   TELEGRAM_WEBHOOK_SECRET          random string, also passed to setWebhook(secret_token)
+  //   ADMIN_LOGIN, ADMIN_PASSWORD      first admin login (bootstrap); change it in the admin panel afterwards
+  //   CLICK_SERVICE_ID, CLICK_MERCHANT_ID, CLICK_SECRET_KEY   Click.uz merchant
+  //   PAYME_MERCHANT_ID, PAYME_KEY     Payme merchant
   "vars": {
-    "WEBAPP_URL": "https://jangoo-delivery.jangotezkor.workers.dev"
+    "WEBAPP_URL": "https://jangoo-delivery.jangotezkor.workers.dev",
+    // Never "true" in production: enables simulated card/GPay payments
+    "PAYMENTS_TEST_MODE": "false",
+    // Never "true" in production: returns the login code in the API response
+    "OTP_DEV_MODE": "false"
   },
   "placement": {
     "mode": "smart"
+  },
+  "observability": {
+    "enabled": true
   },
   "queues": {
     "producers": [

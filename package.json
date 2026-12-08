@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && tsc -p worker && vite build",
+    "typecheck": "tsc -b && tsc -p worker",
+    "test:security": "node scripts/security_smoke_test.js",
     "bot": "node bot/server.js",
     "start": "npm run build && node bot/server.js",
     "lint": "oxlint",
@@ -33,6 +35,11 @@
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "wrangler": "^4.171.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261203.1": true
   }
 }

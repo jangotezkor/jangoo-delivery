@@ -14,15 +14,17 @@ VALUES
 -- 3. Delete Tashkent staff accounts
 DELETE FROM staff_accounts WHERE id IN ('staff-1', 'staff-2', 'staff-1795437922244') OR login IN ('rest_chilonzor', 'rest_amir', 'rest_chil');
 
--- 4. Ensure Buvayda staff accounts exist with clean logins and passwords
+-- 4. Ensure Buvayda staff accounts exist.
+--    Passwords are NOT seeded: 'pbkdf2_sha256$disabled' can never match, so the
+--    admin must set each password in the admin panel (Xodimlar -> parolni yangilash).
 INSERT OR REPLACE INTO staff_accounts (id, name, phone, login, pass, role, branch_id, branch_name, is_active, created_at)
 VALUES
-('staff-buv-1', 'Buvayda Markaz Oshxonasi', '+998901234501', 'rest_buvayda', 'buvayda123', 'restaurant', 'b-buv-markaz', 'Jangoo - Buvayda Markaz (Yangiqo''rg''on)', 1, '1700000000000'),
-('staff-jal-1', 'Jaloyir Filiali Oshxonasi', '+998901234502', 'rest_jaloyir', 'jaloyir123', 'restaurant', 'b-jaloyir', 'Jangoo - Jaloyir Filiali', 1, '1700000000000'),
-('staff-bac-1', 'Bachqir Filiali Oshxonasi', '+998901234503', 'rest_bachqir', 'bachqir123', 'restaurant', 'b-bachqir', 'Jangoo - Bachqir Filiali', 1, '1700000000000'),
-('staff-qum-1', 'Qum Filiali Oshxonasi', '+998901234504', 'rest_qum', 'qum123', 'restaurant', 'b-qum', 'Jangoo - Qumtepa Filiali', 1, '1700000000000'),
-('staff-k-704', 'Rustam Ergashov (Kuryer #K-704)', '+998901234505', 'kuryer_rustam', 'kuryer123', 'courier', NULL, NULL, 1, '1700000000000'),
-('staff-k-705', 'Jasur Bekzodov (Kuryer #K-705)', '+998901234506', 'kuryer_jasur', 'kuryer123', 'courier', NULL, NULL, 1, '1700000000000');
+('staff-buv-1', 'Buvayda Markaz Oshxonasi', '+998901234501', 'rest_buvayda', 'pbkdf2_sha256$disabled', 'restaurant', 'b-buv-markaz', 'Jangoo - Buvayda Markaz (Yangiqo''rg''on)', 1, '1700000000000'),
+('staff-jal-1', 'Jaloyir Filiali Oshxonasi', '+998901234502', 'rest_jaloyir', 'pbkdf2_sha256$disabled', 'restaurant', 'b-jaloyir', 'Jangoo - Jaloyir Filiali', 1, '1700000000000'),
+('staff-bac-1', 'Bachqir Filiali Oshxonasi', '+998901234503', 'rest_bachqir', 'pbkdf2_sha256$disabled', 'restaurant', 'b-bachqir', 'Jangoo - Bachqir Filiali', 1, '1700000000000'),
+('staff-qum-1', 'Qum Filiali Oshxonasi', '+998901234504', 'rest_qum', 'pbkdf2_sha256$disabled', 'restaurant', 'b-qum', 'Jangoo - Qumtepa Filiali', 1, '1700000000000'),
+('staff-k-704', 'Rustam Ergashov (Kuryer #K-704)', '+998901234505', 'kuryer_rustam', 'pbkdf2_sha256$disabled', 'courier', NULL, NULL, 1, '1700000000000'),
+('staff-k-705', 'Jasur Bekzodov (Kuryer #K-705)', '+998901234506', 'kuryer_jasur', 'pbkdf2_sha256$disabled', 'courier', NULL, NULL, 1, '1700000000000');
 
 -- 5. Update any orders that reference b-chil or Tashkent addresses
 UPDATE orders 

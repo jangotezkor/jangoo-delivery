@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_method TEXT NOT NULL,
   phone TEXT NOT NULL,
   eta TEXT,
+  note TEXT,
+  cancel_reason TEXT,
+  cancelled_by TEXT,
   created_at INTEGER NOT NULL
 );
 
@@ -84,12 +87,12 @@ INSERT OR REPLACE INTO categories (id, name_uz, name_ru, icon, badge, sort_order
 ('ichimliklar', 'Ichimlik', 'Напитки', '🥤', NULL, 9),
 ('shirinliklar', 'Shirinlik', 'Десерты', '🍩', NULL, 10);
 
--- Seed Staff Accounts
+-- Seed Staff Accounts (no usable passwords: the admin sets them in the admin panel)
 INSERT OR REPLACE INTO staff_accounts (id, role, login, pass, name, phone, branch_id, branch_name, created_at, is_active) VALUES
-('staff-1', 'restaurant', 'rest_chilonzor', 'jangoo123', 'Jangoo Chilonzor Oshxonasi', '+998 (71) 277-10-20', 'b-chil', 'Jangoo - Chilonzor', '2026-11-01', 1),
-('staff-2', 'restaurant', 'rest_amir', 'jangoo123', 'Jangoo Amir Temur Filiali', '+998 (71) 200-88-01', 'b-amir', 'Jangoo - Amir Temur (Markaz)', '2026-11-05', 1),
-('staff-3', 'courier', 'kuryer_rustam', 'kuryer123', 'Rustam Ergashov (Kuryer #K-704)', '+998 (90) 888-77-66', NULL, NULL, '2026-11-10', 1),
-('staff-4', 'courier', 'kuryer_jasur', 'kuryer123', 'Jasur Bekzodov (Kuryer #K-705)', '+998 (93) 111-22-33', NULL, NULL, '2026-11-15', 1);
+('staff-1', 'restaurant', 'rest_chilonzor', 'pbkdf2_sha256$disabled', 'Jangoo Chilonzor Oshxonasi', '+998 (71) 277-10-20', 'b-chil', 'Jangoo - Chilonzor', '2026-11-01', 1),
+('staff-2', 'restaurant', 'rest_amir', 'pbkdf2_sha256$disabled', 'Jangoo Amir Temur Filiali', '+998 (71) 200-88-01', 'b-amir', 'Jangoo - Amir Temur (Markaz)', '2026-11-05', 1),
+('staff-3', 'courier', 'kuryer_rustam', 'pbkdf2_sha256$disabled', 'Rustam Ergashov (Kuryer #K-704)', '+998 (90) 888-77-66', NULL, NULL, '2026-11-10', 1),
+('staff-4', 'courier', 'kuryer_jasur', 'pbkdf2_sha256$disabled', 'Jasur Bekzodov (Kuryer #K-705)', '+998 (93) 111-22-33', NULL, NULL, '2026-11-15', 1);
 
 -- Seed Branches
 INSERT OR REPLACE INTO branches (id, name_uz, name_ru, address_uz, address_ru, phone, manager_name, work_hours, is_open, status, rating) VALUES
