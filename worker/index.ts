@@ -16,6 +16,7 @@ import {
   getSession,
   hashPassword,
   isPasswordHash,
+  isRateLimited,
   normalizePhone,
   randomDigits,
   randomToken,
@@ -23,11 +24,12 @@ import {
   safeEqual,
   sha256Hex,
   str,
+  upgradeLegacyPasswords,
   validateNewPassword,
   verifyPassword,
 } from './security';
+import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, ensureOrderColumns } from './orderStatus';
 import {
-  STAFF_STATUS_PERMISSIONS,
   handleStaffTelegramWebhook,
   handleTelegramWebhook,
   notifyCustomer,
@@ -72,11 +74,14 @@ export interface Env {
   OTP_DEV_MODE?: string;
 }
 
-const ORDER_STATUSES = ['received', 'cooking', 'ready', 'delivering', 'completed', 'cancelled'] as const;
 const PAYMENT_METHODS = ['gpay', 'click', 'payme', 'paynet', 'card', 'cash'];
 const NEW_ORDER_ID_RE = /^JG-[A-Z0-9]{8,24}$/;
 const ANY_ORDER_ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
+const OTP_LENGTH = 6;
+const OTP_RE = /^\d{6}$/;
+const OTP_MAX_FAILS_PER_DAY = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Branch GPS coordinates (auto-dispatch fallback)
 const BRANCH_COORDS: Record<string, { lat: number; lng: number }> = {
@@ -116,10 +121,12 @@ export default {
     // Telegram webhooks (authenticated with the secret_token header)
     if (url.pathname === '/webhook/telegram' && request.method === 'POST') {
       await ensureSecuritySchema(env.DB);
+      await ensureOrderColumns(env.DB);
       return handleTelegramWebhook(request, env);
     }
     if (url.pathname === '/webhook/staff-bot' && request.method === 'POST') {
       await ensureSecuritySchema(env.DB);
+      await ensureOrderColumns(env.DB);
       return handleStaffTelegramWebhook(request, env);
     }
 
@@ -127,6 +134,7 @@ export default {
       let response: Response;
       try {
         await ensureSecuritySchema(env.DB);
+        await ensureOrderColumns(env.DB);
         const session = await getSession(env.DB, request);
         response = await handleApi(request, env, url, session, ctx);
       } catch (err) {
@@ -254,6 +262,9 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (!/^\+998\d{9}$/.test(phone)) {
       throw new HttpError(400, "Telefon raqami noto'g'ri! Masalan: +998901234567");
     }
+    if (await isRateLimited(db, `otp-fail:${phone}`, OTP_MAX_FAILS_PER_DAY, DAY_MS)) {
+      throw new HttpError(429, "Bu raqam uchun juda ko'p noto'g'ri kod kiritildi. 24 soatdan keyin urinib ko'ring.");
+    }
     if (!(await rateLimit(db, `otp-phone:${phone}`, 3, 10 * 60_000))) {
       throw new HttpError(429, "Bu raqamga juda ko'p kod so'raldi. 10 daqiqadan keyin urinib ko'ring.");
     }
@@ -268,7 +279,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       );
     }
 
-    const code = randomDigits(4);
+    const code = randomDigits(OTP_LENGTH);
     await db
       .prepare('INSERT OR REPLACE INTO otp_codes (phone, code, expires_at, attempts) VALUES (?, ?, ?, 0)')
       .bind(phone, await sha256Hex(`${phone}:${code}`), Date.now() + 5 * 60_000)
@@ -308,6 +319,10 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     const code = String(body.code || '').trim();
     const name = str(body.name, 50);
 
+    if (await isRateLimited(db, `otp-fail:${phone}`, OTP_MAX_FAILS_PER_DAY, DAY_MS)) {
+      await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+      throw new HttpError(429, "Bu raqam uchun juda ko'p noto'g'ri kod kiritildi. 24 soatdan keyin urinib ko'ring.");
+    }
     const record = await db.prepare('SELECT code, expires_at, attempts FROM otp_codes WHERE phone = ?').bind(phone).first<any>();
     if (!record || Date.now() > Number(record.expires_at)) {
       throw new HttpError(400, "Kod muddati tugagan yoki topilmadi. Yangi kod so'rang.");
@@ -316,9 +331,11 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
       throw new HttpError(429, "Juda ko'p noto'g'ri urinish. Yangi kod so'rang.");
     }
-    const valid = /^\d{4}$/.test(code) && (await safeEqual(await sha256Hex(`${phone}:${code}`), String(record.code)));
+    const valid = OTP_RE.test(code) && (await safeEqual(await sha256Hex(`${phone}:${code}`), String(record.code)));
     if (!valid) {
       await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').bind(phone).run();
+      // Per-phone daily cap, so rotating IP addresses doesn't help guessing
+      await rateLimit(db, `otp-fail:${phone}`, OTP_MAX_FAILS_PER_DAY, DAY_MS);
       throw new HttpError(400, "Kiritilgan kod noto'g'ri!");
     }
     await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
@@ -383,6 +400,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       throw new HttpError(429, "Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
     }
     if (!login || !pass) throw new HttpError(400, 'Login va parol kiritilishi shart');
+    await upgradeLegacyPasswords(db);
 
     let staff = await db
       .prepare(
@@ -400,9 +418,13 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       }
     }
 
-    // Bootstrap admin from Cloudflare secrets (ADMIN_LOGIN / ADMIN_PASSWORD) when there is no usable admin yet.
+    // Bootstrap admin from Cloudflare secrets (ADMIN_LOGIN / ADMIN_PASSWORD) ONLY while no admin has a
+    // real (hashed) password. Once an admin exists, the secret stops working.
     if (!authenticated && env.ADMIN_PASSWORD && login === (env.ADMIN_LOGIN || 'Jangoenter').toLowerCase()) {
-      const canBootstrap = !staff || (staff.role === 'admin' && !isPasswordHash(staff.pass));
+      const usableAdmin = await db
+        .prepare("SELECT id FROM staff_accounts WHERE role = 'admin' AND is_active = 1 AND pass LIKE 'pbkdf2_sha256$%' LIMIT 1")
+        .first();
+      const canBootstrap = !usableAdmin && (!staff || (staff.role === 'admin' && !isPasswordHash(staff.pass)));
       if (canBootstrap && (await safeEqual(pass, env.ADMIN_PASSWORD))) {
         const id = staff?.id || 'admin-master';
         const adminLogin = env.ADMIN_LOGIN || 'Jangoenter';
@@ -492,7 +514,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     const upper = query.toUpperCase();
     const readOnly = /^(SELECT|WITH|EXPLAIN|PRAGMA\s+TABLE_INFO\s*\()/.test(upper);
     const forbidden = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|VACUUM|REINDEX|TRUNCATE)\b/.test(upper);
-    const secretTables = /\b(AUTH_SESSIONS|OTP_CODES|RATE_LIMITS)\b/.test(upper) || /\bPASS\b/.test(upper);
+    const secretTables = /\b(AUTH_SESSIONS|OTP_CODES|RATE_LIMITS|STAFF_ACCOUNTS|STAFF_BOT_LINKS)\b/.test(upper) || /\b(PASS|TOKEN)\b/.test(upper);
     if (!readOnly || forbidden || query.includes(';')) {
       throw new HttpError(400, "Konsol faqat o'qish uchun: bitta SELECT so'rovi yuboring. O'zgartirishlar uchun admin paneldan foydalaning.");
     }
@@ -717,7 +739,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   }
 
   if (path === '/api/couriers/live' && method === 'GET') {
-    requireRole(session, STAFF_ROLES);
+    requireRole(session, ['admin']);
     const { results } = await db
       .prepare(
         'SELECT courier_id as courierId, name, phone, lat, lng, speed, accuracy, status, updated_at as updatedAt FROM courier_locations WHERE updated_at > ?',
@@ -830,7 +852,10 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         updates.push('role = ?'); bindings.push(body.role);
         revokeSessions = true;
       }
-      if (body.branchId !== undefined) { updates.push('branch_id = ?'); bindings.push(str(body.branchId, 80) || null); }
+      if (body.branchId !== undefined) {
+        updates.push('branch_id = ?'); bindings.push(str(body.branchId, 80) || null);
+        revokeSessions = true; // the session carries the branch
+      }
       if (body.branchName !== undefined) { updates.push('branch_name = ?'); bindings.push(str(body.branchName, 150) || null); }
       if (body.isActive !== undefined && id !== s.subjectId) {
         updates.push('is_active = ?'); bindings.push(body.isActive ? 1 : 0);
@@ -930,22 +955,31 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (method === 'GET') {
       const { results } = await db
         .prepare(
-          `SELECT id, code, discount_type as discountType, discount_value as discountValue, min_order_amount as minOrderAmount, max_uses as maxUses, used_count as usedCount, is_active as isActive, description_uz as descriptionUz, created_at as createdAt FROM promo_codes ${isAdmin ? '' : 'WHERE is_active = 1'} ORDER BY created_at DESC`,
+          `SELECT id, code, discount_type as discountType, discount_value as discountValue, min_order_amount as minOrderAmount, max_uses as maxUses, used_count as usedCount, is_active as isActive, description_uz as descriptionUz, created_at as createdAt, once_per_user as oncePerUser FROM promo_codes ${isAdmin ? '' : 'WHERE is_active = 1'} ORDER BY created_at DESC`,
         )
         .all<any>();
-      return json(results.map(r => ({ ...r, isActive: Boolean(r.isActive) })));
+      return json(results.map(r => ({ ...r, isActive: Boolean(r.isActive), oncePerUser: Boolean(r.oncePerUser) })));
     }
     if (method === 'POST') {
       requireRole(session, ['admin']);
       const body = await readJson(request, 10_000);
       const discountType = body.discountType === 'fixed' ? 'fixed' : 'percentage';
+      const promoId = ID_RE.test(String(body.id || '')) ? String(body.id) : `pr-${randomToken(6)}`;
+      const code = str(body.code, 40).toUpperCase();
+      const prev = await db.prepare('SELECT once_per_user FROM promo_codes WHERE id = ?').bind(promoId).first<any>();
+      const oncePerUser =
+        body.oncePerUser !== undefined
+          ? Boolean(body.oncePerUser)
+          : prev
+            ? Boolean(prev.once_per_user)
+            : /^WELCOME/.test(code) || /yangi mijoz/i.test(String(body.descriptionUz || ''));
       await db
         .prepare(
-          'INSERT OR REPLACE INTO promo_codes (id, code, discount_type, discount_value, min_order_amount, max_uses, used_count, is_active, description_uz, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT OR REPLACE INTO promo_codes (id, code, discount_type, discount_value, min_order_amount, max_uses, used_count, is_active, description_uz, created_at, once_per_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .bind(
-          ID_RE.test(String(body.id || '')) ? String(body.id) : `pr-${randomToken(6)}`,
-          str(body.code, 40).toUpperCase(),
+          promoId,
+          code,
           discountType,
           discountType === 'percentage' ? num(body.discountValue, 10, 0, 100) : num(body.discountValue, 0, 0, 10_000_000),
           num(body.minOrderAmount, 0, 0, 100_000_000),
@@ -954,6 +988,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           body.isActive !== false ? 1 : 0,
           str(body.descriptionUz, 500),
           str(body.createdAt, 30) || new Date().toISOString().split('T')[0],
+          oncePerUser ? 1 : 0,
         )
         .run();
       return json({ success: true, item: body });
@@ -1033,7 +1068,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       return json(results);
     }
     if (method === 'POST') {
-      // Actor identity comes from the session; anonymous entries are tagged as customer.
+      // Only signed-in users may write to the audit log; the actor identity comes from the session.
+      requireSession(session);
       if (!(await rateLimit(db, `audit:${session?.subjectId || clientIp(request)}`, 60, 10 * 60_000))) {
         throw new HttpError(429, "Juda ko'p so'rov");
       }
@@ -1272,9 +1308,13 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         updates.push('phone = ?'); bindings.push(phone);
       }
       if (body.coins !== undefined) { updates.push('coins = ?'); bindings.push(num(body.coins, 0, 0, 10_000_000)); }
+      const u = await db.prepare('SELECT id, phone FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
+      if (!u) throw new HttpError(404, 'Mijoz topilmadi');
       if (updates.length > 0) {
-        await db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ? OR phone = ?`).bind(...bindings, id, id).run();
+        await db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, u.id).run();
       }
+      // A new phone number means the old sessions (bound to the old phone) must end
+      if (body.phone && normalizePhone(body.phone) !== u.phone) await deleteSessionsForSubject(db, u.id);
       return json({ success: true, customer: body });
     }
   }
@@ -1380,15 +1420,29 @@ const ORDER_COLUMNS =
   'id, date, items_json as itemsJson, subtotal, delivery_fee as deliveryFee, discount, total, status, delivery_type as deliveryType, address, customer_name as customerName, customer_phone as customerPhone, branch_id as branchId, payment_method as paymentMethod, phone, eta, note, cancel_reason as cancelReason, cancelled_by as cancelledBy, created_at as createdAt';
 
 /**
- * Staff see all orders; a logged-in customer sees their own; an anonymous
- * customer can only poll orders whose (unguessable) ids they already hold.
+ * Admin sees all orders; kitchen staff see their branch; couriers see only
+ * orders that are still in progress; a logged-in customer sees their own; an
+ * anonymous customer can only poll the status of orders whose (unguessable)
+ * ids they already hold, without personal data.
  */
 async function getOrders(request: Request, env: Env, url: URL, session: Session | null): Promise<Response> {
   const db = env.DB;
   let stmt: D1PreparedStatement | null = null;
+  let anonymous = false;
 
-  if (session && STAFF_ROLES.includes(session.role)) {
+  if (session?.role === 'admin') {
     stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders ORDER BY created_at DESC LIMIT 200`);
+  } else if (session?.role === 'restaurant' && session.branchId) {
+    stmt = db
+      .prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE branch_id = ? OR branch_id IS NULL OR branch_id = '' ORDER BY created_at DESC LIMIT 200`)
+      .bind(session.branchId);
+  } else if (session?.role === 'restaurant') {
+    // Kitchen account without a branch (legacy): recent orders only
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE created_at > ? ORDER BY created_at DESC LIMIT 200`).bind(Date.now() - DAY_MS);
+  } else if (session?.role === 'courier') {
+    stmt = db.prepare(
+      `SELECT ${ORDER_COLUMNS} FROM orders WHERE status IN ('received', 'cooking', 'ready', 'delivering') ORDER BY created_at DESC LIMIT 200`,
+    );
   } else if (session?.kind === 'user' && session.phone) {
     stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
   } else {
@@ -1399,10 +1453,16 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
       .slice(0, 20);
     if (ids.length === 0) return json([], 200, { 'Cache-Control': 'no-store' });
     stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at DESC`).bind(...ids);
+    anonymous = true;
   }
 
   const { results } = await stmt.all<any>();
-  const formatted = results.map(formatOrderRow);
+  const formatted = results.map(formatOrderRow).map(o => {
+    if (!anonymous) return o;
+    // Order id alone never reveals who ordered or where to
+    const { customerName: _n, customerPhone: _cp, phone: _p, address: _a, note: _note, ...rest } = o;
+    return rest;
+  });
   const etag = `W/"${(await sha256Hex(JSON.stringify(formatted))).slice(0, 24)}"`;
   const headers = { ETag: etag, 'X-Orders-Version': etag, 'Cache-Control': 'private, no-cache', Vary: 'Authorization' };
   const clientTag = request.headers.get('If-None-Match') || request.headers.get('X-Orders-Version');
@@ -1478,11 +1538,17 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   let promoDiscount = 0;
   const promoCode = str(body.promoCode, 40).toUpperCase();
   let promoId: string | null = null;
+  let promoOncePerUser = false;
   if (promoCode) {
     const promo = await db
-      .prepare('SELECT id, discount_type, discount_value, min_order_amount, max_uses, used_count FROM promo_codes WHERE code = ? AND is_active = 1')
+      .prepare('SELECT id, discount_type, discount_value, min_order_amount, max_uses, used_count, once_per_user FROM promo_codes WHERE code = ? AND is_active = 1')
       .bind(promoCode)
       .first<any>();
+    if (promo && Number(promo.once_per_user)) {
+      const used = await db.prepare('SELECT order_id FROM promo_redemptions WHERE promo_id = ? AND phone = ?').bind(promo.id, phone).first();
+      if (used) throw new HttpError(409, `"${promoCode}" promo kodini allaqachon ishlatgansiz`);
+      promoOncePerUser = true;
+    }
     if (promo && subtotal >= Number(promo.min_order_amount || 0) && (!promo.max_uses || Number(promo.used_count) < Number(promo.max_uses))) {
       promoDiscount =
         promo.discount_type === 'percentage'
@@ -1522,6 +1588,11 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
 
   const createdAt = Date.now();
   const paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod) ? body.paymentMethod : 'cash';
+  // Only real branches are accepted
+  let branchId = str(body.branchId, 80);
+  if (!branchId || !ID_RE.test(branchId) || !(await db.prepare('SELECT id FROM branches WHERE id = ?').bind(branchId).first())) {
+    branchId = 'b-buv-markaz';
+  }
   const order = {
     id,
     date: 'Hozir',
@@ -1535,7 +1606,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     address: str(body.address, 300),
     customerName: str(body.customerName, 80),
     customerPhone: phone,
-    branchId: str(body.branchId, 80) || 'b-buv-markaz',
+    branchId,
     paymentMethod,
     phone,
     eta: deliveryType === 'delivery' ? '30 daqiqa' : '10-15 daqiqa',
@@ -1545,19 +1616,27 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
 
   await db
     .prepare(
-      'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)',
+      'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0)',
     )
     .bind(
       order.id, order.date, JSON.stringify(items), order.subtotal, order.deliveryFee, order.discount, order.total, order.status,
       order.deliveryType, order.address, order.customerName, order.customerPhone, order.branchId, order.paymentMethod, order.phone,
-      order.eta, order.note, createdAt,
+      order.eta, order.note, createdAt, userId, coinsUsed,
     )
     .run();
 
-  if (promoId) await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
-  if (userId) {
-    const cashback = Math.round((total * Number(settings.cashbackPercent || 0)) / 100);
-    await db.prepare('UPDATE users SET coins = MAX(0, coins - ? + ?) WHERE id = ?').bind(coinsUsed, cashback, userId).run();
+  if (promoId) {
+    await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
+    if (promoOncePerUser) {
+      await db
+        .prepare('INSERT OR IGNORE INTO promo_redemptions (promo_id, phone, order_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(promoId, phone, id, createdAt)
+        .run();
+    }
+  }
+  // Coins spent now; cashback is credited only when the order is completed (see orderStatus.ts)
+  if (userId && coinsUsed > 0) {
+    await db.prepare('UPDATE users SET coins = MAX(0, coins - ?) WHERE id = ?').bind(coinsUsed, userId).run();
   }
 
   // Notifications run after the response is sent
@@ -1596,33 +1675,36 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
 async function updateOrder(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
   const db = env.DB;
   const body = await readJson(request, 20_000);
-  const order = await db.prepare('SELECT id, status, phone, customer_phone, branch_id FROM orders WHERE id = ?').bind(id).first<any>();
+  const order = await db
+    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type FROM orders WHERE id = ?')
+    .bind(id)
+    .first<any>();
   if (!order) throw new HttpError(404, 'Buyurtma topilmadi');
 
   const isStaff = Boolean(session && STAFF_ROLES.includes(session.role));
   const status: string | undefined = body.status;
   if (status !== undefined && !(ORDER_STATUSES as readonly string[]).includes(status)) throw new HttpError(400, "Holat noto'g'ri");
 
-  const updates: string[] = [];
-  const bindings: unknown[] = [];
+  const extraSets: string[] = [];
+  const extraBindings: unknown[] = [];
 
   if (isStaff) {
     const s = session!;
-    if (status && !(STAFF_STATUS_PERMISSIONS[s.role] || []).includes(status)) {
-      throw new HttpError(403, "Bu holatni o'rnatishga ruxsatingiz yo'q");
-    }
     if (s.role === 'restaurant' && s.branchId && order.branch_id && order.branch_id !== s.branchId) {
       throw new HttpError(403, 'Bu buyurtma boshqa filialga tegishli');
     }
-    if (status) { updates.push('status = ?'); bindings.push(status); }
-    if (body.note !== undefined) { updates.push('note = ?'); bindings.push(str(body.note, 1000) || null); }
+    if (status) {
+      const err = checkStaffTransition({ role: s.role, branchId: s.branchId }, order, status);
+      if (err) throw new HttpError(403, err);
+    }
+    if (body.note !== undefined) { extraSets.push('note = ?'); extraBindings.push(str(body.note, 1000) || null); }
     if (status === 'cancelled') {
-      updates.push('cancel_reason = ?', 'cancelled_by = ?');
-      bindings.push(str(body.cancelReason, 300) || null, s.role);
+      extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
+      extraBindings.push(str(body.cancelReason, 300) || null, s.role);
     }
     if (s.role === 'admin') {
-      if (body.address !== undefined) { updates.push('address = ?'); bindings.push(str(body.address, 300)); }
-      if (body.eta !== undefined) { updates.push('eta = ?'); bindings.push(str(body.eta, 50)); }
+      if (body.address !== undefined) { extraSets.push('address = ?'); extraBindings.push(str(body.address, 300)); }
+      if (body.eta !== undefined) { extraSets.push('eta = ?'); extraBindings.push(str(body.eta, 50)); }
     }
   } else {
     // Customers may only cancel their own order before the kitchen starts cooking.
@@ -1636,12 +1718,15 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     if (order.status !== 'received') {
       throw new HttpError(409, "Oshxona allaqachon tayyorlashni boshlagan! Pishirish boshlangach buyurtmani bekor qilib bo'lmaydi.");
     }
-    updates.push('status = ?', 'cancel_reason = ?', 'cancelled_by = ?');
-    bindings.push('cancelled', str(body.cancelReason, 300) || null, 'customer');
+    extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
+    extraBindings.push(str(body.cancelReason, 300) || null, 'customer');
   }
 
-  if (updates.length > 0) {
-    await db.prepare(`UPDATE orders SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, id).run();
+  const nextStatus = status ?? order.status;
+  if (status || extraSets.length > 0) {
+    // Conditional on the status we checked, so two staff can't race each other
+    const changed = await applyOrderTransition(db, id, order.status, nextStatus, extraSets, extraBindings);
+    if (!changed) throw new HttpError(409, "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring.");
   }
 
   if (status && status !== order.status) {

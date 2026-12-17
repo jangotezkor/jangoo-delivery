@@ -139,8 +139,8 @@ export async function verifyPassword(
     return { ok, needsRehash: ok && iterations !== PBKDF2_ITERATIONS };
   }
 
-  // Legacy plaintext row: accept once and upgrade, unless the password is public.
-  if (LEAKED_PASSWORDS.has(stored)) return { ok: false, needsRehash: false };
+  // Legacy plaintext row: accept once and upgrade, unless the password is public or disabled.
+  if (LEAKED_PASSWORDS.has(stored) || stored.startsWith(DISABLED_PREFIX)) return { ok: false, needsRehash: false };
   const ok = await safeEqual(plain, stored);
   return { ok, needsRehash: ok };
 }
@@ -152,6 +152,32 @@ export function validateNewPassword(pass: unknown): string | null {
   if (LEAKED_PASSWORDS.has(pass)) return "Bu parol ochiq e'lon qilingan, boshqasini tanlang";
   if (!/[A-Za-z]/.test(pass) || !/\d/.test(pass)) return "Parolda harf va raqam bo'lishi kerak";
   return null;
+}
+
+/** Marker for accounts whose old password was public: they can't log in until an admin sets a new one. */
+const DISABLED_PREFIX = 'disabled$';
+
+let legacyUpgradeDone = false;
+
+/**
+ * Hashes staff passwords that are still stored as plain text (a few rows per
+ * request to stay inside the CPU limit). Passwords that were published are
+ * replaced with an unusable marker, so the admin must set a new one.
+ */
+export async function upgradeLegacyPasswords(db: D1Database): Promise<void> {
+  if (legacyUpgradeDone) return;
+  const { results } = await db
+    .prepare("SELECT id, pass FROM staff_accounts WHERE pass NOT LIKE 'pbkdf2_sha256$%' AND pass NOT LIKE 'disabled$%' LIMIT 3")
+    .all<{ id: string; pass: string }>();
+  if (!results || results.length === 0) {
+    legacyUpgradeDone = true;
+    return;
+  }
+  for (const r of results) {
+    const plain = String(r.pass ?? '');
+    const next = !plain || LEAKED_PASSWORDS.has(plain) ? `${DISABLED_PREFIX}${randomToken(24)}` : await hashPassword(plain);
+    await db.prepare('UPDATE staff_accounts SET pass = ? WHERE id = ? AND pass = ?').bind(next, r.id, r.pass).run();
+  }
 }
 
 // ---------------------------------------------------------------- schema
@@ -301,6 +327,15 @@ export async function rateLimit(db: D1Database, key: string, limit: number, wind
     .bind(key, now, now - windowMs, now - windowMs, now)
     .first<{ count: number }>();
   return !row || Number(row.count) <= limit;
+}
+
+/** True when `key` already reached `limit` hits inside the current window (does not count a hit). */
+export async function isRateLimited(db: D1Database, key: string, limit: number, windowMs: number): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT count FROM rate_limits WHERE key = ? AND window_start >= ?')
+    .bind(key, Date.now() - windowMs)
+    .first<{ count: number }>();
+  return Boolean(row && Number(row.count) >= limit);
 }
 
 export function clientIp(request: Request): string {

@@ -4,6 +4,7 @@
 
 import type { Env } from './index';
 import { escapeHtml, normalizePhone, randomToken, safeEqual } from './security';
+import { STAFF_STATUS_PERMISSIONS, applyOrderTransition, checkStaffTransition } from './orderStatus';
 
 export const DEFAULT_WEBAPP_URL = 'https://jangoo-delivery.jangotezkor.workers.dev';
 
@@ -340,12 +341,6 @@ async function getStaffLink(env: Env, chatId: number): Promise<StaffLink | null>
   return row ? { chat_id: row.chat_id, staff_id: row.staff_id, role: row.role, branch_id: row.branch_id ?? null } : null;
 }
 
-/** Which order statuses each staff role may set. */
-export const STAFF_STATUS_PERMISSIONS: Record<string, string[]> = {
-  admin: ['received', 'cooking', 'ready', 'delivering', 'completed', 'cancelled'],
-  restaurant: ['cooking', 'ready', 'cancelled'],
-  courier: ['delivering', 'completed', 'cancelled'],
-};
 
 function portalButtons(webappUrl: string) {
   return {
@@ -460,16 +455,23 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
           await sendTelegram(token, chatId, "⛔ Bu holatni o'zgartirishga ruxsatingiz yo'q.", staffReplyKeyboard);
           return new Response('OK');
         }
-        const order = await env.DB.prepare('SELECT branch_id FROM orders WHERE id = ?').bind(orderId).first<any>();
+        const order = await env.DB.prepare('SELECT id, status, branch_id, delivery_type FROM orders WHERE id = ?').bind(orderId).first<any>();
         if (!order) {
           await sendTelegram(token, chatId, 'Buyurtma topilmadi.', staffReplyKeyboard);
           return new Response('OK');
         }
-        if (link.role === 'restaurant' && link.branch_id && order.branch_id && order.branch_id !== link.branch_id) {
-          await sendTelegram(token, chatId, "⛔ Bu buyurtma boshqa filialga tegishli.", staffReplyKeyboard);
+        const denied = checkStaffTransition({ role: link.role, branchId: link.branch_id }, order, nextStatus);
+        if (denied) {
+          await sendTelegram(token, chatId, `⛔ ${escapeHtml(denied)}`, staffReplyKeyboard);
           return new Response('OK');
         }
-        await env.DB.prepare('UPDATE orders SET status = ? WHERE id = ?').bind(nextStatus, orderId).run();
+        const extraSets = nextStatus === 'cancelled' ? ['cancelled_by = ?'] : [];
+        const extraBindings = nextStatus === 'cancelled' ? [link.role] : [];
+        const changed = await applyOrderTransition(env.DB, orderId, order.status, nextStatus, extraSets, extraBindings);
+        if (!changed) {
+          await sendTelegram(token, chatId, "Buyurtma holati hozirgina o'zgardi. /buyurtmalar orqali yangilang.", staffReplyKeyboard);
+          return new Response('OK');
+        }
         await sendTelegram(
           token,
           chatId,
@@ -619,7 +621,8 @@ function statusButtonsFor(role: string, orderId: string, currentStatus = 'receiv
   const currentIndex = ORDER_FLOW.indexOf(currentStatus);
   if (currentIndex === -1) return [];
   return (STAFF_STATUS_PERMISSIONS[role] || [])
-    .filter(s => all[s] && ORDER_FLOW.indexOf(s) > currentIndex)
+    // Kitchen can only finish pickup orders (checked by the API); the bot shows the delivery flow.
+    .filter(s => all[s] && ORDER_FLOW.indexOf(s) > currentIndex && !(role === 'restaurant' && s === 'completed'))
     .map(s => all[s]);
 }
 

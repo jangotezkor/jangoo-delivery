@@ -587,7 +587,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // Merge server state into the customer's own orders (keeps not-yet-synced ones)
             setOrders(prev => {
               const byId = new Map(sanitized.map((o: Order) => [o.id, o]));
-              const merged = prev.map(o => byId.get(o.id) || o);
+              // Spread-merge: anonymous polls return status only, so keep the local address/phone
+              const merged = prev.map(o => (byId.has(o.id) ? { ...o, ...(byId.get(o.id) as Order) } : o));
               const known = new Set(prev.map(o => o.id));
               return [...sanitized.filter((o: Order) => !known.has(o.id)), ...merged];
             });

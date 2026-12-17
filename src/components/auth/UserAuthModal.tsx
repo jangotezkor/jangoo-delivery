@@ -150,8 +150,8 @@ export const UserAuthModal: React.FC = () => {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (otpCode.length < 4) {
-      setErrorMessage(lang === 'uz' ? '4 xonali kodni kiriting' : 'Введите 4-значный код');
+    if (otpCode.length < 6) {
+      setErrorMessage(lang === 'uz' ? '6 xonali kodni kiriting' : 'Введите 6-значный код');
       return;
     }
 
@@ -418,17 +418,17 @@ export const UserAuthModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* 4-Digit Code Input */}
+              {/* 6-Digit Code Input */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5 text-center">
-                  {lang === 'uz' ? '4 xonali tasdiqlash kodi' : '4-значный проверочный код'}
+                  {lang === 'uz' ? '6 xonali tasdiqlash kodi' : '6-значный проверочный код'}
                 </label>
                 <input
                   type="text"
-                  maxLength={4}
+                  maxLength={6}
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="• • • •"
+                  placeholder="• • • • • •"
                   autoFocus
                   className="w-full text-center py-3 text-3xl font-black tracking-widest rounded-2xl border-2 border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 text-emerald-950 dark:text-emerald-300 focus:outline-hidden"
                 />
@@ -476,7 +476,7 @@ export const UserAuthModal: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={isLoading || otpCode.length < 4}
+                disabled={isLoading || otpCode.length < 6}
                 className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-emerald-700/20 flex items-center justify-center space-x-2 disabled:opacity-50"
               >
                 {isLoading ? (
