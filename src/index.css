@@ -3,7 +3,7 @@
 @custom-variant dark (&:is(.dark, .dark *));
 
 /*
- * Jangoo design tokens (customer app).
+ * JanGO design tokens (customer app).
  * - brand-*: the one primary green. brand-500 (#7AC943) is for fills/icons; text on light
  *   backgrounds uses brand-700 (#3F7D1F) for WCAG AA contrast.
  * - app-*: the single dark palette (bg #18191A, surface #242526, raised/border #3A3B3C).

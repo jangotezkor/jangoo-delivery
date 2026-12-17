@@ -253,7 +253,7 @@ export const PaymentModal: React.FC = () => {
           </div>
 
           <p className="text-xs text-brand-200 mt-0.5">
-            Jangoo Tezkor • Onlayn To'lov Tizimi
+            JanGO Tezkor • Onlayn To'lov Tizimi
           </p>
         </div>
 
@@ -527,7 +527,7 @@ export const PaymentModal: React.FC = () => {
                       {/* Visual Card Mock */}
                       <div className="p-4 bg-gradient-to-tr from-slate-900 to-gray-800 text-white rounded-2xl shadow-md space-y-3 border border-slate-700">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">Jangoo Card Pay</span>
+                          <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">JanGO Card Pay</span>
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${cardBrand.color}`}>
                             {cardBrand.name}
                           </span>

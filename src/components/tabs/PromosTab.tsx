@@ -119,7 +119,7 @@ export const PromosTab: React.FC = () => {
         <div className="flex items-center space-x-2 text-amber-900 dark:text-amber-200">
           <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h4 className="font-bold text-sm">
-            {lang === 'uz' ? 'Jangoo Tezkor dasturi qanday ishlaydi?' : 'Как работает программа Jangoo Delivery?'}
+            {lang === 'uz' ? 'JanGO Tezkor dasturi qanday ishlaydi?' : 'Как работает программа JanGO Delivery?'}
           </h4>
         </div>
         <p className="text-xs text-amber-800/90 dark:text-amber-300/90 leading-relaxed">

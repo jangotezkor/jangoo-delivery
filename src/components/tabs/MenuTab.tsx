@@ -439,7 +439,7 @@ export const MenuTab: React.FC = () => {
             <div className="space-y-1">
               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                 <h1 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight">
-                  Jangoo Fast Food &bull; {selectedBranch ? (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu) : 'Buvayda markaz'}
+                  JanGO Fast Food &bull; {selectedBranch ? (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu) : 'Buvayda markaz'}
                 </h1>
                 <span className="px-2 py-0.5 rounded-full bg-brand-500/15 text-brand-800 dark:text-brand-400 text-xs font-bold border border-brand-500/40">
                   Ochiq ✓

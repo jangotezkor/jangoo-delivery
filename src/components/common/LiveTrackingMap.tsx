@@ -81,7 +81,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       iconAnchor: [16, 16]
     });
     L.marker([branchLat, branchLng], { icon: branchIcon })
-      .bindPopup(`<b>${branch?.nameUz || 'Jangoo Buvayda'}</b><br/>Oshxona`)
+      .bindPopup(`<b>${branch?.nameUz || 'JanGO Buvayda'}</b><br/>Oshxona`)
       .addTo(layer);
 
     // 3. Customer Destination Pin

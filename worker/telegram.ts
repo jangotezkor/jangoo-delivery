@@ -157,7 +157,7 @@ const STATUS_LABELS: Record<string, string> = {
 const SUPPORT_URL = 'https://t.me/jangoo_support_bot';
 
 const CONTACT_TEXT =
-  `📞 <b>Jangoo aloqa markazi</b>\n\n` +
+  `📞 <b>JanGO aloqa markazi</b>\n\n` +
   `☎️ Koll-markaz: +998 (71) 200-88-00\n` +
   `💬 Telegram: @jangoo_support_bot\n` +
   `⏱ Ish vaqti: 09:00–02:00`;
@@ -204,7 +204,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       if (chatId) {
         if (data === 'cb_branches') {
           const branchMsg =
-            `📍 <b>Jangoo filiallari (Buvayda tumani)</b>\n\n` +
+            `📍 <b>JanGO filiallari (Buvayda tumani)</b>\n\n` +
             `🏢 <b>Buvayda markaz:</b> Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy\n` +
             `⏱ Ish vaqti: 09:00–02:00\n` +
             `📞 Tel: +998 (71) 200-88-00\n\n` +
@@ -306,10 +306,10 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     if (text.startsWith('/start')) {
       const welcomeText = linkedUser
         ? `Assalomu alaykum, <b>${firstName}</b>! 👋\n` +
-          `Jangoo – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
+          `JanGO – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
           `Buyurtma uchun <b>"🍔 Buyurtma berish"</b>ni bosing 👇`
         : `Assalomu alaykum, <b>${firstName}</b>! 👋\n` +
-          `Jangoo – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
+          `JanGO – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
           `Boshlash uchun raqamingizni ulashing 👇`;
       await deliverTelegram(env, 'customer', chatId, welcomeText, mainReplyKeyboard);
       return new Response('OK');
@@ -504,7 +504,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
     const update = (await request.json()) as any;
 
     const linkPrompt =
-      `🔐 <b>Jangoo xodimlar boti</b>\n\n` +
+      `🔐 <b>JanGO xodimlar boti</b>\n\n` +
       `Bu bot faqat ro'yxatdan o'tgan xodimlar uchun. Kirish uchun pastdagi tugma orqali telefon raqamingizni ulashing.\n` +
       `Raqam admin paneldagi xodim profilingizdagi raqam bilan mos kelishi kerak.`;
 
@@ -665,7 +665,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         "SELECT COUNT(*) as totalCount, SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) as revenue, SUM(CASE WHEN status IN ('received','cooking','ready','delivering') THEN 1 ELSE 0 END) as activeCount FROM orders",
       ).first<any>();
       const msg =
-        `📊 <b>Jangoo Buvayda – statistika</b>\n\n` +
+        `📊 <b>JanGO Buvayda – statistika</b>\n\n` +
         `📦 Jami buyurtmalar: <b>${stats?.totalCount || 0} ta</b>\n` +
         `🔥 Hozir faol: <b>${stats?.activeCount || 0} ta</b>\n` +
         `💵 Umumiy tushum: <b>${Number(stats?.revenue || 0).toLocaleString()} so'm</b>`;

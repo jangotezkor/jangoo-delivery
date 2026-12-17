@@ -356,7 +356,7 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                   type="text"
                   value={newProduct.titleUz}
                   onChange={(e) => setNewProduct({ ...newProduct, titleUz: e.target.value })}
-                  placeholder="Masalan: Maxsus Jangoo Lavash"
+                  placeholder="Masalan: Maxsus JanGO Lavash"
                   className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
                 />
               </div>

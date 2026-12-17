@@ -1,5 +1,5 @@
 // =========================================================================
-// JANGOO DELIVERY — Cloudflare Worker (API + Telegram bots + static SPA)
+// JanGO DELIVERY — Cloudflare Worker (API + Telegram bots + static SPA)
 // =========================================================================
 
 import { HttpError, STAFF_ROLES, json, num, readJson, requireRole, requireSession } from './http';
@@ -249,7 +249,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   const isAdmin = session?.role === 'admin';
 
   if (path === '/api/health') {
-    return json({ status: 'ok', service: 'Jangoo Delivery', timestamp: new Date().toISOString() });
+    return json({ status: 'ok', service: 'JanGO Delivery', timestamp: new Date().toISOString() });
   }
 
   // The old SSE endpoint never streamed anything; 204 tells EventSource to stop reconnecting.
@@ -302,7 +302,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         env,
         'customer',
         telegramId,
-        `🔐 <b>Jangoo Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
+        `🔐 <b>JanGO Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
         null,
         { maxWaitS: 3 },
       );
@@ -1754,7 +1754,7 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       cooking: `🍳 <b>Oshxona buyurtmangizni (#${safeId}) pishirishni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
       ready: `🤝 <b>Buyurtmangiz (#${safeId}) tayyor bo'ldi!</b>\n\nTaomlar qadoqlanib, yetkazish uchun kuryerga topshirildi.`,
       delivering: `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon harakatlanmoqda. Tez orada sizda bo'ladi!`,
-      completed: `✅ <b>Buyurtmangiz (#${safeId}) muvaffaqiyatli yetkazildi!</b>\n\nYoqimli ishtaha! Jangoo xizmatini tanlaganingiz uchun tashakkur! 😋`,
+      completed: `✅ <b>Buyurtmangiz (#${safeId}) muvaffaqiyatli yetkazildi!</b>\n\nYoqimli ishtaha! JanGO xizmatini tanlaganingiz uchun tashakkur! 😋`,
       cancelled: `❌ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSababi: ${escapeHtml(str(body.cancelReason, 300) || "Ko'rsatilmadi")}`,
     };
     const text = texts[status];

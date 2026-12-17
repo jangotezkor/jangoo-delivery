@@ -342,7 +342,7 @@ export const HeroBanners: React.FC = () => {
                   type="text"
                   value={newTitleUz}
                   onChange={(e) => setNewTitleUz(e.target.value)}
-                  placeholder="Masalan: Jangoo Kombo Set"
+                  placeholder="Masalan: JanGO Kombo Set"
                   className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />

@@ -29,7 +29,7 @@ app.use(express.static(distPath));
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
-    name: 'Jangoo Delivery API',
+    name: 'JanGO Delivery API',
     botConnected: Boolean(BOT_TOKEN),
     time: new Date().toISOString()
   });
@@ -67,7 +67,7 @@ app.use((req, res) => {
       res.send(`
         <html>
           <body style="font-family: sans-serif; text-align: center; padding: 50px;">
-            <h2>🍕 Jangoo Delivery Serveri ishlamoqda!</h2>
+            <h2>🍕 JanGO Delivery Serveri ishlamoqda!</h2>
             <p>WebApp: <a href="${WEBAPP_URL}">${WEBAPP_URL}</a></p>
           </body>
         </html>
@@ -103,7 +103,7 @@ async function pollTelegramBot() {
     return;
   }
 
-  console.log('🤖 Jangoo Telegram Boti faollashtirildi, xabarlar kutilmoqda...');
+  console.log('🤖 JanGO Telegram Boti faollashtirildi, xabarlar kutilmoqda...');
 
   while (true) {
     try {
@@ -188,9 +188,9 @@ async function handleTelegramUpdate(update) {
 
     const rejectText =
       `⛔ *Musiqa va fayllar qabul qilinmaydi!*\n\n` +
-      `🍔 *Jangoo Delivery* — bu faqat mazali taomlar yetkazib berish xizmati.\n` +
+      `🍔 *JanGO Delivery* — bu faqat mazali taomlar yetkazib berish xizmati.\n` +
       `Ushbu botga musiqa, audio, fayl yoki media yuklash imkoni mavjud emas va qabul qilinmaydi.\n\n` +
-      `Taom buyurtma qilish uchun pastdagi *"🍔 Jangoo Delivery (Buyurtma berish)"* tugmasini bosing! 👇`;
+      `Taom buyurtma qilish uchun pastdagi *"🍔 JanGO Delivery (Buyurtma berish)"* tugmasini bosing! 👇`;
 
     await sendTelegramMessage(chatId, rejectText, mainReplyKeyboard);
     return;
@@ -199,11 +199,11 @@ async function handleTelegramUpdate(update) {
   // 2. /start command
   if (message.text?.startsWith('/start')) {
     const welcomeText = `Assalomu alaykum, *${firstName}*! 👋\n\n` +
-      `🔥 *Jangoo Fast Food & Delivery* xizmatiga xush kelibsiz!\n\n` +
+      `🔥 *JanGO Fast Food & Delivery* xizmatiga xush kelibsiz!\n\n` +
       `Bizda eng mazali lavashlar, chizzi burgerlar, shaurma, qarsildoq tovuq va nozik shirinliklarni qulay narxda buyurtma qilishingiz mumkin.\n\n` +
       `🚀 *30 daqiqada Buvayda tumani bo'ylab tezkor yetkazib beramiz!*\n` +
       `🎁 Har bir xariddan *5% J-Coins keshbek* hisobingizga tushadi!\n\n` +
-      `Pastdagi *"🍔 Jangoo Delivery (Buyurtma berish)"* tugmasini bosing: 👇`;
+      `Pastdagi *"🍔 JanGO Delivery (Buyurtma berish)"* tugmasini bosing: 👇`;
 
     await sendTelegramMessage(chatId, welcomeText, mainReplyKeyboard);
     return;
@@ -218,7 +218,7 @@ async function handleTelegramUpdate(update) {
   // Fallback
   await sendTelegramMessage(
     chatId,
-    `Assalomu alaykum, *${firstName}*! 👋\n\nBuyurtma berish uchun pastdagi *"🍔 Jangoo Delivery (Buyurtma berish)"* tugmasini bosing! 👇`,
+    `Assalomu alaykum, *${firstName}*! 👋\n\nBuyurtma berish uchun pastdagi *"🍔 JanGO Delivery (Buyurtma berish)"* tugmasini bosing! 👇`,
     mainReplyKeyboard
   );
 }
@@ -226,7 +226,7 @@ async function handleTelegramUpdate(update) {
 // Start Server
 app.listen(PORT, () => {
   console.log(`===============================================`);
-  console.log(`🚀 Jangoo Delivery Serveri ishga tushdi:`);
+  console.log(`🚀 JanGO Delivery Serveri ishga tushdi:`);
   console.log(`🌐 Server Porti: http://localhost:${PORT}`);
   console.log(`📱 WebApp URL: ${WEBAPP_URL}`);
   console.log(`===============================================`);

@@ -80,7 +80,7 @@ const RestaurantLogin: React.FC = () => {
             <ChefHat className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="font-black text-base">Jangoo Restoran Oshxonasi (KDS)</h2>
+            <h2 className="font-black text-base">JanGO Restoran Oshxonasi (KDS)</h2>
             <p className="text-xs text-amber-300">Tizimga kirish uchun filial logini va paroli talab qilinadi</p>
           </div>
         </div>

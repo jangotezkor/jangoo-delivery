@@ -590,7 +590,7 @@ export const CartTab: React.FC = () => {
               </div>
               <div>
                 <div className="text-xs font-bold text-gray-900 dark:text-white flex items-center space-x-1.5">
-                  <span>Jangoo Coin Chegirmasi</span>
+                  <span>JanGO Coin Chegirmasi</span>
                   <span className="px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
                     🪙 {user.coins.toLocaleString()} J
                   </span>

@@ -60,8 +60,8 @@ export const StoriesCarousel: React.FC = () => {
           image: newThumbnail,
           titleUz: newSlideTitle || newTitleUz,
           titleRu: newSlideTitle || newTitleRu || newTitleUz,
-          subtitleUz: newSlideSub || "Jangoo Fast Food Buvayda yangiliklari",
-          subtitleRu: newSlideSub || "Новости Jangoo Fast Food",
+          subtitleUz: newSlideSub || "JanGO Fast Food Buvayda yangiliklari",
+          subtitleRu: newSlideSub || "Новости JanGO Fast Food",
           actionTextUz: "Buyurtma berish"
         }
       ]

@@ -32,7 +32,7 @@ const LiveVisualEditor = React.lazy(() => import('./components/admin/LiveVisualE
 const PortalLoader: React.FC = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-3">
     <div className="w-9 h-9 border-3 border-brand-500 border-t-transparent rounded-full animate-spin" />
-    <span className="text-xs font-bold text-gray-500 dark:text-app-muted">Jangoo yuklanmoqda...</span>
+    <span className="text-xs font-bold text-gray-500 dark:text-app-muted">JanGO yuklanmoqda...</span>
   </div>
 );
 
@@ -58,7 +58,7 @@ const AppContent: React.FC = () => {
         )}
       </React.Suspense>
 
-      {/* 4. CUSTOMER PORTAL (EVOS style Jangoo delivery) */}
+      {/* 4. CUSTOMER PORTAL (EVOS style JanGO delivery) */}
       {currentRole === 'customer' && (
         <>
           {/* Top Header with Brand, Search, Lang, Notifications, Address */}

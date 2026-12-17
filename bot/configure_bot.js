@@ -36,7 +36,7 @@ async function configureBot() {
   console.log('1. Menyu tugmasi (Web App):', menuRes.ok ? '✅ O\'rnatildi' : `❌ ${menuRes.description}`);
 
   // 2. Set Bot Description (Profil ochilganda ko'rinadigan to'liq matn)
-  const descText = `🍔 Jangoo Delivery — Restoran va tezkor taomlar yetkazib berish xizmati!\n\n` +
+  const descText = `🍔 JanGO Delivery — Restoran va tezkor taomlar yetkazib berish xizmati!\n\n` +
     `🔥 Bizning afzalliklarimiz:\n` +
     `⚡ 30 daqiqada Buvayda tumani bo'ylab tezkor yetkazib beramiz\n` +
     `🌯 Mazali Lavashlar, Chizzi Burgerlar, Shaurma va Shirinliklar\n` +
@@ -48,7 +48,7 @@ async function configureBot() {
   console.log('2. Bot Description (Batafsil ma\'lumot):', descRes.ok ? '✅ O\'rnatildi' : `❌ ${descRes.description}`);
 
   // 3. Set Short Description (Ulashilganda va qisqa ko'rinadigan matn)
-  const shortDesc = '⚡ Jangoo Delivery — 30 daqiqada tezkor yetkazib berish! Issiq lavashlar, burgerlar va mazali taomlar.';
+  const shortDesc = '⚡ JanGO Delivery — 30 daqiqada tezkor yetkazib berish! Issiq lavashlar, burgerlar va mazali taomlar.';
   const shortRes = await apiCall('setMyShortDescription', { short_description: shortDesc });
   console.log('3. Bot Qisqa Tavsifi:', shortRes.ok ? '✅ O\'rnatildi' : `❌ ${shortRes.description}`);
 

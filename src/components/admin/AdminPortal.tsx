@@ -242,7 +242,7 @@ export const AdminPortal: React.FC = () => {
   // Copy staff credentials to clipboard for Telegram
   const handleCopyStaffCredentials = (acc: StaffAccount) => {
     const text = `Assalomu alaykum, ${acc.name}!\n` +
-      `Sizning Jangoo tizimiga kirish ma'lumotlaringiz:\n\n` +
+      `Sizning JanGO tizimiga kirish ma'lumotlaringiz:\n\n` +
       `🌐 Sayt: ${window.location.origin}\n` +
       `🔑 Rol: ${acc.role === 'restaurant' ? 'Restoran / Oshxona' : 'Tezkor Kuryer'}\n` +
       `👤 Login: ${acc.login}\n` +
@@ -584,7 +584,7 @@ export const AdminPortal: React.FC = () => {
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-purple-600/20">
               <ShieldAlert className="w-8 h-8" />
             </div>
-            <h2 className="text-2xl font-black tracking-tight text-gray-900 dark:text-white">Jangoo Super Admin</h2>
+            <h2 className="text-2xl font-black tracking-tight text-gray-900 dark:text-white">JanGO Super Admin</h2>
             <p className="text-xs text-gray-500 dark:text-slate-400">
               Admin boshqaruv tizimiga kirish uchun ma'lumotlarni kiriting
             </p>
@@ -677,7 +677,7 @@ export const AdminPortal: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="font-black text-sm text-gray-900 dark:text-white">Jangoo Super Admin</h2>
+                <h2 className="font-black text-sm text-gray-900 dark:text-white">JanGO Super Admin</h2>
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                   Omni-Controller
                 </span>
@@ -1460,7 +1460,7 @@ export const AdminPortal: React.FC = () => {
                     <div className="flex items-center space-x-1.5">
                       <button
                         onClick={() => {
-                          navigator.clipboard.writeText(`🔥 Jangoo yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString()} so'm`}!\n👉 ${window.location.origin}`);
+                          navigator.clipboard.writeText(`🔥 JanGO yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString()} so'm`}!\n👉 ${window.location.origin}`);
                           showSaved(`"${promo.code}" promokodi nusxalandi!`);
                         }}
                         className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-600 hover:text-white transition-colors"
@@ -1532,7 +1532,7 @@ export const AdminPortal: React.FC = () => {
               {/* 1. PLATFORM NET PROFIT FORECAST */}
               <div className="p-5 bg-gradient-to-br from-purple-700 to-indigo-900 text-white rounded-3xl shadow-xl space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-purple-200 uppercase tracking-wider">🏢 Jangoo Kompaniya Foydasi</span>
+                  <span className="text-xs font-bold text-purple-200 uppercase tracking-wider">🏢 JanGO Kompaniya Foydasi</span>
                   <span className="px-2 py-0.5 bg-emerald-400/20 text-emerald-300 text-[10px] font-black rounded-full">
                     +{profitForecast.platformProfit.growthRate}% o'sish
                   </span>
@@ -2494,8 +2494,8 @@ export const AdminPortal: React.FC = () => {
                         id: `slide-${Date.now()}`,
                         titleUz: 'Maxsus Taklif!',
                         titleRu: 'Спец Предложение!',
-                        subtitleUz: 'Jangoo Tezkor yetkazish xizmatida yangilik!',
-                        subtitleRu: 'Новинка в быстрой доставке Jangoo!',
+                        subtitleUz: 'JanGO Tezkor yetkazish xizmatida yangilik!',
+                        subtitleRu: 'Новинка в быстрой доставке JanGO!',
                         image: 'https://images.unsplash.com/photo-1561758033-d89a9ad46330?w=800&auto=format&fit=crop&q=80',
                         actionTextUz: 'Buyurtma berish'
                       }

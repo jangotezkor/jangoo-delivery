@@ -30,8 +30,8 @@ export const NotificationsModal: React.FC = () => {
   const notifications = [
     {
       id: 'n1',
-      titleUz: '🎉 Jangoo ilovasida 10% keshbek!',
-      titleRu: '🎉 Кэшбэк 10% в приложении Jangoo!',
+      titleUz: '🎉 JanGO ilovasida 10% keshbek!',
+      titleRu: '🎉 Кэшбэк 10% в приложении JanGO!',
       descUz: 'Barcha yangi mahsulotlarga J-Coins orqali keshbek beriladi.',
       descRu: 'На все новые блюда начисляется кэшбэк баллами J-Coins.',
       time: '10 daqiqa oldin',

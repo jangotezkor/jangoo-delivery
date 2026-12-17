@@ -184,7 +184,7 @@ export const AddressSelectorModal: React.FC = () => {
       const initialLat = gpsCoordinates.lat || 40.5847;
       const initialLng = gpsCoordinates.lng || 71.0425;
 
-      // Create custom sharp SVG pin icon with Jangoo Delivery branding (Scooter & Brand colors)
+      // Create custom sharp SVG pin icon with JanGO Delivery branding (Scooter & Brand colors)
       const customPinIcon = L.divIcon({
         className: 'custom-leaflet-marker',
         html: `

@@ -224,7 +224,7 @@ export const ProfileTab: React.FC = () => {
           <div>
             <div className="flex items-center space-x-1.5 text-xs text-brand-200 font-extrabold uppercase tracking-wider">
               <Coins className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-              <span>Jangoo Keshbek & Coins</span>
+              <span>JanGO Keshbek & Coins</span>
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-gray-900 font-bold text-xs ml-1">
                 ⭐ {user.coins > 15000 ? "Oltin Gurman" : "Kumush Gurman"}
               </span>
@@ -326,7 +326,7 @@ export const ProfileTab: React.FC = () => {
                 {lang === 'uz' ? "Ilova imkoniyatlari (Qo'llanma)" : "Возможности приложения"}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                Jangoo Buvayda tizimi bilan tanishuv slaydlari
+                JanGO Buvayda tizimi bilan tanishuv slaydlari
               </p>
             </div>
           </div>
@@ -489,7 +489,7 @@ export const ProfileTab: React.FC = () => {
 
       {/* App Version Footer */}
       <div className="text-center pt-4 pb-8 space-y-1">
-        <p className="text-xs font-bold text-gray-400 dark:text-gray-400">Jangoo Fast Food • Buvayda</p>
+        <p className="text-xs font-bold text-gray-400 dark:text-gray-400">JanGO Fast Food • Buvayda</p>
         <p className="text-xs text-gray-400 dark:text-gray-500">v2.4.0 • 100% Halol & Tezkor</p>
       </div>
 

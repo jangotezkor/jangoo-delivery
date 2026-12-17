@@ -364,7 +364,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const parsed = JSON.parse(saved);
         if (parsed.branchId === 'b-chil' || (parsed.branchName && parsed.branchName.includes('Chilonzor'))) {
           parsed.branchId = 'b-buv-markaz';
-          parsed.branchName = "Jangoo - Buvayda Markaz (Yangiqo'rg'on)";
+          parsed.branchName = "JanGO - Buvayda Markaz (Yangiqo'rg'on)";
           localStorage.setItem('jangoo_staff_auth', JSON.stringify(parsed));
         }
         return parsed;
@@ -852,7 +852,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
 const DEFAULT_APP_SETTINGS: AppSettings = {
-  brandName: 'Jangoo',
+  brandName: 'JanGO',
   brandSubName: 'Tezkor Delivery',
   deliveryNoticeUz: '30 daqiqada yetkazamiz yoki bepul',
   deliveryNoticeRu: 'Доставим за 30 минут или бесплатно',

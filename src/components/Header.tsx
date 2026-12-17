@@ -29,7 +29,7 @@ export const Header: React.FC = () => {
     <header className="bg-white/95 dark:bg-app-bg/95 backdrop-blur-md sticky top-0 z-30 px-4 pt-3 pb-2.5 shadow-xs border-b border-gray-100/80 dark:border-app-border transition-colors duration-200">
       {/* Top Brand & Actions Bar */}
       <div className="flex items-center justify-between">
-        {/* Brand Logo - Styled as Jangoo Tezkor / Delivery */}
+        {/* Brand Logo - Styled as JanGO Tezkor / Delivery */}
         <div className="flex items-center space-x-2.5 cursor-pointer select-none">
           <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-brand-500 to-brand-600 text-white flex items-center justify-center font-black text-lg shadow-md shadow-brand-500/25">
             J
@@ -37,7 +37,7 @@ export const Header: React.FC = () => {
           <div className="flex flex-col">
             <div className="flex items-center space-x-1 leading-none">
               <span className="text-xl font-black tracking-tight text-gray-900 dark:text-white transition-colors">
-                Jangoo
+                JanGO
               </span>
               <span className="text-xl font-black tracking-tight text-brand-700 dark:text-brand-400">
                 Tezkor

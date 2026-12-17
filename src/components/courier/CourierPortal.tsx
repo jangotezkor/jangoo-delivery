@@ -74,7 +74,7 @@ const CourierLogin: React.FC = () => {
             <Bike className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="font-black text-base">Jangoo Kuryer Xizmati</h2>
+            <h2 className="font-black text-base">JanGO Kuryer Xizmati</h2>
             <p className="text-xs text-blue-300">Tizimga kirish uchun login va parol talab qilinadi</p>
           </div>
         </div>
@@ -316,7 +316,7 @@ const CourierDashboard: React.FC = () => {
                   {authenticatedStaff ? `#${authenticatedStaff.login}` : '#K-704'}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-slate-400 font-medium mt-0.5">Jangoo Tezkor Kuryer Xizmati</p>
+              <p className="text-[11px] text-gray-500 dark:text-slate-400 font-medium mt-0.5">JanGO Tezkor Kuryer Xizmati</p>
             </div>
           </div>
 
