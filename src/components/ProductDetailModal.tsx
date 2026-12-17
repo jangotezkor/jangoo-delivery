@@ -163,7 +163,7 @@ export const ProductDetailModal: React.FC = () => {
                         <div className="text-xs">{lang === 'uz' ? size.nameUz : size.nameRu}</div>
                         {size.priceDelta > 0 && (
                           <div className="text-xs text-brand-700 dark:text-brand-400 font-bold mt-0.5">
-                            +{size.priceDelta.toLocaleString()} so'm
+                            +{size.priceDelta.toLocaleString('ru-RU')} so'm
                           </div>
                         )}
                       </button>
@@ -205,7 +205,7 @@ export const ProductDetailModal: React.FC = () => {
                           </span>
                         </div>
                         <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
-                          +{addon.price.toLocaleString()} so'm
+                          +{addon.price.toLocaleString('ru-RU')} so'm
                         </span>
                       </div>
                     );
@@ -265,7 +265,7 @@ export const ProductDetailModal: React.FC = () => {
                 className="flex-1 py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex items-center justify-between"
               >
                 <span>{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
-                <span>{totalPrice.toLocaleString()} {lang === 'uz' ? "so'm" : 'сум'}</span>
+                <span>{totalPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}</span>
               </button>
             </>
           )}

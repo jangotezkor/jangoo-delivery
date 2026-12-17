@@ -1,7 +1,6 @@
 import React from 'react';
 import { Bell, MapPin, Heart } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { hasUnreadNotifications } from './NotificationsModal';
 
 export const Header: React.FC = () => {
   const { 
@@ -14,12 +13,18 @@ export const Header: React.FC = () => {
     setIsNotificationsOpen,
     setIsFavoritesOpen,
     favoriteProductIds,
-    favoriteBranchIds
+    favoriteBranchIds,
+    products,
+    branches,
+    unreadNotificationsCount,
+    appSettings
   } = useApp();
 
-  const totalFavorites = favoriteProductIds.length + favoriteBranchIds.length;
-  // Re-evaluated whenever the notifications modal opens/closes
-  const showUnreadDot = !isNotificationsOpen && hasUnreadNotifications();
+  // Count only favourites that still exist (same rule as the favourites modal and profile)
+  const totalFavorites =
+    favoriteProductIds.filter(id => products.some(p => p.id === id)).length +
+    favoriteBranchIds.filter(id => branches.some(b => b.id === id)).length;
+  const showUnreadDot = !isNotificationsOpen && unreadNotificationsCount > 0;
 
   const displayAddress = deliveryType === 'delivery' 
     ? (selectedAddress || (lang === 'uz' ? 'Manzilini belgilang' : 'Укажите адрес'))
@@ -55,7 +60,7 @@ export const Header: React.FC = () => {
           <button 
             onClick={() => setIsFavoritesOpen(true)}
             className="w-11 h-11 flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-gray-200/80 dark:border-app-border text-rose-500 relative active:scale-90 transition-all shadow-2xs"
-            aria-label="Sevimlilar"
+            aria-label={lang === 'uz' ? 'Sevimlilar' : 'Избранное'}
             title={lang === 'uz' ? 'Sevimlilar' : 'Избранное'}
           >
             <Heart className={`w-5 h-5 ${totalFavorites > 0 ? 'fill-rose-500' : ''}`} />
@@ -70,7 +75,7 @@ export const Header: React.FC = () => {
           <button 
             onClick={() => setIsNotificationsOpen(true)}
             className="w-11 h-11 flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-gray-100 dark:hover:bg-app-raised border border-gray-200/80 dark:border-app-border text-gray-700 dark:text-gray-200 relative active:scale-90 transition-all shadow-2xs"
-            aria-label="Xabarlar"
+            aria-label={lang === 'uz' ? 'Bildirishnomalar' : 'Уведомления'}
           >
             <Bell className="w-5 h-5" />
             {showUnreadDot && (
@@ -97,8 +102,8 @@ export const Header: React.FC = () => {
               <span>⏱</span>
               <span>
                 {deliveryType === 'delivery'
-                  ? (lang === 'uz' ? '30 daqiqada yetkazamiz' : 'Доставка за 30 минут')
-                  : (lang === 'uz' ? '15 daqiqada tayyor' : 'Готов через 15 минут')}
+                  ? (lang === 'uz' ? appSettings.deliveryNoticeUz : appSettings.deliveryNoticeRu)
+                  : (lang === 'uz' ? '~15 daqiqada tayyor' : 'Готов через ~15 минут')}
               </span>
             </p>
           </div>

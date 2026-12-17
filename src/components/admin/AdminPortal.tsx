@@ -566,7 +566,7 @@ export const AdminPortal: React.FC = () => {
       maxUses: 500,
       usedCount: 0,
       isActive: true,
-      descriptionUz: `${promoType === 'percentage' ? `${promoValue}% chegirma` : `${promoValue.toLocaleString()} so'm chegirma vaucheri`}`,
+      descriptionUz: `${promoType === 'percentage' ? `${promoValue}% chegirma` : `${promoValue.toLocaleString('ru-RU')} so'm chegirma vaucheri`}`,
       createdAt: new Date().toISOString().split('T')[0]
     });
 
@@ -768,7 +768,7 @@ export const AdminPortal: React.FC = () => {
           <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
             <span className="text-[10px] text-gray-400 dark:text-slate-400 uppercase font-bold tracking-wider block">Jami Tushum (GMV)</span>
             <span className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5 block truncate">
-              {adminStats.totalRevenue.toLocaleString()} so'm
+              {adminStats.totalRevenue.toLocaleString('ru-RU')} so'm
             </span>
           </div>
 
@@ -905,7 +905,7 @@ export const AdminPortal: React.FC = () => {
                       <p className="text-xs text-gray-500 dark:text-slate-400">Har bir elementni bosib narx, rasm yoki mavjudlikni darhol o'zgartiring</p>
                     </div>
                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-xl">
-                      Yetkazish: {appSettings.defaultDeliveryFee.toLocaleString()} so'm ({appSettings.freeDeliveryThreshold.toLocaleString()} so'mdan bepul)
+                      Yetkazish: {appSettings.defaultDeliveryFee.toLocaleString('ru-RU')} so'm ({appSettings.freeDeliveryThreshold.toLocaleString('ru-RU')} so'mdan bepul)
                     </span>
                   </div>
 
@@ -920,7 +920,7 @@ export const AdminPortal: React.FC = () => {
                           <img src={prod.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                           <div className="truncate">
                             <p className="text-xs font-extrabold text-gray-900 dark:text-white truncate">{prod.titleUz}</p>
-                            <p className="text-xs font-black text-amber-600 dark:text-amber-400">{prod.price.toLocaleString()} so'm</p>
+                            <p className="text-xs font-black text-amber-600 dark:text-amber-400">{prod.price.toLocaleString('ru-RU')} so'm</p>
                           </div>
                         </div>
 
@@ -1021,7 +1021,7 @@ export const AdminPortal: React.FC = () => {
                       <p className="text-xs text-gray-500 dark:text-slate-400">Har bir kuryer harakatini kuzatish va buyurtmani kuchaytirilgan holda yetkazish</p>
                     </div>
                     <span className="text-xs font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 rounded-xl">
-                      Kuryer haqi: {appSettings.courierPayoutPerOrder.toLocaleString()} so'm / buyurtma
+                      Kuryer haqi: {appSettings.courierPayoutPerOrder.toLocaleString('ru-RU')} so'm / buyurtma
                     </span>
                   </div>
 
@@ -1257,7 +1257,7 @@ export const AdminPortal: React.FC = () => {
                           <div className="flex items-center space-x-2 text-xs">
                             <span className="text-gray-500 dark:text-slate-400">{order.date}</span>
                             <span className="font-black text-emerald-700 dark:text-emerald-400">
-                              {order.total.toLocaleString()} so'm
+                              {order.total.toLocaleString('ru-RU')} so'm
                             </span>
                           </div>
                         </div>
@@ -1448,11 +1448,11 @@ export const AdminPortal: React.FC = () => {
                         <p className="text-xs font-black text-emerald-700 dark:text-emerald-400 mt-1">
                           {promo.discountType === 'percentage' 
                             ? `Chegirma: -${promo.discountValue}%` 
-                            : `Chegirma: -${promo.discountValue.toLocaleString()} so'm`}
+                            : `Chegirma: -${promo.discountValue.toLocaleString('ru-RU')} so'm`}
                         </p>
 
                         <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
-                          Min. buyurtma: {promo.minOrderAmount.toLocaleString()} so'm | Ishlatildi: {promo.usedCount} marta
+                          Min. buyurtma: {promo.minOrderAmount.toLocaleString('ru-RU')} so'm | Ishlatildi: {promo.usedCount} marta
                         </p>
                       </div>
                     </div>
@@ -1460,7 +1460,7 @@ export const AdminPortal: React.FC = () => {
                     <div className="flex items-center space-x-1.5">
                       <button
                         onClick={() => {
-                          navigator.clipboard.writeText(`🔥 JanGO yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString()} so'm`}!\n👉 ${window.location.origin}`);
+                          navigator.clipboard.writeText(`🔥 JanGO yetkazish xizmatida maxsus promokod: ${promo.code}\nChegirma: ${promo.discountType === 'percentage' ? `${promo.discountValue}%` : `${promo.discountValue.toLocaleString('ru-RU')} so'm`}!\n👉 ${window.location.origin}`);
                           showSaved(`"${promo.code}" promokodi nusxalandi!`);
                         }}
                         className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-600 hover:text-white transition-colors"
@@ -1540,7 +1540,7 @@ export const AdminPortal: React.FC = () => {
 
                 <div>
                   <span className="text-3xl font-black">
-                    {(profitForecast.platformProfit.netProfit * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString()}
+                    {(profitForecast.platformProfit.netProfit * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString('ru-RU')}
                   </span>
                   <span className="text-sm font-bold text-purple-200 ml-1.5">so'm sof foyda</span>
                 </div>
@@ -1548,15 +1548,15 @@ export const AdminPortal: React.FC = () => {
                 <div className="space-y-2 text-xs text-purple-100 border-t border-purple-500/30 pt-3">
                   <div className="flex justify-between">
                     <span>Komissiya tushumi ({profitForecast.platformProfit.commissionRate}%):</span>
-                    <span className="font-bold">+{profitForecast.platformProfit.commissionIncome.toLocaleString()} so'm</span>
+                    <span className="font-bold">+{profitForecast.platformProfit.commissionIncome.toLocaleString('ru-RU')} so'm</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Yetkazish xizmati daromadi:</span>
-                    <span className="font-bold">+{profitForecast.platformProfit.deliveryIncome.toLocaleString()} so'm</span>
+                    <span className="font-bold">+{profitForecast.platformProfit.deliveryIncome.toLocaleString('ru-RU')} so'm</span>
                   </div>
                   <div className="flex justify-between text-purple-300">
                     <span>Server & operatsion xarajatlar:</span>
-                    <span>-{profitForecast.platformProfit.operatingCosts.toLocaleString()} so'm</span>
+                    <span>-{profitForecast.platformProfit.operatingCosts.toLocaleString('ru-RU')} so'm</span>
                   </div>
                 </div>
               </div>
@@ -1572,7 +1572,7 @@ export const AdminPortal: React.FC = () => {
 
                 <div>
                   <span className="text-3xl font-black">
-                    {(profitForecast.restaurantForecast.netKitchenProfit * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString()}
+                    {(profitForecast.restaurantForecast.netKitchenProfit * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString('ru-RU')}
                   </span>
                   <span className="text-sm font-bold text-amber-200 ml-1.5">so'm oshxona foydasi</span>
                 </div>
@@ -1580,7 +1580,7 @@ export const AdminPortal: React.FC = () => {
                 <div className="space-y-2 text-xs text-amber-100 border-t border-amber-500/30 pt-3">
                   <div className="flex justify-between">
                     <span>Umumiy taom savdosi:</span>
-                    <span className="font-bold">{profitForecast.restaurantForecast.projectedRevenue.toLocaleString()} so'm</span>
+                    <span className="font-bold">{profitForecast.restaurantForecast.projectedRevenue.toLocaleString('ru-RU')} so'm</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Mahsulot tannarxi ({profitForecast.restaurantForecast.foodCostMargin}%):</span>
@@ -1604,7 +1604,7 @@ export const AdminPortal: React.FC = () => {
 
                 <div>
                   <span className="text-3xl font-black">
-                    {(profitForecast.courierForecast.totalEarningsPool * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString()}
+                    {(profitForecast.courierForecast.totalEarningsPool * (forecastPeriod === 'daily' ? 0.033 : forecastPeriod === 'weekly' ? 0.23 : 1)).toLocaleString('ru-RU')}
                   </span>
                   <span className="text-sm font-bold text-emerald-200 ml-1.5">so'm kuryerlarga to'lanadi</span>
                 </div>
@@ -1612,11 +1612,11 @@ export const AdminPortal: React.FC = () => {
                 <div className="space-y-2 text-xs text-emerald-100 border-t border-emerald-500/30 pt-3">
                   <div className="flex justify-between">
                     <span>1 ta yetkazish haqi:</span>
-                    <span className="font-bold">+{profitForecast.courierForecast.averagePayoutPerOrder.toLocaleString()} so'm</span>
+                    <span className="font-bold">+{profitForecast.courierForecast.averagePayoutPerOrder.toLocaleString('ru-RU')} so'm</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Kuryer o'rtacha oylik maoshi:</span>
-                    <span className="font-bold">~{profitForecast.courierForecast.avgCourierMonthlyPayout.toLocaleString()} so'm</span>
+                    <span className="font-bold">~{profitForecast.courierForecast.avgCourierMonthlyPayout.toLocaleString('ru-RU')} so'm</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Yetkazishlar soni:</span>
@@ -1813,7 +1813,7 @@ export const AdminPortal: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    value={localSettings.supportTelegram || '@jangoo_support'}
+                    value={localSettings.supportTelegram || '@Jangoo_Tezkor_bot'}
                     onChange={(e) => setLocalSettings({ ...localSettings, supportTelegram: e.target.value })}
                     className="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-gray-900 dark:text-white"
                   />
@@ -2284,9 +2284,9 @@ export const AdminPortal: React.FC = () => {
                       </div>
                       <p className="text-xs text-gray-500 dark:text-slate-400 line-clamp-1 mt-0.5">{prod.descriptionUz}</p>
                       <div className="flex items-center space-x-2 mt-1">
-                        <span className="text-xs font-black text-emerald-700 dark:text-emerald-400">{prod.price.toLocaleString()} so'm</span>
+                        <span className="text-xs font-black text-emerald-700 dark:text-emerald-400">{prod.price.toLocaleString('ru-RU')} so'm</span>
                         {prod.oldPrice && (
-                          <span className="text-[10px] text-gray-400 dark:text-slate-500 line-through">{prod.oldPrice.toLocaleString()} so'm</span>
+                          <span className="text-[10px] text-gray-400 dark:text-slate-500 line-through">{prod.oldPrice.toLocaleString('ru-RU')} so'm</span>
                         )}
                       </div>
                     </div>
@@ -2745,10 +2745,10 @@ export const AdminPortal: React.FC = () => {
                         
                         <div className="flex items-center space-x-3 mt-1.5 text-xs">
                           <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-black text-[11px] border border-amber-200 dark:border-amber-900">
-                            🪙 {(customer.coins || 0).toLocaleString()} J-Coins
+                            🪙 {(customer.coins || 0).toLocaleString('ru-RU')} J-Coins
                           </span>
                           <span className="text-gray-400 dark:text-slate-500 text-[11px]">
-                            {customer.ordersCount || 0} buyurtma &bull; {(customer.totalSpent || 0).toLocaleString()} so'm
+                            {customer.ordersCount || 0} buyurtma &bull; {(customer.totalSpent || 0).toLocaleString('ru-RU')} so'm
                           </span>
                         </div>
                       </div>

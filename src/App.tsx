@@ -37,7 +37,7 @@ const PortalLoader: React.FC = () => (
 );
 
 const AppContent: React.FC = () => {
-  const { activeTab, currentRole } = useApp();
+  const { activeTab, currentRole, isAdminLoggedIn } = useApp();
 
   return (
     <DesktopContainer>
@@ -79,10 +79,12 @@ const AppContent: React.FC = () => {
           {/* Fixed Bottom Navigation */}
           <BottomNavigation />
 
-          {/* Super Admin Live Visual Editor Toolbar & Modals (Lazy) */}
-          <React.Suspense fallback={null}>
-            <LiveVisualEditor />
-          </React.Suspense>
+          {/* Live Visual Editor: loaded only for a signed-in admin, never for customers */}
+          {isAdminLoggedIn && (
+            <React.Suspense fallback={null}>
+              <LiveVisualEditor />
+            </React.Suspense>
+          )}
         </>
       )}
 

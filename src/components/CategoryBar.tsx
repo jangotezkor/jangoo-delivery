@@ -6,7 +6,8 @@ import { Plus, Edit2, Trash2, X, Check, Layers } from 'lucide-react';
 export const CategoryBar: React.FC = () => {
   const { 
     lang, 
-    categories, 
+    categories,
+    products,
     selectedCategory, 
     setSelectedCategory,
     isAdminLoggedIn,
@@ -81,9 +82,9 @@ export const CategoryBar: React.FC = () => {
 
   return (
     <>
-      <div className="sticky top-[108px] z-20 bg-white/95 dark:bg-app-bg/95 backdrop-blur-md border-b border-gray-100 dark:border-app-border py-2.5 px-4 shadow-2xs transition-colors">
+      <div className="sticky top-[108px] z-30 bg-white/95 dark:bg-app-bg/95 backdrop-blur-md border-b border-gray-100 dark:border-app-border py-2.5 px-4 shadow-2xs transition-colors">
         <div className="flex space-x-2.5 overflow-x-auto no-scrollbar scroll-smooth items-center">
-          {categories.map((cat) => {
+          {categories.filter(cat => isAdminLoggedIn || products.some(p => p.categoryId === cat.id)).map((cat) => {
             const isSelected = selectedCategory === cat.id;
             return (
               <div key={cat.id} className="relative group shrink-0">

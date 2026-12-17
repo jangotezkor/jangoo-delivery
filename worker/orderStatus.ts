@@ -75,10 +75,21 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['coins_used', 'INTEGER DEFAULT 0'],
     ['cashback_amount', 'INTEGER DEFAULT 0'],
     ['coins_refunded', 'INTEGER DEFAULT 0'],
+    ['client_request_id', 'TEXT'], // also added by migrations/0003_idempotency.sql
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
   }
+  await db
+    .prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_request_id ON orders(client_request_id) WHERE client_request_id IS NOT NULL')
+    .run()
+    .catch(() => {});
+  await db
+    .prepare(
+      'CREATE TABLE IF NOT EXISTS telegram_updates (bot TEXT NOT NULL, update_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (bot, update_id))',
+    )
+    .run()
+    .catch(() => {});
   const promoCols = await have('promo_codes');
   if (promoCols.size > 0 && !promoCols.has('once_per_user')) {
     await db.prepare('ALTER TABLE promo_codes ADD COLUMN once_per_user INTEGER DEFAULT 0').run().catch(() => {});
@@ -141,8 +152,9 @@ async function applyCoinEffects(db: D1Database, orderId: string, next: string): 
   if (!o?.user_id) return; // legacy orders (cashback was already paid at creation) and staff-created orders
 
   if (next === 'completed' && !Number(o.cashback_amount)) {
-    // Cashback on what was actually paid for the food (tips excluded)
-    const base = Math.max(0, Number(o.subtotal) - Number(o.discount) + Number(o.delivery_fee));
+    // Cashback on the food only, after promo/coin discounts (no delivery fee, no tip).
+    // The Mini App shows the same formula (cashbackFor in src/utils/format.ts).
+    const base = Math.max(0, Number(o.subtotal) - Number(o.discount));
     const cashback = Math.round((base * (await cashbackPercent(db))) / 100);
     if (cashback > 0) {
       const r = await db
@@ -165,4 +177,39 @@ async function applyCoinEffects(db: D1Database, orderId: string, next: string): 
       if (r.meta?.changes) await db.prepare('UPDATE users SET coins = MAX(0, coins - ?) WHERE id = ?').bind(paid, o.user_id).run();
     }
   }
+}
+
+/**
+ * Telegram re-sends an update when the webhook was slow or failed. Returns true the first
+ * time an update id is seen for a bot, false for a retry (which must be ignored).
+ */
+export async function claimTelegramUpdate(db: D1Database, bot: 'customer' | 'staff', updateId: unknown): Promise<boolean> {
+  const id = Number(updateId);
+  if (!Number.isSafeInteger(id)) return true;
+  try {
+    const r = await db
+      .prepare('INSERT OR IGNORE INTO telegram_updates (bot, update_id, created_at) VALUES (?, ?, ?)')
+      .bind(bot, id, Date.now())
+      .run();
+    if (!r.meta?.changes) return false;
+    // Cheap pruning: about one update in 50 removes rows older than 2 days
+    if (id % 50 === 0) {
+      await db.prepare('DELETE FROM telegram_updates WHERE created_at < ?').bind(Date.now() - 2 * 86_400_000).run();
+    }
+  } catch (e) {
+    console.warn('telegram_updates dedupe unavailable:', e);
+  }
+  return true;
+}
+
+/** Message the customer gets in the bot when their order moves to `status` (HTML, id escaped by the caller). */
+export function customerStatusText(safeId: string, status: string, safeReason = ''): string | null {
+  const texts: Record<string, string> = {
+    cooking: `🍳 <b>Oshxona buyurtmangizni (#${safeId}) tayyorlashni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
+    ready: `🤝 <b>Buyurtmangiz (#${safeId}) tayyor!</b>\n\nTaomlar qadoqlandi va kuryerga (yoki olib ketish uchun) tayyor.`,
+    delivering: `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon kelmoqda. Tez orada sizda bo'ladi!`,
+    completed: `✅ <b>Buyurtmangiz (#${safeId}) yetkazildi!</b>\n\nYoqimli ishtaha! JanGO'ni tanlaganingiz uchun rahmat! 😋`,
+    cancelled: `❌ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSabab: ${safeReason || "ko'rsatilmagan"}`,
+  };
+  return texts[status] || null;
 }

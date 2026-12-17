@@ -406,7 +406,7 @@ const CourierDashboard: React.FC = () => {
           <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-center shadow-2xs">
             <span className="text-[10px] text-gray-400 dark:text-slate-400 uppercase font-bold tracking-wider block">Bugungi Ish Haqi</span>
             <span className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5 block truncate">
-              {courierStats.todayEarnings.toLocaleString()} so'm
+              {courierStats.todayEarnings.toLocaleString('ru-RU')} so'm
             </span>
           </div>
           <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-center shadow-2xs">
@@ -509,7 +509,7 @@ const CourierDashboard: React.FC = () => {
                         </p>
                         <p className="text-sm font-black mt-0.5">
                           {order.paymentMethod === 'cash'
-                            ? `Summa: ${order.total.toLocaleString()} so'm`
+                            ? `Summa: ${order.total.toLocaleString('ru-RU')} so'm`
                             : `To'lov tizimi: ${order.paymentMethod.toUpperCase()} (To'liq to'langan)`}
                         </p>
                       </div>
@@ -734,7 +734,7 @@ const CourierDashboard: React.FC = () => {
             <div className="p-5 bg-gradient-to-br from-emerald-600 to-green-700 text-white rounded-3xl shadow-lg space-y-3">
               <span className="text-xs font-bold text-emerald-100 uppercase tracking-wider block">Kuryer Hamyoni</span>
               <div className="flex items-baseline space-x-2">
-                <span className="text-3xl font-black">{courierStats.todayEarnings.toLocaleString()}</span>
+                <span className="text-3xl font-black">{courierStats.todayEarnings.toLocaleString('ru-RU')}</span>
                 <span className="text-sm font-bold text-emerald-200">so'm</span>
               </div>
               <p className="text-xs text-emerald-100">

@@ -112,7 +112,7 @@ export const FavoritesModal: React.FC = () => {
                     </p>
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
-                        {prod.price.toLocaleString()} so'm
+                        {prod.price.toLocaleString('ru-RU')} so'm
                       </span>
                       <div className="flex items-center space-x-1.5">
                         <button

@@ -16,14 +16,21 @@ import {
   Sun,
   Moon,
   CreditCard,
-  Plus,
-  Trash2,
   X,
   Heart,
   BookOpen
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useTelegram } from '../../hooks/useTelegram';
+import { formatSum, openTelegramLink, telLink, telegramUrl } from '../../utils/format';
+
+const PAYMENT_NAMES: Record<string, { uz: string; ru: string }> = {
+  cash: { uz: 'Naqd pul', ru: 'Наличные' },
+  click: { uz: 'Click', ru: 'Click' },
+  payme: { uz: 'Payme', ru: 'Payme' },
+  card: { uz: 'Karta (Uzcard/Humo)', ru: 'Карта (Uzcard/Humo)' },
+  gpay: { uz: 'Google Pay', ru: 'Google Pay' },
+};
 
 export const ProfileTab: React.FC = () => {
   const { 
@@ -37,12 +44,11 @@ export const ProfileTab: React.FC = () => {
     setIsAuthModalOpen,
     appSettings,
     logoutUser,
-    savedCards,
-    addSavedCard,
-    deleteSavedCard,
     setIsFavoritesOpen,
     favoriteProductIds,
     favoriteBranchIds,
+    products,
+    branches,
     setIsOnboardingOpen,
     isAdminLoggedIn,
     setCurrentRole,
@@ -50,34 +56,20 @@ export const ProfileTab: React.FC = () => {
     setIsLiveEditMode,
     logoutToCustomer
   } = useApp();
-  const { isInsideTelegram, hapticImpact } = useTelegram();
+  const { isInsideTelegram } = useTelegram();
 
+  const uz = lang === 'uz';
   const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
-  const [newCardNumber, setNewCardNumber] = useState('');
-  const [newCardExpire, setNewCardExpire] = useState('');
-  const [showAddCardForm, setShowAddCardForm] = useState(false);
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
 
-  const handleAddCard = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newCardNumber.length < 16) return;
-    const clean = newCardNumber.replace(/\D/g, '');
-    const brand = clean.startsWith('8600') ? 'Uzcard' : clean.startsWith('9860') ? 'Humo' : 'Visa';
-    addSavedCard({
-      brand,
-      number: `${clean.slice(0, 4)} •••• •••• ${clean.slice(-4)}`,
-      expire: newCardExpire || '12/28',
-      isDefault: false
-    });
-    setNewCardNumber('');
-    setNewCardExpire('');
-    setShowAddCardForm(false);
-    hapticImpact('heavy');
-  };
-
-  const handleDeleteCard = (id: string) => {
-    deleteSavedCard(id);
-    hapticImpact('light');
-  };
+  const payMethods = (appSettings.availablePaymentMethods && appSettings.availablePaymentMethods.length
+    ? appSettings.availablePaymentMethods
+    : ['cash']).filter(m => PAYMENT_NAMES[m]);
+  const favProductsCount = favoriteProductIds.filter(id => products.some(p => p.id === id)).length;
+  const favBranchesCount = favoriteBranchIds.filter(id => branches.some(b => b.id === id)).length;
+  const supportPhone = appSettings.supportPhone || appSettings.phone || '+998 (71) 200-88-00';
+  const supportTg = (appSettings.supportTelegram || '@Jangoo_Tezkor_bot').replace(/^@?/, '@');
+  const displayName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || (uz ? 'Mehmon' : 'Гость');
 
   return (
     <div className="p-4 pb-28 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
@@ -92,15 +84,15 @@ export const ProfileTab: React.FC = () => {
             <div className="space-y-1">
               <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold text-xs">
                 <Gift className="w-3 h-3" />
-                <span>+10 000 J-Coins Sovg'a</span>
+                <span>{uz ? "+10 000 J-Coins sovg'a" : '+10 000 J-Coins в подарок'}</span>
               </div>
               <h3 className="font-black text-base leading-tight mt-1">
                 {lang === 'uz' ? "Ro'yxatdan o'ting va bonus oling!" : 'Зарегистрируйтесь и получите бонус!'}
               </h3>
               <p className="text-xs text-brand-100 max-w-xs leading-relaxed">
-                {lang === 'uz' 
-                  ? "Telefon raqamingiz orqali 30 soniyada ro'yxatdan o'ting va hisobingizga 10 000 so'm qo'shiladi."
-                  : 'Войдите за 30 секунд по номеру телефона и получите 10 000 бонусов.'}
+                {uz
+                  ? "Telefon raqamingiz orqali kiring: hisobingizga 10 000 J-Coins qo'shiladi (1 J-Coin = 1 so'm)."
+                  : 'Войдите по номеру телефона: на счёт поступят 10 000 J-Coins (1 J-Coin = 1 сум).'}
               </p>
             </div>
             <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-xl shrink-0">
@@ -127,7 +119,7 @@ export const ProfileTab: React.FC = () => {
           <div className="truncate">
             <div className="flex items-center space-x-1.5">
               <h3 className="font-extrabold text-base text-gray-900 dark:text-white truncate">
-                {user.firstName} {user.lastName || ''}
+                {displayName}
               </h3>
               {isUserAuthenticated && (
                 <CheckCircle2 className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
@@ -138,7 +130,9 @@ export const ProfileTab: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 dark:text-app-muted font-medium mt-0.5">{user.phone}</p>
+            {isUserAuthenticated && user.phone && (
+              <p className="text-xs text-gray-500 dark:text-app-muted font-medium mt-0.5">{user.phone}</p>
+            )}
             {isUserAuthenticated ? (
               <span className="text-xs font-bold text-brand-700 dark:text-brand-400 bg-brand-50 px-2 py-0.5 rounded-full inline-block mt-0.5">
                 {lang === 'uz' ? 'Tasdiqlangan mijoz' : 'Верифицированный клиент'}
@@ -216,35 +210,34 @@ export const ProfileTab: React.FC = () => {
         </div>
       )}
 
-      {/* J-Coins Tezkor Balance Card (Gamification & Retention) */}
-      <div className="p-5 bg-gradient-to-br from-brand-800 via-brand-900 to-green-950 text-white rounded-3xl shadow-xl relative overflow-hidden border border-brand-500/30">
-        <div className="absolute right-0 top-0 bottom-0 w-36 bg-brand-500/20 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="relative z-10 flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-1.5 text-xs text-brand-200 font-extrabold uppercase tracking-wider">
-              <Coins className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-              <span>JanGO Keshbek & Coins</span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-gray-900 font-bold text-xs ml-1">
-                ⭐ {user.coins > 15000 ? "Oltin Gurman" : "Kumush Gurman"}
-              </span>
+      {/* J-Coins balance: only for signed-in users (guests have no coins) */}
+      {isUserAuthenticated && (
+        <div className="p-5 bg-gradient-to-br from-brand-800 via-brand-900 to-green-950 text-white rounded-3xl shadow-xl relative overflow-hidden border border-brand-500/30">
+          <div className="absolute right-0 top-0 bottom-0 w-36 bg-brand-500/20 rounded-full blur-2xl pointer-events-none" />
+          <div className="relative z-10 flex items-center justify-between">
+            <div>
+              <div className="flex items-center space-x-1.5 text-xs text-brand-200 font-extrabold uppercase tracking-wider">
+                <Coins className="w-4 h-4 text-amber-400" />
+                <span>{uz ? 'JanGO keshbek' : 'Кэшбэк JanGO'}</span>
+              </div>
+              <div className="mt-2 flex items-baseline space-x-2">
+                <span className="text-3xl font-black text-amber-400 tracking-tight">
+                  {formatSum(user.coins)}
+                </span>
+                <span className="text-xs font-bold text-brand-200">J-Coins {uz ? "(1 J-Coin = 1 so'm)" : '(1 J-Coin = 1 сум)'}</span>
+              </div>
+              <p className="text-xs text-brand-100/90 mt-1.5 font-medium">
+                {uz
+                  ? `Har bir yetkazilgan buyurtmadan ${appSettings.cashbackPercent ?? 5}% keshbek. Keyingi buyurtmada taomlar summasining 30% gacha to'lash mumkin.`
+                  : `${appSettings.cashbackPercent ?? 5}% кэшбэка с каждого доставленного заказа. Можно оплатить до 30% стоимости блюд в следующем заказе.`}
+              </p>
             </div>
-            <div className="mt-2 flex items-baseline space-x-2">
-              <span className="text-3xl font-black text-amber-700 dark:text-amber-400 tracking-tight">
-                {user.coins.toLocaleString()}
-              </span>
-              <span className="text-xs font-bold text-brand-200">J-Coins (1 Coin = 1 so'm)</span>
+            <div className="w-13 h-13 rounded-2xl bg-amber-400/20 backdrop-blur-md flex items-center justify-center text-3xl border border-amber-300/40 shadow-inner shrink-0">
+              🪙
             </div>
-            <p className="text-xs text-brand-100/90 mt-1.5 font-medium">
-              Har bir buyurtmangizdan {appSettings.cashbackPercent || 5}% keshbek to'planadi. Buyurtma berishda sarflang!
-            </p>
-          </div>
-
-          <div className="w-13 h-13 rounded-2xl bg-amber-400/20 backdrop-blur-md flex items-center justify-center text-3xl border border-amber-300/40 shadow-inner">
-            🪙
           </div>
         </div>
-      </div>
+      )}
 
       {/* Settings & Links Section */}
       <div className="bg-white dark:bg-app-surface rounded-3xl border border-gray-100 dark:border-app-border shadow-xs divide-y divide-gray-100 dark:divide-app-border overflow-hidden transition-colors">
@@ -263,7 +256,9 @@ export const ProfileTab: React.FC = () => {
                 {lang === 'uz' ? "Yetkazish manzillari" : "Адреса доставки"}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                {user.savedAddresses.length} ta manzil saqlangan
+                {user.savedAddresses.length === 0
+                  ? (uz ? "Hali manzil qo'shilmagan" : 'Адресов пока нет')
+                  : (uz ? `${user.savedAddresses.length} ta manzil saqlangan` : `Сохранено адресов: ${user.savedAddresses.length}`)}
               </p>
             </div>
           </div>
@@ -281,10 +276,10 @@ export const ProfileTab: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-bold text-gray-900 dark:text-white">
-                {lang === 'uz' ? "To'lov usullari va kartalar" : "Способы оплаты и карты"}
+                {uz ? "To'lov usullari" : 'Способы оплаты'}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                Google Pay, Uzcard, Humo, Click ({savedCards.length} ta faol)
+                {payMethods.map(m => (uz ? PAYMENT_NAMES[m].uz : PAYMENT_NAMES[m].ru)).join(', ')}
               </p>
             </div>
           </div>
@@ -305,7 +300,7 @@ export const ProfileTab: React.FC = () => {
                 {lang === 'uz' ? "Sevimli taomlar va filiallar" : "Избранные блюда и филиалы"}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                {favoriteProductIds.length} ta taom &bull; {favoriteBranchIds.length} ta filial
+                {uz ? `${favProductsCount} ta taom • ${favBranchesCount} ta filial` : `Блюд: ${favProductsCount} • Филиалов: ${favBranchesCount}`}
               </p>
             </div>
           </div>
@@ -326,7 +321,7 @@ export const ProfileTab: React.FC = () => {
                 {lang === 'uz' ? "Ilova imkoniyatlari (Qo'llanma)" : "Возможности приложения"}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                JanGO Buvayda tizimi bilan tanishuv slaydlari
+                {uz ? 'JanGO bilan qisqacha tanishuv' : 'Коротко о возможностях JanGO'}
               </p>
             </div>
           </div>
@@ -407,12 +402,11 @@ export const ProfileTab: React.FC = () => {
           </div>
         </div>
 
-        {/* Support Telegram */}
-        <a
-          href={`https://t.me/${(appSettings.supportTelegram || 'JangooSupport').replace('@', '').trim()}`}
-          target="_blank"
-          rel="noreferrer"
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
+        {/* Support Telegram (opened inside Telegram) */}
+        <button
+          type="button"
+          onClick={() => openTelegramLink(telegramUrl(appSettings.supportTelegram))}
+          className="w-full text-left p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
         >
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
@@ -420,19 +414,19 @@ export const ProfileTab: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-bold text-gray-900 dark:text-white">
-                {lang === 'uz' ? "Qo'llab-quvvatlash xizmati" : "Служба поддержки"}
+                {uz ? "Qo'llab-quvvatlash xizmati" : 'Служба поддержки'}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                {appSettings.supportTelegram || '@JangooSupport'} (Telegram)
+                {supportTg} (Telegram)
               </p>
             </div>
           </div>
           <ExternalLink className="w-4 h-4 text-gray-400 dark:text-gray-400" />
-        </a>
+        </button>
 
         {/* Call center */}
         <a
-          href={`tel:${(appSettings.supportPhone || appSettings.phone || '+998712008800').replace(/[^0-9+]/g, '')}`}
+          href={telLink(supportPhone)}
           className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
         >
           <div className="flex items-center space-x-3">
@@ -441,10 +435,10 @@ export const ProfileTab: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-bold text-gray-900 dark:text-white">
-                {lang === 'uz' ? "Yagona koll-markaz" : "Единый колл-центр"}
+                {uz ? "Qo'ng'iroq qilish" : 'Позвонить'}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                {appSettings.supportPhone || appSettings.phone || '+998 (71) 200-88-00'}
+                {supportPhone}
               </p>
             </div>
           </div>
@@ -466,11 +460,14 @@ export const ProfileTab: React.FC = () => {
               </p>
             </div>
           </div>
-          <span className="text-xs font-bold text-gray-400">{appSettings.supportWorkingHours || '09:00 - 02:00'}</span>
+          <span className="text-xs font-bold text-gray-400 text-right shrink-0 ml-2">{appSettings.supportWorkingHours || 'Har kuni 09:00–02:00'}</span>
         </div>
 
         {/* Privacy & Terms */}
-        <div className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors">
+        <div
+          onClick={() => setIsTermsOpen(true)}
+          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+        >
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-app-raised text-gray-600 dark:text-app-muted flex items-center justify-center">
               <ShieldCheck className="w-4 h-4" />
@@ -479,7 +476,7 @@ export const ProfileTab: React.FC = () => {
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Foydalanish qoidalari" : "Условия использования"}
               </p>
-              <p className="text-xs text-gray-500 dark:text-app-muted">Maxfiylik siyosati</p>
+              <p className="text-xs text-gray-500 dark:text-app-muted">{uz ? 'Maxfiylik siyosati' : 'Политика конфиденциальности'}</p>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-400" />
@@ -490,95 +487,72 @@ export const ProfileTab: React.FC = () => {
       {/* App Version Footer */}
       <div className="text-center pt-4 pb-8 space-y-1">
         <p className="text-xs font-bold text-gray-400 dark:text-gray-400">JanGO Fast Food • Buvayda</p>
-        <p className="text-xs text-gray-400 dark:text-gray-500">v2.4.0 • 100% Halol & Tezkor</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500">v2.5.0 • {uz ? '100% halol' : '100% халяль'}</p>
       </div>
 
-      {/* Saved Cards & Payment Methods Modal */}
+      {/* Payment methods: what really works now (from the server) */}
       {isCardsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="relative w-full max-w-sm bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-gray-100 dark:border-app-border p-5 space-y-4 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setIsCardsModalOpen(false)}>
+          <div onClick={e => e.stopPropagation()} className="relative w-full max-w-sm bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-gray-100 dark:border-app-border p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <CreditCard className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-gray-900 dark:text-white">To'lov usullari</h3>
-                  <p className="text-xs text-gray-400">Ulangan kartalar va hamyonlar</p>
-                </div>
-              </div>
-              <button 
+              <h3 className="font-bold text-sm text-gray-900 dark:text-white">{uz ? "To'lov usullari" : 'Способы оплаты'}</h3>
+              <button
                 onClick={() => setIsCardsModalOpen(false)}
+                aria-label={uz ? 'Yopish' : 'Закрыть'}
                 className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            {/* Cards List */}
             <div className="space-y-2">
-              {savedCards.map(card => (
-                <div 
-                  key={card.id}
-                  className="p-3 bg-gray-50 dark:bg-app-raised/80 rounded-2xl border border-gray-200 dark:border-app-border flex items-center justify-between"
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-slate-900 to-indigo-900 text-white flex items-center justify-center text-xs font-bold">
-                      {card.brand === 'Uzcard' ? 'UZ' : card.brand === 'Humo' ? 'HU' : 'GP'}
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-gray-900 dark:text-white">{card.number}</p>
-                      <p className="text-xs text-gray-400">{card.brand} • {card.expire}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteCard(card.id)}
-                    className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+              {payMethods.map(m => (
+                <div key={m} className="p-3 bg-gray-50 dark:bg-app-raised/80 rounded-2xl border border-gray-200 dark:border-app-border flex items-center space-x-2.5">
+                  <CreditCard className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+                  <span className="text-xs font-bold text-gray-900 dark:text-white">{uz ? PAYMENT_NAMES[m].uz : PAYMENT_NAMES[m].ru}</span>
                 </div>
               ))}
             </div>
+            {payMethods.length === 1 && (
+              <p className="text-xs text-gray-500 dark:text-app-muted">
+                {uz
+                  ? "Hozircha to'lov naqd pulda: kuryerga yoki filialda. Onlayn to'lov (Click, Payme) tez orada qo'shiladi."
+                  : 'Пока оплата наличными: курьеру или в филиале. Онлайн-оплата (Click, Payme) скоро появится.'}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
-            {/* Add Card Button / Form */}
-            {showAddCardForm ? (
-              <form onSubmit={handleAddCard} className="space-y-2.5 pt-2 border-t border-gray-100 dark:border-app-border">
-                <input
-                  type="text"
-                  value={newCardNumber}
-                  onChange={(e) => setNewCardNumber(e.target.value)}
-                  placeholder="8600 0000 0000 0000"
-                  maxLength={19}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border text-xs font-mono font-bold text-gray-900 dark:text-white"
-                  required
-                />
-                <div className="flex space-x-2">
-                  <input
-                    type="text"
-                    value={newCardExpire}
-                    onChange={(e) => setNewCardExpire(e.target.value)}
-                    placeholder="12/28"
-                    maxLength={5}
-                    className="flex-1 px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border text-xs font-mono font-bold text-gray-900 dark:text-white"
-                    required
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl shadow-xs"
-                  >
-                    Saqlash
-                  </button>
-                </div>
-              </form>
-            ) : (
+      {/* Terms of use & privacy */}
+      {isTermsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs" onClick={() => setIsTermsOpen(false)}>
+          <div onClick={e => e.stopPropagation()} className="relative w-full max-w-sm max-h-[80vh] overflow-y-auto bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-gray-100 dark:border-app-border p-5 space-y-3 text-xs text-gray-700 dark:text-app-text leading-relaxed">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
+              <h3 className="font-bold text-sm text-gray-900 dark:text-white">{uz ? 'Foydalanish qoidalari' : 'Условия использования'}</h3>
               <button
-                onClick={() => setShowAddCardForm(true)}
-                className="w-full py-2.5 border-2 border-dashed border-gray-200 dark:border-app-border rounded-2xl text-xs font-bold text-gray-600 dark:text-app-muted hover:border-brand-500 hover:text-brand-700 transition-colors flex items-center justify-center space-x-1.5"
+                onClick={() => setIsTermsOpen(false)}
+                aria-label={uz ? 'Yopish' : 'Закрыть'}
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Yangi karta ulash</span>
+                <X className="w-3.5 h-3.5" />
               </button>
+            </div>
+            {uz ? (
+              <>
+                <p>JanGO orqali buyurtma berish uchun Telegram botga telefon raqamingizni ulashasiz. Buyurtma narxi, yetkazish va chegirmalar server tomonidan hisoblanadi; ilovada ko'rsatilgan jami summa yakuniy hisoblanadi.</p>
+                <p>Buyurtmani oshxona tayyorlashni boshlaguncha bekor qilishingiz mumkin. J-Coins faqat JanGO ichida ishlatiladi, naqd pulga almashtirilmaydi; keshbek buyurtma yetkazilgach beriladi.</p>
+                <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Maxfiylik siyosati</h4>
+                <p>Biz faqat buyurtma uchun kerakli ma'lumotlarni saqlaymiz: ismingiz, telefon raqamingiz, yetkazish manzili va buyurtmalar tarixi. Ular faqat buyurtmani bajarish va siz bilan bog'lanish uchun ishlatiladi va uchinchi shaxslarga sotilmaydi.</p>
+                <p>Ma'lumotlaringizni o'chirish yoki savollar uchun: {supportPhone}.</p>
+              </>
+            ) : (
+              <>
+                <p>Чтобы заказать в JanGO, вы делитесь номером телефона с Telegram-ботом. Цены, доставку и скидки рассчитывает сервер; итоговая сумма в приложении является окончательной.</p>
+                <p>Заказ можно отменить, пока кухня не начала готовить. J-Coins используются только в JanGO и не обмениваются на деньги; кэшбэк начисляется после доставки заказа.</p>
+                <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Политика конфиденциальности</h4>
+                <p>Мы храним только данные, нужные для заказа: имя, номер телефона, адрес доставки и историю заказов. Они используются только для выполнения заказа и связи с вами и не продаются третьим лицам.</p>
+                <p>Удалить данные или задать вопрос: {supportPhone}.</p>
+              </>
             )}
           </div>
         </div>

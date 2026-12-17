@@ -1,12 +1,12 @@
 import { Category, Product, Story, PromoBanner, Branch, StaffAccount } from '../types';
 
 export const CATEGORIES: Category[] = [
-  { id: 'chizzi', nameUz: 'Chizzi C..', nameRu: 'Чиззи Ч..', icon: '🧀', badge: 'Hit' },
-  { id: 'aksiyalar', nameUz: 'Aksiyala..', nameRu: 'Акции..', icon: '🏷️', badge: '%' },
-  { id: 'yangiliklar', nameUz: 'Novinki', nameRu: 'Новинки', icon: '✨', badge: 'New!' },
+  { id: 'chizzi', nameUz: 'Chizzi', nameRu: 'Чиззи', icon: '🧀', badge: 'Xit' },
+  { id: 'aksiyalar', nameUz: 'Aksiyalar', nameRu: 'Акции', icon: '🏷️', badge: '%' },
+  { id: 'yangiliklar', nameUz: 'Yangiliklar', nameRu: 'Новинки', icon: '✨', badge: 'Yangi' },
   { id: 'lavash', nameUz: 'Lavash', nameRu: 'Лаваш', icon: '🌯' },
   { id: 'shaurma', nameUz: 'Shaurma', nameRu: 'Шаурма', icon: '🥙' },
-  { id: 'burger', nameUz: 'Trindwic..', nameRu: 'Триндвич..', icon: '🍔' },
+  { id: 'burger', nameUz: 'Trindvich', nameRu: 'Триндвич', icon: '🍔' },
   { id: 'taomlar', nameUz: 'Taom', nameRu: 'Блюда', icon: '🍱' },
   { id: 'gazaklar', nameUz: 'Gazaklar', nameRu: 'Снеки', icon: '🍟' },
   { id: 'ichimliklar', nameUz: 'Ichimlik', nameRu: 'Напитки', icon: '🥤' },
@@ -16,13 +16,13 @@ export const CATEGORIES: Category[] = [
 export const STORIES: Story[] = [
   {
     id: 's1',
-    titleUz: 'JanGO Combo',
+    titleUz: 'JanGO Kombo',
     titleRu: 'JanGO Комбо',
     thumbnail: 'https://images.unsplash.com/photo-1561758033-d89a9ad46330?w=200&auto=format&fit=crop&q=80',
     slides: [
       {
         id: 's1_1',
-        titleUz: 'JanGO Super Combo 36 000!',
+        titleUz: 'JanGO Super Kombo 36 000!',
         titleRu: 'JanGO Супер Комбо 36 000!',
         subtitleUz: 'Lavash + Fri kartoshkasi + Muzdek Cola atigi 36 000 so\'mga!',
         subtitleRu: 'Лаваш + Картофель фри + Освежающая Кола всего за 36 000 сум!',
@@ -90,10 +90,10 @@ export const STORIES: Story[] = [
     slides: [
       {
         id: 's4_1',
-        titleUz: 'J-Coins bilan 10% gacha keshbek!',
-        titleRu: 'Кэшбэк до 10% с J-Coins!',
-        subtitleUz: 'Har bir buyurtmadan tangalar to\'plang va keyingi safar tekinga ovqatlaning!',
-        subtitleRu: 'Копите баллы с каждого заказа и оплачивайте до 100% чека!',
+        titleUz: 'J-Coins bilan 5% keshbek!',
+        titleRu: 'Кэшбэк 5% с J-Coins!',
+        subtitleUz: 'Har bir buyurtmadan tangalar to\'plang va keyingi buyurtmaning 30% gacha qismini ular bilan to\'lang!',
+        subtitleRu: 'Копите баллы с каждого заказа и оплачивайте ими до 30% следующего заказа!',
         image: 'https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?w=800&auto=format&fit=crop&q=80',
         actionTextUz: 'Batafsil',
         actionTextRu: 'Подробнее',

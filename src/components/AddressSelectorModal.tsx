@@ -534,7 +534,7 @@ export const AddressSelectorModal: React.FC = () => {
                       type="button"
                       onClick={handleRecenter}
                       className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center font-black hover:bg-brand-700 transition-colors shadow-xs"
-                      title="Pinga markazlashtirish"
+                      title={lang === 'uz' ? "Pinga markazlashtirish" : "К пину"}
                     >
                       <Crosshair className="w-4 h-4" />
                     </button>
@@ -543,13 +543,13 @@ export const AddressSelectorModal: React.FC = () => {
                   {/* Top-left Helper Pill */}
                   <div className="absolute left-3 top-3 z-10 px-2.5 py-1 rounded-xl bg-slate-900/85 backdrop-blur-md text-xs font-bold text-white shadow-md border border-slate-700 flex items-center space-x-1">
                     <MapPin className="w-3 h-3 text-brand-700 dark:text-brand-400" />
-                    <span>{gpsCoordinates ? `${gpsCoordinates.lat.toFixed(4)}, ${gpsCoordinates.lng.toFixed(4)}` : 'Buvayda Markaz'}</span>
+                    <span>{lang === 'uz' ? 'Pinni uyingizga suring' : 'Передвиньте пин к дому'}</span>
                   </div>
 
                   {/* Bottom Delivery Estimation Pill */}
                   <div className="absolute left-3 bottom-3 z-10 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-app-surface/95 backdrop-blur-md text-xs font-bold text-brand-700 dark:text-brand-400 border border-brand-200 dark:border-brand-800 shadow-sm flex items-center space-x-1">
                     <Clock className="w-3 h-3" />
-                    <span>Yetkazish: 30 daqiqa</span>
+                    <span>{lang === 'uz' ? 'Yetkazish: ~30 daqiqa' : 'Доставка: ~30 минут'}</span>
                   </div>
                 </div>
 

@@ -142,7 +142,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
             {isOutOfStock && (
               <div className="absolute inset-0 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-2 z-10">
                 <span className="px-2.5 py-1 rounded-xl bg-red-600/90 text-white text-xs font-bold uppercase tracking-wider shadow-md">
-                  Tugagan
+                  {lang === 'uz' ? 'Tugagan' : 'Нет в наличии'}
                 </span>
               </div>
             )}
@@ -182,11 +182,11 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
         </div>
 
         {/* Bottom Price & Counter / Add Button */}
-        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
+        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-app-border flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
           <div>
             <div className="flex items-baseline space-x-1">
               <span className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                {product.price.toLocaleString()}
+                {product.price.toLocaleString('ru-RU')}
               </span>
               <span className="text-xs font-bold text-gray-500 dark:text-app-muted">
                 {lang === 'uz' ? "so'm" : 'сум'}
@@ -194,7 +194,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
             </div>
             {product.oldPrice && (
               <span className="text-xs text-gray-400 line-through block">
-                {product.oldPrice.toLocaleString()} {lang === 'uz' ? "so'm" : 'сум'}
+                {product.oldPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}
               </span>
             )}
           </div>
@@ -202,7 +202,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           {/* Action Button or Quantity Stepper */}
           {isOutOfStock ? (
             <span className="px-3 py-1.5 rounded-2xl bg-gray-100 dark:bg-app-bg text-gray-400 dark:text-app-muted font-extrabold text-xs cursor-not-allowed">
-              Tugagan
+              {lang === 'uz' ? 'Tugagan' : 'Нет в наличии'}
             </span>
           ) : totalCount > 0 ? (
             <div 
@@ -211,16 +211,16 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
             >
               <button
                 onClick={handleMinus}
-                className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-xl bg-white dark:bg-app-surface text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center hover:bg-brand-100 dark:hover:bg-app-raised active:scale-90 transition-all font-bold"
+                className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-xl bg-white dark:bg-app-surface text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center hover:bg-brand-100 dark:hover:bg-app-raised active:scale-90 transition-all font-bold"
               >
                 <Minus className="w-4 h-4" />
               </button>
-              <span className="text-sm font-bold text-brand-950 dark:text-brand-400 w-5 text-center">
+              <span className="text-sm font-bold text-brand-950 dark:text-brand-400 min-w-5 text-center">
                 {totalCount}
               </span>
               <button
                 onClick={handlePlus}
-                className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-xl bg-brand-500 text-white shadow-2xs flex items-center justify-center hover:bg-brand-600 active:scale-90 transition-all font-bold"
+                className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-xl bg-brand-500 text-white shadow-2xs flex items-center justify-center hover:bg-brand-600 active:scale-90 transition-all font-bold"
               >
                 <Plus className="w-4 h-4" />
               </button>

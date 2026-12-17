@@ -36,13 +36,15 @@ export const UserAuthModal: React.FC = () => {
   const { hapticImpact, hapticNotification, user: tgUser } = useTelegram();
 
   const [authMode, setAuthMode] = useState<'customer' | 'admin'>('customer');
+  // Xodimlar kirishi faqat xodimlar botidagi havola (?portal=... yoki ?staff=1) orqali ko'rinadi
+  const staffEntry = typeof window !== 'undefined' && /[?&](portal|staff|role)=/.test(window.location.search);
   const [adminLogin, setAdminLogin] = useState('');
   const [adminPass, setAdminPass] = useState('');
   const [showAdminPass, setShowAdminPass] = useState(false);
 
   const [step, setStep] = useState<'phone' | 'otp' | 'success'>('phone');
   const [phoneNumber, setPhoneNumber] = useState(user.phone || '+998');
-  const [fullName, setFullName] = useState(user.firstName || tgUser?.first_name || 'Mijoz');
+  const [fullName, setFullName] = useState(user.firstName || tgUser?.first_name || '');
   const [otpCode, setOtpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -224,6 +226,7 @@ export const UserAuthModal: React.FC = () => {
         </div>
 
         {/* Mode Switcher Tabs */}
+        {staffEntry && (
         <div className="flex p-1 bg-gray-100 dark:bg-slate-800 rounded-2xl mx-5 mt-4 border border-gray-200/60 dark:border-slate-700">
           <button
             type="button"
@@ -248,6 +251,7 @@ export const UserAuthModal: React.FC = () => {
             🔐 {lang === 'uz' ? 'Admin / Xodimlar' : 'Админ / Персонал'}
           </button>
         </div>
+        )}
 
         {/* Content Body */}
         <div className="p-5">
@@ -342,7 +346,7 @@ export const UserAuthModal: React.FC = () => {
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Masalan: Azizbek"
+                    placeholder={lang === 'uz' ? "Ismingiz" : "Ваше имя"}
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-hidden focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>

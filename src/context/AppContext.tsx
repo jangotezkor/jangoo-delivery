@@ -27,12 +27,63 @@ import {
   CATEGORIES, 
   BRANCHES, 
   PRODUCTS, 
-  MOCK_CUSTOMERS, 
   PROMO_BANNERS, 
   STORIES
 } from '../data/mockData';
 import { useTelegram } from '../hooks/useTelegram';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
+
+// One-time cleanup of demo data that older versions stored for every user (fake cards,
+// addresses, favourites, cached demo settings/promos/logs). Runs once per device.
+const LOCAL_DATA_VERSION = '2026-12-17';
+(function cleanupDemoLocalData() {
+  try {
+    if (typeof localStorage === 'undefined' || localStorage.getItem('jangoo_data_version') === LOCAL_DATA_VERSION) return;
+    const read = (k: string) => {
+      try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; }
+    };
+    const cards = read('jangoo_saved_cards');
+    if (Array.isArray(cards)) {
+      const real = cards.filter((c: any) => !['8600 **** **** 4512', '9860 **** **** 8821'].includes(String(c?.number)));
+      localStorage.setItem('jangoo_saved_cards', JSON.stringify(real));
+    }
+    const addrs = read('jangoo_saved_addresses');
+    if (Array.isArray(addrs)) {
+      const real = addrs.filter((a: any) => !(a?.id === 'addr_1' || a?.id === 'addr_2'));
+      localStorage.setItem('jangoo_saved_addresses', JSON.stringify(real));
+    }
+    const favP = read('jangoo_fav_products');
+    if (Array.isArray(favP)) localStorage.setItem('jangoo_fav_products', JSON.stringify(favP.filter((id: string) => id !== 'chizzi-1' && id !== 'lav-1')));
+    const favB = read('jangoo_fav_branches');
+    if (Array.isArray(favB)) localStorage.setItem('jangoo_fav_branches', JSON.stringify(favB.filter((id: string) => id !== 'b-buv-markaz')));
+    // Cached copies of server data with outdated demo texts: reloaded from the API on start
+    ['jangoo_settings', 'jangoo_promos', 'jangoo_audit_logs', 'jangoo_categories', 'jangoo_products', 'jangoo_banners', 'jangoo_stories', 'jangoo_notifications_seen'].forEach(k =>
+      localStorage.removeItem(k),
+    );
+    localStorage.setItem('jangoo_data_version', LOCAL_DATA_VERSION);
+  } catch {}
+})();
+
+/** Random id for one checkout attempt (Idempotency-Key). */
+function newRequestId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch {}
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export interface AppNotification {
+  id: string;
+  orderId: string;
+  status: string;
+  at: number;
+}
+
+export type PromoApplyResult = { ok: true } | { ok: false; reason: 'notfound' | 'minimum'; minOrderAmount?: number };
+
+export type PlaceOrderResult = { ok: true; order: Order } | { ok: false; error: string; busy?: boolean };
 
 /** Unguessable order id, e.g. JG-7K2QX9M4PA (must match the server's format). */
 function generateOrderId(): string {
@@ -132,7 +183,7 @@ interface AppContextType {
 
   // Promos
   appliedPromo: PromoState | null;
-  applyPromoCode: (code: string) => boolean;
+  applyPromoCode: (code: string) => PromoApplyResult;
   removePromoCode: () => void;
 
   // Global Products State (editable by Restaurant & Admin)
@@ -181,8 +232,14 @@ interface AppContextType {
 
   // Orders (live sync across Customer, Restaurant, and Admin)
   orders: Order[];
-  createOrder: (paymentMethod: Order['paymentMethod'], comment?: string, customTotal?: number, coinsUsed?: number) => Order;
+  createOrder: (paymentMethod: Order['paymentMethod'], comment?: string, customTotal?: number, coinsUsed?: number) => Promise<PlaceOrderResult>;
+  isPlacingOrder: boolean;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+
+  // Real notifications: status changes of the customer's own orders
+  notifications: AppNotification[];
+  unreadNotificationsCount: number;
+  markNotificationsRead: () => void;
 
   // Customer Auth (Registration & OTP)
   isUserAuthenticated: boolean;
@@ -480,7 +537,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(r => r.json())
       .then(data => {
         if (data && typeof data === 'object' && data.defaultDeliveryFee !== undefined) {
-          setAppSettings(prev => ({ ...prev, ...data }));
+          setAppSettings(prev => ({ ...prev, ...data, phone: data.supportPhone || prev.phone }));
         }
       })
       .catch(() => {});
@@ -854,8 +911,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 const DEFAULT_APP_SETTINGS: AppSettings = {
   brandName: 'JanGO',
   brandSubName: 'Tezkor Delivery',
-  deliveryNoticeUz: '30 daqiqada yetkazamiz yoki bepul',
-  deliveryNoticeRu: 'Доставим за 30 минут или бесплатно',
+  deliveryNoticeUz: '~30 daqiqada yetkazamiz',
+  deliveryNoticeRu: 'Доставка ~30 минут',
   phone: '+998 (71) 200-88-00',
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
@@ -870,116 +927,21 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   fontFamily: 'jakarta',
   fontSize: 'normal',
   supportPhone: '+998 (71) 200-88-00',
-  supportTelegram: '@JangooSupport',
+  supportTelegram: '@Jangoo_Tezkor_bot',
   supportAddressUz: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy",
   supportAddressRu: 'Бувайдинский район, п. Янгикурган, проспект Мустакиллик, 1',
-  supportWorkingHours: '09:00 - 02:00 (Har kuni)',
-  welcomeTitleUz: 'Salom, Mijoz! ✨',
-  welcomeTitleRu: 'Привет, Друг! ✨',
+  supportWorkingHours: 'Har kuni 09:00–02:00',
+  welcomeTitleUz: 'Salom! ✨',
+  welcomeTitleRu: 'Привет! ✨',
   welcomeSubtitleUz: "J-coins to'plang va har bir buyurtmadan 5% keshbek oling!",
   welcomeSubtitleRu: 'Копите J-coins и получайте 5% кэшбэка с каждого заказа!',
   restaurantSloganUz: 'Sersuv lavashlar, qarsildoq tovuq va nozik burgerlar',
   restaurantSloganRu: 'Сочные лаваши, хрустящая курочка и аппетитные бургеры'
 };
 
-const INITIAL_PROMOS: PromoCode[] = [
-  {
-    id: 'pr-1',
-    code: 'JANGOO10',
-    discountType: 'percentage',
-    discountValue: 10,
-    minOrderAmount: 30000,
-    maxUses: 1000,
-    usedCount: 142,
-    isActive: true,
-    descriptionUz: 'Barcha taomlarga 10% chegirma',
-    createdAt: '2026-11-20'
-  },
-  {
-    id: 'pr-2',
-    code: 'JANGOO20',
-    discountType: 'percentage',
-    discountValue: 20,
-    minOrderAmount: 60000,
-    maxUses: 500,
-    usedCount: 89,
-    isActive: true,
-    descriptionUz: 'Katta buyurtmalarga 20% maxsus chegirma',
-    createdAt: '2026-11-21'
-  },
-  {
-    id: 'pr-3',
-    code: 'TEZKOR15',
-    discountType: 'fixed',
-    discountValue: 15000,
-    minOrderAmount: 70000,
-    maxUses: 200,
-    usedCount: 45,
-    isActive: true,
-    descriptionUz: "15 000 so'm sovg'a vaucheri",
-    createdAt: '2026-11-22'
-  },
-  {
-    id: 'pr-4',
-    code: 'CHIZZI50',
-    discountType: 'percentage',
-    discountValue: 15,
-    minOrderAmount: 45000,
-    maxUses: 300,
-    usedCount: 31,
-    isActive: true,
-    descriptionUz: 'Chizzi seriyasiga maxsus aksiya',
-    createdAt: '2026-11-23'
-  }
-];
-
-const INITIAL_LOGS: AuditLog[] = [
-  {
-    id: 'log-1',
-    timestamp: '18:52',
-    role: 'customer',
-    actorName: 'Mijoz (+998901234567)',
-    action: "Buyurtma to'landi",
-    details: "Buyurtma #JG-1107 Google Pay orqali muvaffaqiyatli to'landi (84 000 so'm)",
-    level: 'success'
-  },
-  {
-    id: 'log-2',
-    timestamp: '18:50',
-    role: 'restaurant',
-    actorName: 'Buvayda Markaz Oshxonasi',
-    action: 'KDS qabul qilindi',
-    details: "Buyurtma #JG-1107 pishirish jarayoniga o'tkazildi",
-    level: 'info'
-  },
-  {
-    id: 'log-3',
-    timestamp: '18:48',
-    role: 'courier',
-    actorName: 'Rustam Ergashov',
-    action: 'Navbatga chiqdi',
-    details: 'Kuryer statusi: Onlayn (Radar faollashtirildi)',
-    level: 'info'
-  },
-  {
-    id: 'log-4',
-    timestamp: '18:45',
-    role: 'admin',
-    actorName: 'Super Admin',
-    action: 'Xodim hisobi yaratildi',
-    details: 'Oshxona filiali uchun yangi login rest_buvayda generatsiya qilindi',
-    level: 'success'
-  },
-  {
-    id: 'log-5',
-    timestamp: '18:40',
-    role: 'customer',
-    actorName: 'Mijoz (+998939876543)',
-    action: 'Promokod kiritildi',
-    details: 'JANGOO20 promokodi orqali 20% chegirma olindi',
-    level: 'success'
-  }
-];
+// Promo codes and audit logs always come from the server (no demo data on devices).
+const INITIAL_PROMOS: PromoCode[] = [];
+const INITIAL_LOGS: AuditLog[] = [];
 
   // App Settings (stateful for Admin CMS)
   const [appSettings, setAppSettings] = useState<AppSettings>(() => {
@@ -1053,7 +1015,7 @@ const INITIAL_LOGS: AuditLog[] = [
   const [activeBranchId, setActiveBranchId] = useState<string>('b-buv-markaz');
 
   // Customers
-  const [customers, setCustomers] = useState<CustomerData[]>(MOCK_CUSTOMERS);
+  const [customers, setCustomers] = useState<CustomerData[]>([]);
 
   // Cart
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -1066,7 +1028,16 @@ const INITIAL_LOGS: AuditLog[] = [
   });
 
   const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
-  const [selectedAddress, setSelectedAddress] = useState<string>("Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1");
+  // The customer's own default address (no demo address for new users)
+  const [selectedAddress, setSelectedAddress] = useState<string>(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem('jangoo_saved_addresses') || '[]');
+      const def = Array.isArray(list) ? list.find((a: any) => a?.isDefault) || list[0] : null;
+      return typeof def?.address === 'string' ? def.address : '';
+    } catch {
+      return '';
+    }
+  });
   const [selectedBranch, setSelectedBranch] = useState<Branch>(BRANCHES[0]);
   const [appliedPromo, setAppliedPromo] = useState<PromoState | null>(null);
 
@@ -1081,17 +1052,17 @@ const INITIAL_LOGS: AuditLog[] = [
   const [favoriteProductIds, setFavoriteProductIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_fav_products');
-      return saved ? JSON.parse(saved) : ['chizzi-1', 'lav-1'];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return ['chizzi-1', 'lav-1'];
+      return [];
     }
   });
   const [favoriteBranchIds, setFavoriteBranchIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_fav_branches');
-      return saved ? JSON.parse(saved) : ['b-buv-markaz'];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return ['b-buv-markaz'];
+      return [];
     }
   });
   const [isFavoritesOpen, setIsFavoritesOpen] = useState<boolean>(false);
@@ -1107,15 +1078,9 @@ const INITIAL_LOGS: AuditLog[] = [
   const [savedCards, setSavedCards] = useState<SavedCard[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_saved_cards');
-      return saved ? JSON.parse(saved) : [
-        { id: 'card-1', number: '8600 **** **** 4512', expire: '12/28', brand: 'Uzcard', isDefault: true },
-        { id: 'card-2', number: '9860 **** **** 8821', expire: '09/27', brand: 'Humo', isDefault: false }
-      ];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return [
-        { id: 'card-1', number: '8600 **** **** 4512', expire: '12/28', brand: 'Uzcard', isDefault: true },
-        { id: 'card-2', number: '9860 **** **** 8821', expire: '09/27', brand: 'Humo', isDefault: false }
-      ];
+      return [];
     }
   });
 
@@ -1156,24 +1121,22 @@ const INITIAL_LOGS: AuditLog[] = [
   };
 
   const [user, setUser] = useState<UserProfile>(() => {
-    let savedAddrs = [
-      { id: 'addr_1', title: 'Uy', address: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1", entrance: '1', floor: '1', apartment: '1', isDefault: true },
-      { id: 'addr_2', title: 'Ish', address: "Buvayda tumani, Jaloyir MFY, Farg'ona yo'li, 15", entrance: '1', floor: '1', apartment: '1', isDefault: false },
-    ];
+    let savedAddrs: UserProfile['savedAddresses'] = [];
     try {
       const stored = localStorage.getItem('jangoo_saved_addresses');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) savedAddrs = parsed;
+        if (Array.isArray(parsed)) savedAddrs = parsed;
       }
     } catch {}
+    // Real data only: Telegram name if known, no phone and no coins until the user signs in.
     return {
-      id: tgUser?.id || 78945612,
-      firstName: tgUser?.first_name || 'Mijoz',
+      id: tgUser?.id || 0,
+      firstName: tgUser?.first_name || '',
       lastName: tgUser?.last_name || '',
-      username: tgUser?.username || 'mijoz_buvayda',
-      phone: '+998 (90) 123-45-67',
-      coins: 10000,
+      username: tgUser?.username || '',
+      phone: '',
+      coins: 0,
       cashbackPercent: 5,
       role: 'customer',
       savedAddresses: savedAddrs
@@ -1259,10 +1222,11 @@ const INITIAL_LOGS: AuditLog[] = [
             }));
             setIsUserAuthenticated(true);
           } else {
-            // Token expired or invalid
+            // Token expired or invalid: back to guest (no phone, no coins)
             localStorage.removeItem('jangoo_user_token');
             setCurrentUserToken(null);
             setIsUserAuthenticated(false);
+            setUser(prev => ({ ...prev, phone: '', coins: 0 }));
           }
         })
         .catch(() => {});
@@ -1341,6 +1305,7 @@ const INITIAL_LOGS: AuditLog[] = [
     } catch {}
     setCurrentUserToken(null);
     setIsUserAuthenticated(false);
+    setUser(prev => ({ ...prev, phone: '', coins: 0 }));
   };
 
   // Payment Operations
@@ -1870,28 +1835,17 @@ const INITIAL_LOGS: AuditLog[] = [
     return Math.max(0, cartSubtotal - discountAmount + deliveryFee);
   }, [cartSubtotal, discountAmount, deliveryFee]);
 
-  const applyPromoCode = (code: string): boolean => {
+  const applyPromoCode = (code: string): PromoApplyResult => {
     const clean = code.trim().toUpperCase();
-    const found = promoCodes.find(p => p.code.toUpperCase() === clean);
-    if (!found) {
-      return false;
-    }
-    if (!found.isActive) {
-      return false;
-    }
-    if (cartSubtotal < found.minOrderAmount) {
-      return false;
-    }
-
+    const found = promoCodes.find(p => p.code.toUpperCase() === clean && p.isActive);
+    if (!found) return { ok: false, reason: 'notfound' };
+    if (cartSubtotal < found.minOrderAmount) return { ok: false, reason: 'minimum', minOrderAmount: found.minOrderAmount };
     if (found.discountType === 'percentage') {
       setAppliedPromo({ code: found.code, discountPercent: found.discountValue });
     } else {
       setAppliedPromo({ code: found.code, discountFixed: found.discountValue });
     }
-
-    setPromoCodes(prev => prev.map(p => p.id === found.id ? { ...p, usedCount: p.usedCount + 1 } : p));
-    logAction('customer', user.firstName || 'Mijoz', 'Promokod qo\'llandi', `${found.code} promokodi orqali chegirma olindi`, 'success');
-    return true;
+    return { ok: true };
   };
 
   const removePromoCode = () => {
@@ -1956,7 +1910,7 @@ const INITIAL_LOGS: AuditLog[] = [
       maxUses: 500,
       usedCount: 0,
       isActive: true,
-      descriptionUz: `${type === 'percentage' ? `${value}% chegirma` : `${value.toLocaleString()} so'm chegirma vaucheri`}`,
+      descriptionUz: `${type === 'percentage' ? `${value}% chegirma` : `${value.toLocaleString('ru-RU')} so'm chegirma vaucheri`}`,
       createdAt: new Date().toISOString().split('T')[0]
     };
     addPromoCode(newPromo);
@@ -1982,6 +1936,7 @@ const INITIAL_LOGS: AuditLog[] = [
       level
     };
     setAuditLogs(prev => [newLog, ...prev.slice(0, 99)]);
+    if (!getStaffToken()) return;
     fetch('/api/audit-logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2075,71 +2030,142 @@ const INITIAL_LOGS: AuditLog[] = [
     return newPass;
   };
 
-  const createOrder = (
-    paymentMethod: Order['paymentMethod'], 
-    comment?: string, 
-    customTotal?: number, 
+  // One checkout attempt = one Idempotency-Key (+ order id). Kept (also across a reload) until the
+  // server confirms, so a double tap, a second MainButton press or a retry after a network error
+  // returns the same order instead of creating another one. Changing the cart starts a new attempt.
+  const placingRef = useRef(false);
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+
+  const createOrder = async (
+    paymentMethod: Order['paymentMethod'],
+    comment?: string,
+    customTotal?: number,
     coinsUsed?: number
-  ): Order => {
-    const finalTotal = customTotal !== undefined ? customTotal : cartTotal;
-    const itemRemarks = cart
-      .filter(i => i.remarks)
-      .map(i => `${i.product.titleUz}: "${i.remarks}"`)
-      .join('; ');
-    const combinedNote = [comment?.trim(), itemRemarks ? `Taom izohi: ${itemRemarks}` : ''].filter(Boolean).join(' | ');
-    const newOrder: Order = {
-      id: generateOrderId(),
-      date: 'Hozir',
-      items: [...cart],
-      subtotal: cartSubtotal,
-      deliveryFee,
-      discount: discountAmount + (coinsUsed || 0),
-      total: finalTotal,
-      status: 'received',
-      deliveryType,
-      address: deliveryType === 'delivery' ? selectedAddress : selectedBranch.nameUz,
-      customerName: `${user.firstName} ${user.lastName || ''}`.trim(),
-      customerPhone: user.phone,
-      branchId: selectedBranch.id || 'b-buv-markaz',
-      paymentMethod,
-      phone: user.phone,
-      eta: deliveryType === 'delivery' ? '25-35 daqiqa' : '10-15 daqiqa',
-      note: combinedNote || undefined
-    };
+  ): Promise<PlaceOrderResult> => {
+    if (placingRef.current) return { ok: false, error: '', busy: true };
+    if (cart.length === 0) return { ok: false, error: lang === 'uz' ? "Savat bo'sh" : 'Корзина пуста' };
+    placingRef.current = true;
+    setIsPlacingOrder(true);
+    try {
+      const finalTotal = customTotal !== undefined ? customTotal : cartTotal;
+      const itemRemarks = cart
+        .filter(i => i.remarks)
+        .map(i => `${i.product.titleUz}: "${i.remarks}"`)
+        .join('; ');
+      const combinedNote = [comment?.trim(), itemRemarks ? `Taom izohi: ${itemRemarks}` : ''].filter(Boolean).join(' | ');
+      const address = deliveryType === 'delivery' ? selectedAddress : selectedBranch.nameUz;
+      const signature = JSON.stringify([
+        cart.map(i => [i.cartItemId, i.quantity, i.totalItemPrice, i.remarks || '']),
+        paymentMethod, deliveryType, address, selectedBranch.id, appliedPromo?.code || '', coinsUsed || 0, finalTotal, combinedNote,
+      ]);
+      let attempt: { sig: string; key: string; orderId: string } | null = null;
+      try { attempt = JSON.parse(localStorage.getItem('jangoo_checkout_attempt') || 'null'); } catch {}
+      if (!attempt || attempt.sig !== signature) {
+        attempt = { sig: signature, key: newRequestId(), orderId: generateOrderId() };
+        try { localStorage.setItem('jangoo_checkout_attempt', JSON.stringify(attempt)); } catch {}
+      }
 
-    setOrders(prev => [newOrder, ...prev]);
-    const earnedCoins = Math.round(finalTotal * 0.05);
-    setUser(prev => ({ 
-      ...prev, 
-      coins: Math.max(0, prev.coins - (coinsUsed || 0) + earnedCoins) 
-    }));
-    clearCart();
+      const draft: Order = {
+        id: attempt.orderId,
+        date: 'Hozir',
+        items: [...cart],
+        subtotal: cartSubtotal,
+        deliveryFee,
+        discount: discountAmount + (coinsUsed || 0),
+        total: finalTotal,
+        status: 'received',
+        deliveryType,
+        address,
+        customerName: `${user.firstName} ${user.lastName || ''}`.trim(),
+        customerPhone: user.phone,
+        branchId: selectedBranch.id || 'b-buv-markaz',
+        paymentMethod,
+        phone: user.phone,
+        eta: deliveryType === 'delivery' ? `~${appSettings.estimatedDeliveryMinutes || 30} daqiqa` : '10-15 daqiqa',
+        note: combinedNote || undefined
+      };
 
-    // Persist the order. The server recomputes prices, fees and discounts and
-    // returns the authoritative order, which replaces the local draft.
-    fetch('/api/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': newOrder.id
-      },
-      body: JSON.stringify({ ...newOrder, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
-    })
-      .then(async r => {
-        const data = await r.json().catch(() => ({}));
-        if (r.ok && data.order) {
-          setOrders(prev => prev.map(o => o.id === newOrder.id ? { ...o, ...data.order, id: data.orderId || data.order.id } : o));
-        } else {
-          setOrders(prev => prev.filter(o => o.id !== newOrder.id));
-          alert(data.error || "Buyurtmani yuborib bo'lmadi. Iltimos, qayta urinib ko'ring.");
+      let res: Response;
+      try {
+        res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+          body: JSON.stringify({ ...draft, clientRequestId: attempt.key, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
+        });
+      } catch {
+        // The request may or may not have reached the server: the same key is reused on retry.
+        return { ok: false, error: lang === 'uz' ? "Internet aloqasi yo'q. Savat saqlandi, qayta urinib ko'ring." : 'Нет интернета. Корзина сохранена, попробуйте ещё раз.' };
+      }
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok || !data.order) {
+        if (res.status === 401) {
+          try { localStorage.removeItem('jangoo_user_token'); } catch {}
+          setCurrentUserToken(null);
+          setIsUserAuthenticated(false);
+          setIsAuthModalOpen(true);
+          return { ok: false, error: lang === 'uz' ? "Sessiya muddati tugadi. Iltimos, qayta kiring." : 'Сессия истекла. Войдите снова.' };
         }
-      })
-      .catch(() => {
-        alert("Internet aloqasi yo'q: buyurtma serverga yuborilmadi.");
-        setOrders(prev => prev.filter(o => o.id !== newOrder.id));
-      });
+        return { ok: false, error: data.error || (lang === 'uz' ? "Buyurtmani yuborib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось отправить заказ. Попробуйте ещё раз.') };
+      }
 
-    return newOrder;
+      const saved: Order = { ...draft, ...data.order, id: data.orderId || data.order.id };
+      setOrders(prev => [saved, ...prev.filter(o => o.id !== saved.id)]);
+      if (typeof data.coins === 'number') {
+        setUser(prev => ({ ...prev, coins: data.coins }));
+      } else if (coinsUsed) {
+        setUser(prev => ({ ...prev, coins: Math.max(0, prev.coins - coinsUsed) }));
+      }
+      try { localStorage.removeItem('jangoo_checkout_attempt'); } catch {}
+      clearCart();
+      hapticNotification('success');
+      return { ok: true, order: saved };
+    } finally {
+      placingRef.current = false;
+      setIsPlacingOrder(false);
+    }
+  };
+
+  // ---- Notifications: real status changes of this customer's orders (no demo messages) ----
+  const [notifications, setNotifications] = useState<AppNotification[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('jangoo_notifications') || '[]');
+      return Array.isArray(saved) ? saved.slice(0, 30) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [notificationsSeenAt, setNotificationsSeenAt] = useState<number>(() => {
+    try { return Number(localStorage.getItem('jangoo_notifications_seen_at')) || 0; } catch { return 0; }
+  });
+  const knownStatusesRef = useRef<Map<string, string> | null>(null);
+
+  useEffect(() => {
+    if (currentRole !== 'customer' || getStaffToken()) return;
+    const prev = knownStatusesRef.current;
+    const next = new Map(orders.map(o => [o.id, String(o.status)]));
+    knownStatusesRef.current = next;
+    if (!prev) return; // first render: the current state is not "news"
+    const fresh: AppNotification[] = [];
+    for (const o of orders) {
+      const before = prev.get(o.id);
+      if (before !== String(o.status)) {
+        fresh.push({ id: `${o.id}:${o.status}`, orderId: o.id, status: String(o.status), at: Date.now() });
+      }
+    }
+    if (fresh.length === 0) return;
+    setNotifications(list => {
+      const ids = new Set(list.map(n => n.id));
+      const merged = [...fresh.filter(n => !ids.has(n.id)), ...list].slice(0, 30);
+      try { localStorage.setItem('jangoo_notifications', JSON.stringify(merged)); } catch {}
+      return merged;
+    });
+  }, [orders, currentRole]);
+
+  const unreadNotificationsCount = notifications.filter(n => n.at > notificationsSeenAt).length;
+  const markNotificationsRead = () => {
+    const now = Date.now();
+    setNotificationsSeenAt(now);
+    try { localStorage.setItem('jangoo_notifications_seen_at', String(now)); } catch {}
   };
 
   // Analytics Calculation
@@ -2356,6 +2382,10 @@ const INITIAL_LOGS: AuditLog[] = [
         bonusCustomerCoins,
         orders,
         createOrder,
+        isPlacingOrder,
+        notifications,
+        unreadNotificationsCount,
+        markNotificationsRead,
         updateOrderStatus,
         isUserAuthenticated,
         currentUserToken,

@@ -77,7 +77,7 @@ export const LoyaltyCard: React.FC = () => {
             className="flex items-center space-x-1.5 px-3 py-2 bg-brand-500 hover:bg-brand-600 active:scale-95 transition-all text-white rounded-xl shadow-xs font-bold text-xs shrink-0"
           >
             <Coins className="w-3.5 h-3.5 text-amber-200" />
-            <span>{user.coins.toLocaleString()} J</span>
+            <span>{user.coins.toLocaleString('ru-RU')} J</span>
           </button>
         ) : (
           <button

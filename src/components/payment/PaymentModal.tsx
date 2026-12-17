@@ -248,7 +248,7 @@ export const PaymentModal: React.FC = () => {
               {orderId}
             </h3>
             <span className="text-lg font-black text-amber-700 dark:text-amber-400">
-              {orderAmount.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'}
+              {orderAmount.toLocaleString('ru-RU')} {lang === 'uz' ? 'so\'m' : 'сум'}
             </span>
           </div>
 
@@ -352,7 +352,7 @@ export const PaymentModal: React.FC = () => {
                     ) : (
                       <>
                         <Zap className="w-4 h-4 text-amber-700 dark:text-amber-400 fill-amber-400" />
-                        <span>Google Pay bilan to'lash ({orderAmount.toLocaleString()} so'm)</span>
+                        <span>Google Pay bilan to'lash ({orderAmount.toLocaleString('ru-RU')} so'm)</span>
                       </>
                     )}
                   </button>
@@ -404,7 +404,7 @@ export const PaymentModal: React.FC = () => {
                       ) : (
                         <>
                           <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
-                          <span>Click orqali to'lash ({orderAmount.toLocaleString()} so'm)</span>
+                          <span>Click orqali to'lash ({orderAmount.toLocaleString('ru-RU')} so'm)</span>
                         </>
                       )}
                     </button>
@@ -463,7 +463,7 @@ export const PaymentModal: React.FC = () => {
                       ) : (
                         <>
                           <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
-                          <span>Payme orqali to'lash ({orderAmount.toLocaleString()} so'm)</span>
+                          <span>Payme orqali to'lash ({orderAmount.toLocaleString('ru-RU')} so'm)</span>
                         </>
                       )}
                     </button>
@@ -511,7 +511,7 @@ export const PaymentModal: React.FC = () => {
                       ) : (
                         <>
                           <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
-                          <span>Paynet orqali to'lash ({orderAmount.toLocaleString()} so'm)</span>
+                          <span>Paynet orqali to'lash ({orderAmount.toLocaleString('ru-RU')} so'm)</span>
                         </>
                       )}
                     </button>

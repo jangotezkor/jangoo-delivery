@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import { CheckCircle2, Clock, MapPin, Coins, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Order } from '../types';
+import { cashbackFor, formatSum } from '../utils/format';
 
 interface OrderSuccessModalProps {
   order: Order | null;
@@ -10,7 +11,7 @@ interface OrderSuccessModalProps {
 }
 
 export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onClose }) => {
-  const { lang, setActiveTab } = useApp();
+  const { lang, setActiveTab, appSettings } = useApp();
 
   useEffect(() => {
     if (order) {
@@ -26,7 +27,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
 
   if (!order) return null;
 
-  const earnedCoins = Math.round(order.total * 0.05);
+  // Same formula as the server; credited when the order is delivered
+  const earnedCoins = cashbackFor(Number(order.subtotal) || 0, Number(order.discount) || 0, appSettings.cashbackPercent);
 
   const handleTrack = () => {
     onClose();
@@ -55,7 +57,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           <div className="flex items-center space-x-2.5 text-xs">
             <Clock className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div>
-              <span className="text-gray-500 dark:text-app-muted">{lang === 'uz' ? 'Yetib kelish vaqti:' : 'Время доставки:'} </span>
+              <span className="text-gray-500 dark:text-app-muted">{order.deliveryType === 'pickup' ? (lang === 'uz' ? 'Tayyor bo\'ladi:' : 'Будет готов:') : (lang === 'uz' ? 'Yetib kelish vaqti:' : 'Время доставки:')} </span>
               <span className="font-bold text-gray-900 dark:text-white">{order.eta}</span>
             </div>
           </div>
@@ -63,15 +65,21 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           <div className="flex items-center space-x-2.5 text-xs">
             <MapPin className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div className="truncate">
-              <span className="text-gray-500 dark:text-app-muted">{lang === 'uz' ? 'Manzil:' : 'Адрес:'} </span>
+              <span className="text-gray-500 dark:text-app-muted">{order.deliveryType === 'pickup' ? (lang === 'uz' ? 'Filial:' : 'Филиал:') : (lang === 'uz' ? 'Manzil:' : 'Адрес:')} </span>
               <span className="font-bold text-gray-900 dark:text-white truncate">{order.address}</span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2.5 text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-50 dark:bg-amber-950/40 p-2 rounded-xl">
-            <Coins className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-            <span>+{earnedCoins.toLocaleString()} J-Coins hisobingizga qo'shildi!</span>
-          </div>
+          {earnedCoins > 0 && (
+            <div className="flex items-center space-x-2.5 text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-50 dark:bg-amber-950/40 p-2 rounded-xl">
+              <Coins className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+              <span>
+                {lang === 'uz'
+                  ? `+${formatSum(earnedCoins)} J-Coins buyurtma yetkazilgach hisobingizga tushadi`
+                  : `+${formatSum(earnedCoins)} J-Coins поступят после доставки заказа`}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Action Button */}

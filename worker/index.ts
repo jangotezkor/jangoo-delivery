@@ -2,7 +2,7 @@
 // JanGO DELIVERY — Cloudflare Worker (API + Telegram bots + static SPA)
 // =========================================================================
 
-import { HttpError, STAFF_ROLES, json, num, readJson, requireRole, requireSession } from './http';
+import { HttpError, STAFF_ROLES, formatSum, json, num, readJson, requireRole, requireSession } from './http';
 import { handlePaymentRoutes } from './payments';
 import {
   type Role,
@@ -29,7 +29,7 @@ import {
   validateNewPassword,
   verifyPassword,
 } from './security';
-import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, ensureOrderColumns } from './orderStatus';
+import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, customerStatusText, ensureOrderColumns } from './orderStatus';
 import {
   type TelegramJob,
   deliverTelegram,
@@ -1028,7 +1028,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 
   if (path === '/api/settings') {
     if (method === 'GET') {
-      return json(await loadSettings(db));
+      // The Mini App shows only the payment methods that can really be used right now.
+      return json({ ...(await loadSettings(db)), availablePaymentMethods: availablePaymentMethods(env) });
     }
     if (method === 'POST' || method === 'PUT') {
       requireRole(session, ['admin']);
@@ -1353,6 +1354,15 @@ function imageValue(value: unknown): string {
   throw new HttpError(400, "Rasm manzili noto'g'ri (faqat https:// yoki rasm fayli)");
 }
 
+/** Cash always; Click / Payme only with merchant secrets; in-app card / GPay only in test mode. */
+function availablePaymentMethods(env: Env): string[] {
+  const methods = ['cash'];
+  if (env.CLICK_SERVICE_ID && env.CLICK_MERCHANT_ID && env.CLICK_SECRET_KEY) methods.push('click');
+  if (env.PAYME_MERCHANT_ID && env.PAYME_KEY) methods.push('payme');
+  if (env.PAYMENTS_TEST_MODE === 'true') methods.push('card', 'gpay');
+  return methods;
+}
+
 const DEFAULT_SETTINGS = {
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
@@ -1366,7 +1376,7 @@ const DEFAULT_SETTINGS = {
   announcementBannerUz: '',
   fontFamily: 'Plus Jakarta Sans',
   supportPhone: '+998 (71) 200-88-00',
-  supportTelegram: '@jangoo_support',
+  supportTelegram: '@Jangoo_Tezkor_bot',
   supportAddressUz: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy",
   supportWorkingHours: 'Har kuni 09:00–02:00',
   accentColor: '#10b981',
@@ -1485,16 +1495,36 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   const db = env.DB;
   // Orders need a verified phone: a customer session (OTP via Telegram) or a staff session.
   if (!session) throw new HttpError(401, 'Buyurtma berish uchun avval telefon raqamingizni tasdiqlang (Kirish).');
+  const body = await readJson(request, 200_000);
+
+  const phone = normalizePhone(session.kind === 'user' && session.phone ? session.phone : body.customerPhone || body.phone);
+  if (!/^\+\d{9,15}$/.test(phone)) throw new HttpError(400, "Telefon raqami noto'g'ri");
+
+  // ---- Idempotency: one checkout attempt = one key. A double tap, a Telegram MainButton
+  // pressed twice or a network retry returns the order that already exists. ----
+  const rawKey = String(request.headers.get('Idempotency-Key') || request.headers.get('X-Idempotency-Key') || body.clientRequestId || '');
+  const clientRequestId = /^[A-Za-z0-9_-]{8,64}$/.test(rawKey) ? rawKey : null;
+  const replay = async (): Promise<Response | null> => {
+    const lookups: D1PreparedStatement[] = [];
+    if (clientRequestId) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE client_request_id = ?`).bind(clientRequestId));
+    if (NEW_ORDER_ID_RE.test(String(body.id || ''))) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = ?`).bind(String(body.id)));
+    for (const stmt of lookups) {
+      const existing = await stmt.first<any>();
+      if (!existing) continue;
+      if (normalizePhone(existing.phone) !== phone) throw new HttpError(409, "Bu buyurtma identifikatori band. Sahifani yangilab, qayta urinib ko'ring.");
+      return json({ success: true, order: formatOrderRow(existing), orderId: existing.id, replayed: true }, 200, { 'X-Idempotent-Replay': 'true' });
+    }
+    return null;
+  };
+  const replayed = await replay();
+  if (replayed) return replayed;
+
   if (
     !(await rateLimit(db, `order-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
     !(await rateLimit(db, `order:${session.subjectId}`, 10, 10 * 60_000))
   ) {
     throw new HttpError(429, "Juda ko'p buyurtma yuborildi. Birozdan keyin urinib ko'ring.");
   }
-  const body = await readJson(request, 200_000);
-
-  const phone = normalizePhone(session.kind === 'user' && session.phone ? session.phone : body.customerPhone || body.phone);
-  if (!/^\+\d{9,15}$/.test(phone)) throw new HttpError(400, "Telefon raqami noto'g'ri");
 
   // ---- Items: prices always come from the database ----
   const rawItems: any[] = Array.isArray(body.items) ? body.items.slice(0, 51) : [];
@@ -1587,21 +1617,14 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   const total = Math.min(minimumTotal + 500_000, Math.max(minimumTotal, Math.round(num(body.total, minimumTotal, 0, 100_000_000))));
 
   // ---- Order id (client-generated for offline-first UX, must be unguessable) ----
-  let id = NEW_ORDER_ID_RE.test(String(body.id || '')) ? String(body.id) : '';
-  if (id) {
-    const existing = await db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = ?`).bind(id).first<any>();
-    if (existing) {
-      // Idempotent replay of the same submission
-      if (normalizePhone(existing.phone) === phone) {
-        return json({ success: true, order: formatOrderRow(existing), orderId: id }, 200, { 'X-Idempotent-Replay': 'true' });
-      }
-      id = '';
-    }
-  }
-  if (!id) id = `JG-${randomToken(9).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10).padEnd(10, '0')}`;
+  // replay() above already returned when this id exists.
+  const id = NEW_ORDER_ID_RE.test(String(body.id || ''))
+    ? String(body.id)
+    : `JG-${randomToken(9).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10).padEnd(10, '0')}`;
 
   const createdAt = Date.now();
-  const paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod) ? body.paymentMethod : 'cash';
+  // Only methods that are actually configured (an order can't be "paid" by an unconnected provider)
+  const paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod) && availablePaymentMethods(env).includes(body.paymentMethod) ? body.paymentMethod : 'cash';
   // Only real branches are accepted
   let branchId = str(body.branchId, 80);
   if (!branchId || !ID_RE.test(branchId) || !(await db.prepare('SELECT id FROM branches WHERE id = ?').bind(branchId).first())) {
@@ -1623,21 +1646,44 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     branchId,
     paymentMethod,
     phone,
-    eta: deliveryType === 'delivery' ? '30 daqiqa' : '10-15 daqiqa',
+    eta: deliveryType === 'delivery' ? `~${Number(settings.estimatedDeliveryMinutes) || 30} daqiqa` : '10-15 daqiqa',
     note: str(body.note, 1000) || null,
     createdAt,
   };
 
-  await db
-    .prepare(
-      'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0)',
-    )
-    .bind(
-      order.id, order.date, JSON.stringify(items), order.subtotal, order.deliveryFee, order.discount, order.total, order.status,
-      order.deliveryType, order.address, order.customerName, order.customerPhone, order.branchId, order.paymentMethod, order.phone,
-      order.eta, order.note, createdAt, userId, coinsUsed,
-    )
-    .run();
+  // Coins are taken first and only if the balance still covers them (two parallel orders
+  // can't spend the same coins); they are given back if the order can't be saved.
+  if (userId && coinsUsed > 0) {
+    const taken = await db
+      .prepare('UPDATE users SET coins = coins - ? WHERE id = ? AND coins >= ?')
+      .bind(coinsUsed, userId, coinsUsed)
+      .run();
+    if (!taken.meta?.changes) {
+      throw new HttpError(409, "J-Coins balansi o'zgardi. Savatni yangilab, qayta urinib ko'ring.");
+    }
+  }
+  try {
+    await db
+      .prepare(
+        'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded, client_request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0, ?)',
+      )
+      .bind(
+        order.id, order.date, JSON.stringify(items), order.subtotal, order.deliveryFee, order.discount, order.total, order.status,
+        order.deliveryType, order.address, order.customerName, order.customerPhone, order.branchId, order.paymentMethod, order.phone,
+        order.eta, order.note, createdAt, userId, coinsUsed, clientRequestId,
+      )
+      .run();
+  } catch (e) {
+    if (userId && coinsUsed > 0) {
+      await db.prepare('UPDATE users SET coins = coins + ? WHERE id = ?').bind(coinsUsed, userId).run();
+    }
+    // A parallel request with the same key/id won the race: answer with its order.
+    if (/UNIQUE|constraint/i.test(String((e as any)?.message || e))) {
+      const again = await replay();
+      if (again) return again;
+    }
+    throw e;
+  }
 
   if (promoId) {
     await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
@@ -1648,10 +1694,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
         .run();
     }
   }
-  // Coins spent now; cashback is credited only when the order is completed (see orderStatus.ts)
-  if (userId && coinsUsed > 0) {
-    await db.prepare('UPDATE users SET coins = MAX(0, coins - ?) WHERE id = ?').bind(coinsUsed, userId).run();
-  }
+  // Cashback is credited only when the order is completed (see orderStatus.ts)
 
   // Notifications run after the response is sent
   ctx.waitUntil(
@@ -1662,7 +1705,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
           phone,
           `🎉 <b>Yangi buyurtmangiz qabul qilindi!</b>\n\n` +
             `🆔 <b>Buyurtma:</b> #${escapeHtml(id)}\n` +
-            `💵 <b>Jami to'lov:</b> ${total.toLocaleString()} so'm\n` +
+            `💵 <b>Jami to'lov:</b> ${formatSum(total)} so'm\n` +
             `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
             `⏱ <b>Yetkazish vaqti:</b> ${escapeHtml(order.eta)}\n\n` +
             `<i>Oshxona tez orada taomingizni tayyorlashga kirishadi!</i> 🍳`,
@@ -1683,7 +1726,8 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     })(),
   );
 
-  return json({ success: true, order: { ...order, items }, orderId: id });
+  const balance = userId ? await db.prepare('SELECT coins FROM users WHERE id = ?').bind(userId).first<any>() : null;
+  return json({ success: true, order: { ...order, items }, orderId: id, ...(balance ? { coins: Number(balance.coins) || 0 } : {}) });
 }
 
 async function updateOrder(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
@@ -1734,30 +1778,34 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     if (status !== 'cancelled' || Object.keys(body).some(k => !['status', 'cancelReason', 'cancelledBy'].includes(k))) {
       throw new HttpError(403, 'Mijoz faqat buyurtmani bekor qila oladi');
     }
-    if (order.status !== 'received') {
+    if (order.status !== 'received' && order.status !== 'cancelled') {
       throw new HttpError(409, "Oshxona allaqachon tayyorlashni boshlagan! Pishirish boshlangach buyurtmani bekor qilib bo'lmaydi.");
     }
     extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
     extraBindings.push(str(body.cancelReason, 300) || null, 'customer');
   }
 
+  // Pressing the same button twice ("Yetkazildi", "Bekor qilish"...) is not an error and must
+  // not notify anyone or move coins again.
+  const onlyStatusFields = Object.keys(body).every(k => ['status', 'cancelReason', 'cancelledBy', 'id'].includes(k));
+  if (status !== undefined && status === order.status && onlyStatusFields) {
+    return json({ success: true, id, status, alreadyApplied: true });
+  }
+
   const nextStatus = status ?? order.status;
   if (status || extraSets.length > 0) {
     // Conditional on the status we checked, so two staff can't race each other
     const changed = await applyOrderTransition(db, id, order.status, nextStatus, extraSets, extraBindings);
-    if (!changed) throw new HttpError(409, "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring.");
+    if (!changed) {
+      // A parallel request (double tap) already made the same change: report success, do nothing.
+      const now = await db.prepare('SELECT status FROM orders WHERE id = ?').bind(id).first<any>();
+      if (status && now?.status === status) return json({ success: true, id, status, alreadyApplied: true });
+      throw new HttpError(409, "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring.");
+    }
   }
 
   if (status && status !== order.status) {
-    const safeId = escapeHtml(id);
-    const texts: Record<string, string> = {
-      cooking: `🍳 <b>Oshxona buyurtmangizni (#${safeId}) pishirishni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
-      ready: `🤝 <b>Buyurtmangiz (#${safeId}) tayyor bo'ldi!</b>\n\nTaomlar qadoqlanib, yetkazish uchun kuryerga topshirildi.`,
-      delivering: `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon harakatlanmoqda. Tez orada sizda bo'ladi!`,
-      completed: `✅ <b>Buyurtmangiz (#${safeId}) muvaffaqiyatli yetkazildi!</b>\n\nYoqimli ishtaha! JanGO xizmatini tanlaganingiz uchun tashakkur! 😋`,
-      cancelled: `❌ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSababi: ${escapeHtml(str(body.cancelReason, 300) || "Ko'rsatilmadi")}`,
-    };
-    const text = texts[status];
+    const text = customerStatusText(escapeHtml(id), status, escapeHtml(str(body.cancelReason, 300)));
     const phone = order.customer_phone || order.phone;
     if (text && phone && isStaff) {
       ctx.waitUntil(notifyCustomer(env, phone, text).catch(e => console.error('Order status telegram update error:', e)));

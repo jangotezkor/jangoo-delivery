@@ -49,3 +49,9 @@ export function num(value: unknown, fallback: number, min = -Infinity, max = Inf
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
 }
+
+/** 42000 -> "42 000" (one thousands format for every bot message). */
+export function formatSum(value: unknown): string {
+  const n = Math.round(Number(value) || 0);
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}

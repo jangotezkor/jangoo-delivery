@@ -14,12 +14,12 @@ import {
   Lock,
   Ban,
   Headphones,
-  Star,
-  MessageCircle
+  Star
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { OrderStatus, Order } from '../../types';
 import { LiveTrackingMap } from '../common/LiveTrackingMap';
+import { openTelegramLink, telegramUrl, telLink } from '../../utils/format';
 
 const CUSTOMER_CANCEL_REASONS = [
   "Rejalarim o'zgardi",
@@ -30,7 +30,8 @@ const CUSTOMER_CANCEL_REASONS = [
 ];
 
 export const OrdersTab: React.FC = () => {
-  const { orders, lang, addToCart, setActiveTab, branches, cancelOrder, rateOrder } = useApp();
+  const { orders, lang, addToCart, setActiveTab, branches, cancelOrder, rateOrder, appSettings } = useApp();
+  const supportTelegramUrl = telegramUrl(appSettings.supportTelegram);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
   
   // Cancel Order Modal State
@@ -52,7 +53,8 @@ export const OrdersTab: React.FC = () => {
           labelRu: 'Принят',
           step: 1,
           color: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800',
-          descUz: 'Buyurtma tizim tomonidan qabul qilindi va oshxonaga uzatildi',
+          descUz: 'Buyurtma qabul qilindi va oshxonaga uzatildi',
+          descRu: 'Заказ принят и передан на кухню',
           icon: Clock,
         };
       case 'cooking':
@@ -61,16 +63,18 @@ export const OrdersTab: React.FC = () => {
           labelRu: 'Готовится на кухне',
           step: 2,
           color: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800',
-          descUz: 'Oshpazlar taomingizni mehr bilan tayyorlamoqda. Pishirish boshlangach bekor qilib bo\'lmaydi!',
+          descUz: 'Oshpazlar taomingizni tayyorlamoqda. Tayyorlash boshlangach bekor qilib bo\'lmaydi.',
+          descRu: 'Повара готовят ваш заказ. После начала готовки отменить заказ нельзя.',
           icon: ChefHat,
         };
       case 'ready':
         return {
-          labelUz: 'Kuryerga topshirildi',
-          labelRu: 'Передан курьеру',
+          labelUz: 'Tayyor',
+          labelRu: 'Готов',
           step: 3,
           color: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800',
-          descUz: 'Oshxona taomni to\'liq tayyorladi va yetkazish uchun kuryerga topshirdi',
+          descUz: 'Buyurtmangiz tayyor. Tez orada kuryerga topshiriladi (yoki filialdan olib ketishingiz mumkin).',
+          descRu: 'Заказ готов. Скоро его передадут курьеру (или заберите его в филиале).',
           icon: PackageCheck,
         };
       case 'delivering':
@@ -79,7 +83,8 @@ export const OrdersTab: React.FC = () => {
           labelRu: 'Курьер в пути',
           step: 4,
           color: 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800',
-          descUz: 'Kuryer buyurtmani oldi va siz tomonga harakatlanmoqda 🛵',
+          descUz: 'Kuryer buyurtmani oldi va siz tomonga yo\'lda 🛵',
+          descRu: 'Курьер забрал заказ и едет к вам 🛵',
           icon: Bike,
         };
       case 'completed':
@@ -88,7 +93,8 @@ export const OrdersTab: React.FC = () => {
           labelRu: 'Доставлен',
           step: 5,
           color: 'text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/60 border-brand-200 dark:border-brand-800',
-          descUz: 'Buyurtma muvaffaqiyatli topshirildi. Yoqimli ishtaha!',
+          descUz: 'Buyurtma topshirildi. Yoqimli ishtaha!',
+          descRu: 'Заказ доставлен. Приятного аппетита!',
           icon: CheckCircle2,
         };
       default:
@@ -98,6 +104,7 @@ export const OrdersTab: React.FC = () => {
           step: 0,
           color: 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800',
           descUz: 'Buyurtma bekor qilingan',
+          descRu: 'Заказ отменён',
           icon: AlertCircle,
         };
     }
@@ -169,14 +176,14 @@ export const OrdersTab: React.FC = () => {
           <div className="flex items-center space-x-1.5 mt-0.5">
             <span className="w-2 h-2 rounded-full bg-brand-500" />
             <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
-              Buvayda filiali &bull; Jonli integratsiya (Mijoz &bull; Oshxona &bull; Kuryer)
+              {lang === 'uz' ? 'Holat avtomatik yangilanadi' : 'Статус обновляется автоматически'}
             </span>
           </div>
         </div>
 
         {/* Orders Counter Chip */}
         <span className="px-3 py-1 rounded-full bg-white dark:bg-app-surface text-xs font-bold border border-gray-200 dark:border-app-border shadow-2xs">
-          {orders.length} ta
+          {orders.length}{lang === 'uz' ? ' ta' : ''}
         </span>
       </div>
 
@@ -190,7 +197,7 @@ export const OrdersTab: React.FC = () => {
               : 'text-gray-500 dark:text-app-muted'
           }`}
         >
-          Barchasi ({orders.length})
+          {lang === 'uz' ? 'Barchasi' : 'Все'} ({orders.length})
         </button>
         <button
           onClick={() => setFilter('active')}
@@ -200,7 +207,7 @@ export const OrdersTab: React.FC = () => {
               : 'text-gray-500 dark:text-app-muted'
           }`}
         >
-          Faol ({activeOrders.length})
+          {lang === 'uz' ? 'Faol' : 'Активные'} ({activeOrders.length})
         </button>
         <button
           onClick={() => setFilter('completed')}
@@ -210,7 +217,7 @@ export const OrdersTab: React.FC = () => {
               : 'text-gray-500 dark:text-app-muted'
           }`}
         >
-          Tarix ({completedOrders.length})
+          {lang === 'uz' ? 'Tarix' : 'История'} ({completedOrders.length})
         </button>
       </div>
 
@@ -271,11 +278,11 @@ export const OrdersTab: React.FC = () => {
                     {/* Stepper Dots (5 stages: Qabul, Oshxona, Topshirildi, Yo'lda, Yetkazildi) */}
                     <div className="relative z-10 flex items-center justify-between">
                       {[
-                        { s: 1, label: 'Qabul' },
-                        { s: 2, label: 'Oshxona' },
-                        { s: 3, label: 'Topshirish' },
-                        { s: 4, label: "Yo'lda" },
-                        { s: 5, label: 'Yetkazildi' }
+                        { s: 1, label: lang === 'uz' ? 'Qabul' : 'Принят' },
+                        { s: 2, label: lang === 'uz' ? 'Oshxona' : 'Кухня' },
+                        { s: 3, label: lang === 'uz' ? 'Tayyor' : 'Готов' },
+                        { s: 4, label: lang === 'uz' ? "Yo'lda" : 'В пути' },
+                        { s: 5, label: lang === 'uz' ? 'Yetkazildi' : 'Доставлен' }
                       ].map(st => (
                         <div key={st.s} className="flex flex-col items-center">
                           <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
@@ -300,7 +307,7 @@ export const OrdersTab: React.FC = () => {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-extrabold text-brand-950 dark:text-brand-200 flex items-center space-x-1.5">
                         <Radio className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
-                        <span>Jonli Yetkazish Radari:</span>
+                        <span>{lang === 'uz' ? 'Taxminiy vaqt:' : 'Ожидаемое время:'}</span>
                       </span>
                       <span className="text-xs font-bold text-brand-700 dark:text-brand-300 bg-white dark:bg-app-raised px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-800 shadow-2xs">
                         ⏱ {order.eta}
@@ -308,13 +315,13 @@ export const OrdersTab: React.FC = () => {
                     </div>
 
                     <p className="text-xs font-semibold text-gray-700 dark:text-app-muted leading-snug">
-                      {statusInfo.descUz}
+                      {lang === 'uz' ? statusInfo.descUz : statusInfo.descRu}
                     </p>
 
                     {/* Yandex Eats Style Scooter Animation Track */}
                     <div className="p-2.5 rounded-xl bg-white/80 dark:bg-app-surface/80 border border-brand-100 dark:border-app-border space-y-1.5">
                       <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-app-muted">
-                        <span className="truncate max-w-[140px]">🏢 {branch?.nameUz || "Buvayda markaz"}</span>
+                        <span className="truncate max-w-[140px]">🏢 {(lang === 'uz' ? branch?.nameUz : branch?.nameRu) || 'JanGO'}</span>
                         <span className="truncate max-w-[140px]">🏠 {order.address.split(',')[0]}</span>
                       </div>
                       <div className="relative h-2 bg-brand-100 dark:bg-app-raised rounded-full overflow-hidden">
@@ -331,9 +338,13 @@ export const OrdersTab: React.FC = () => {
                         <span className="text-brand-700 dark:text-brand-400 flex items-center space-x-1">
                           <span className="">🛵</span>
                           <span>
-                            {order.status === 'delivering' ? "Kuryer yo'lda, manzilingizga yaqinlashmoqda..." : 
-                             order.status === 'ready' ? "Buyurtma tayyor, kuryer olib chiqmoqda..." :
-                             order.status === 'cooking' ? "Oshpazlar taomni pishirmoqda..." : "Buyurtma qabul qilindi"}
+                            {lang === 'uz'
+                              ? (order.status === 'delivering' ? "Kuryer yo'lda" :
+                                 order.status === 'ready' ? "Buyurtma tayyor" :
+                                 order.status === 'cooking' ? "Tayyorlanmoqda" : "Qabul qilindi")
+                              : (order.status === 'delivering' ? 'Курьер в пути' :
+                                 order.status === 'ready' ? 'Заказ готов' :
+                                 order.status === 'cooking' ? 'Готовится' : 'Принят')}
                           </span>
                         </span>
                         <span className="text-brand-700 dark:text-brand-400 font-extrabold">Tezkor</span>
@@ -351,70 +362,64 @@ export const OrdersTab: React.FC = () => {
                     )}
 
                     {/* Courier Driver Info Card (UberEatsClone DriverInfoCnt) */}
-                    {(order.status === 'ready' || order.status === 'delivering') && (
+                    {(order.status === 'ready' || order.status === 'delivering') && order.courierName && (
                       <div className="p-2.5 rounded-2xl bg-white dark:bg-app-surface border border-brand-200/70 dark:border-app-border flex items-center justify-between shadow-2xs">
                         <div className="flex items-center space-x-2.5">
                           <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#2680eb] to-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                            {order.courierName ? order.courierName[0] : 'R'}
+                            {order.courierName[0]}
                           </div>
                           <div>
                             <p className="text-xs font-bold text-gray-900 dark:text-white">
-                              {order.courierName || 'Rustam Ergashov'}
+                              {order.courierName}
                             </p>
-                            <div className="flex items-center space-x-1 text-xs font-bold text-[#2680eb]">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-700 dark:text-amber-400" />
-                              <span>4.9/5</span>
-                              <span className="text-gray-400 font-normal">&bull; Kuryer #K-704</span>
+                            <div className="text-xs font-bold text-[#2680eb]">
+                              {lang === 'uz' ? 'Kuryeringiz' : 'Ваш курьер'}
                             </div>
                           </div>
                         </div>
                         <div className="flex items-center space-x-1.5">
-                          <a
-                            href="https://t.me/jangoo_support_bot"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-950/50 text-[#2680eb] flex items-center justify-center"
-                            title="Kuryerga xabar"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                          </a>
-                          <a
-                            href={`tel:${order.courierPhone || '+998908887766'}`}
-                            className="w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center shadow-xs"
-                            title="Qo'ng'iroq qilish"
-                          >
-                            <Phone className="w-4 h-4" />
-                          </a>
+                          {order.courierPhone && (
+                            <a
+                              href={telLink(order.courierPhone)}
+                              className="w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center shadow-xs"
+                              title={lang === 'uz' ? "Qo'ng'iroq qilish" : 'Позвонить'}
+                            >
+                              <Phone className="w-4 h-4" />
+                            </a>
+                          )}
                         </div>
                       </div>
                     )}
 
                     {/* Direct Contact Buttons (Restaurant, Courier, Support Chat) */}
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    <div className={`grid ${order.courierPhone ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 pt-1`}>
                       <a
-                        href={`tel:${branch?.phone || '+998712008800'}`}
+                        href={telLink(branch?.phone || appSettings.supportPhone)}
                         className="py-2 px-1 rounded-xl bg-white dark:bg-app-raised border border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-300 text-xs font-bold flex items-center justify-center space-x-1 hover:bg-brand-50 transition-colors shadow-2xs truncate"
                       >
                         <Phone className="w-3 h-3 text-brand-700 dark:text-brand-400 shrink-0" />
-                        <span className="truncate">Restoran</span>
+                        <span className="truncate">{lang === 'uz' ? 'Filial' : 'Филиал'}</span>
                       </a>
 
-                      <a
-                        href="tel:+998907776655"
-                        className="py-2 px-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center space-x-1 transition-all shadow-xs active:scale-95 truncate"
-                      >
-                        <Bike className="w-3 h-3 shrink-0" />
-                        <span className="truncate">Kuryer</span>
-                      </a>
+                      {order.courierPhone && (
+                        <a
+                          href={telLink(order.courierPhone)}
+                          className="py-2 px-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center space-x-1 transition-all shadow-xs active:scale-95 truncate"
+                        >
+                          <Bike className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{lang === 'uz' ? 'Kuryer' : 'Курьер'}</span>
+                        </a>
+                      )}
 
                       <a
-                        href="https://t.me/jangoo_support_bot"
+                        href={supportTelegramUrl}
+                        onClick={(e) => { e.preventDefault(); openTelegramLink(supportTelegramUrl); }}
                         target="_blank"
                         rel="noreferrer"
                         className="py-2 px-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center justify-center space-x-1 hover:bg-indigo-100 transition-colors shadow-2xs truncate"
                       >
                         <Headphones className="w-3 h-3 text-indigo-600 shrink-0" />
-                        <span className="truncate">Yordam</span>
+                        <span className="truncate">{lang === 'uz' ? 'Yordam' : 'Помощь'}</span>
                       </a>
                     </div>
                   </div>
@@ -468,7 +473,7 @@ export const OrdersTab: React.FC = () => {
                         {qty}x {itemTitle}
                       </span>
                       <span className="font-bold text-gray-900 dark:text-white">
-                        {itemPrice.toLocaleString()} so'm
+                        {itemPrice.toLocaleString('ru-RU')} so'm
                       </span>
                     </div>
                   );
@@ -481,7 +486,7 @@ export const OrdersTab: React.FC = () => {
                   <div className="flex items-center space-x-1.5">
                     <span className="text-xs text-gray-500 dark:text-app-muted">{lang === 'uz' ? 'Jami:' : 'Итого:'} </span>
                     <span className="font-bold text-sm text-brand-700 dark:text-brand-400">
-                      {(order.total || 0).toLocaleString()} so'm
+                      {(order.total || 0).toLocaleString('ru-RU')} so'm
                     </span>
                   </div>
                   <span className="text-xs text-gray-400 font-semibold uppercase">
@@ -497,7 +502,7 @@ export const OrdersTab: React.FC = () => {
                       className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold transition-all active:scale-95 flex items-center space-x-1"
                     >
                       <Ban className="w-3.5 h-3.5" />
-                      <span>Bekor qilish</span>
+                      <span>{lang === 'uz' ? 'Bekor qilish' : 'Отменить'}</span>
                     </button>
                   )}
 
@@ -509,7 +514,7 @@ export const OrdersTab: React.FC = () => {
                       title="Oshxona tayyorlashni boshlagan, bekor qilib bo'lmaydi"
                     >
                       <Lock className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Bekor qilib bo'lmaydi</span>
+                      <span>{lang === 'uz' ? "Bekor qilib bo'lmaydi" : 'Отмена недоступна'}</span>
                     </button>
                   )}
 
@@ -570,7 +575,7 @@ export const OrdersTab: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-app-border">
               <div className="flex items-center space-x-2 text-red-600 dark:text-red-400">
                 <Ban className="w-5 h-5" />
-                <h3 className="font-black text-base text-gray-900 dark:text-white">Buyurtmani bekor qilish</h3>
+                <h3 className="font-black text-base text-gray-900 dark:text-white">{lang === 'uz' ? 'Buyurtmani bekor qilish' : 'Отмена заказа'}</h3>
               </div>
               <button
                 onClick={() => setCancellingOrder(null)}

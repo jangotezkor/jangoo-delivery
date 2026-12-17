@@ -674,7 +674,7 @@ const RestaurantDashboard: React.FC = () => {
                                   </span>
                                 </div>
                                 <span className="text-[11px] font-black text-amber-600 dark:text-amber-400 shrink-0 ml-2">
-                                  {(typeof item.totalItemPrice === 'number' ? item.totalItemPrice : ((item.product?.price ?? (item as any).price ?? 0) * (item.quantity || 1))).toLocaleString()} so'm
+                                  {(typeof item.totalItemPrice === 'number' ? item.totalItemPrice : ((item.product?.price ?? (item as any).price ?? 0) * (item.quantity || 1))).toLocaleString('ru-RU')} so'm
                                 </span>
                               </div>
                             );
@@ -686,7 +686,7 @@ const RestaurantDashboard: React.FC = () => {
                       <div className="flex items-center justify-between py-1 text-xs font-bold">
                         <span className="text-gray-500 dark:text-slate-400">Jami buyurtma:</span>
                         <span className="text-sm font-black text-emerald-700 dark:text-emerald-400">
-                          {(order.total || 0).toLocaleString()} so'm
+                          {(order.total || 0).toLocaleString('ru-RU')} so'm
                         </span>
                       </div>
                     </div>
@@ -843,7 +843,7 @@ const RestaurantDashboard: React.FC = () => {
                     <div className="truncate">
                       <h4 className="font-extrabold text-sm text-gray-900 dark:text-white truncate">{prod.titleUz}</h4>
                       <p className="text-xs font-black text-amber-600 dark:text-amber-400 mt-0.5">
-                        {prod.price.toLocaleString()} so'm
+                        {prod.price.toLocaleString('ru-RU')} so'm
                       </p>
                       
                       {/* Price adjustment delta buttons */}
@@ -901,7 +901,7 @@ const RestaurantDashboard: React.FC = () => {
                 <span>Filial Tushumi</span>
               </div>
               <span className="text-xl font-black text-emerald-700 dark:text-emerald-400 mt-1 block">
-                {restaurantStats.branchRevenue.toLocaleString()} so'm
+                {restaurantStats.branchRevenue.toLocaleString('ru-RU')} so'm
               </span>
             </div>
 

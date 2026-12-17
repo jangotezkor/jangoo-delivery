@@ -199,7 +199,11 @@ async function handleClick(request: Request, env: Env, expectedAction: 0 | 1): P
     await env.DB.prepare("UPDATE payments SET status = 'cancelled' WHERE id = ?").bind(paymentId).run();
     return reply(-9, 'Transaction cancelled');
   }
-  await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?").bind(Date.now(), paymentId).run();
+  // Conditional: a repeated "complete" call can't mark the payment (and the order) paid twice
+  const done = await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'")
+    .bind(Date.now(), paymentId)
+    .run();
+  if (!done.meta?.changes) return reply(-4, 'Already paid');
   await markOrderPaid(env, order.id);
   return reply(0, 'Success', { merchant_confirm_id: Date.now() });
 }
@@ -291,8 +295,14 @@ async function handlePayme(request: Request, env: Env): Promise<Response> {
         return err(-31008, 'Transaction timed out');
       }
       const now = Date.now();
+      // Only the call that actually moves the transaction 1 -> 2 records the payment
+      const moved = await db.prepare('UPDATE payme_transactions SET state = 2, perform_time = ? WHERE id = ? AND state = 1').bind(now, id).run();
+      if (!moved.meta?.changes) {
+        const cur = await loadTx(id);
+        if (cur && Number(cur.state) === 2) return ok({ transaction: id, perform_time: Number(cur.perform_time), state: 2 });
+        return err(-31008, 'Unable to complete operation');
+      }
       await db.batch([
-        db.prepare('UPDATE payme_transactions SET state = 2, perform_time = ? WHERE id = ?').bind(now, id),
         db.prepare(
           'INSERT OR REPLACE INTO payments (id, order_id, provider, amount, status, transaction_id, created_at, paid_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         ).bind(`payme_${id}`, tx.order_id, 'payme', Number(tx.amount) / 100, 'paid', id, Number(tx.create_time), now),

@@ -108,7 +108,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
           </div>
           <p style="margin: 4px 0 2px 0; font-size: 11px; color: #333;"><strong>Mijoz:</strong> ${order.customerName || 'Mijoz'}</p>
           <p style="margin: 0; font-size: 11px; color: #666;">${order.address}</p>
-          <p style="margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;">${order.total.toLocaleString()} so'm</p>
+          <p style="margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;">${order.total.toLocaleString('ru-RU')} so'm</p>
         </div>
       `);
     });

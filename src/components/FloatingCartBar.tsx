@@ -22,7 +22,7 @@ export const FloatingCartBar: React.FC = () => {
               {lang === 'uz' ? `Savatda ${cartCount} ta taom` : `В корзине ${cartCount} блюд`}
             </div>
             <div className="text-sm text-brand-50 font-semibold leading-tight">
-              {cartTotal.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'}
+              {cartTotal.toLocaleString('ru-RU')} {lang === 'uz' ? 'so\'m' : 'сум'}
             </div>
           </div>
         </div>

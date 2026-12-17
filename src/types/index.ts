@@ -276,6 +276,8 @@ export interface AppSettings {
   welcomeSubtitleRu?: string;
   restaurantSloganUz?: string;
   restaurantSloganRu?: string;
+  /** Filled by GET /api/settings: methods that really work right now (always includes cash). */
+  availablePaymentMethods?: string[];
 }
 
 export interface UserProfile {

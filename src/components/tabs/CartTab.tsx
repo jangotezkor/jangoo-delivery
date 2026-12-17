@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Plus, 
-  Minus, 
-  Trash2, 
-  ShoppingBag, 
-  ChevronRight, 
-  Ticket, 
-  CheckCircle2, 
-  Navigation, 
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingBag,
+  ChevronRight,
+  Ticket,
+  CheckCircle2,
+  Navigation,
   Building,
   CreditCard,
   Banknote,
@@ -17,22 +17,32 @@ import {
   Heart,
   Utensils,
   ShieldCheck,
-  Coins
+  Coins,
+  Loader2
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useTelegram, APP_COLORS } from '../../hooks/useTelegram';
 import { OrderSuccessModal } from '../OrderSuccessModal';
 import { Order, PaymentMethod } from '../../types';
+import { cashbackFor, formatSum, showAppAlert } from '../../utils/format';
+
+const PAYMENT_OPTIONS: { id: PaymentMethod; nameUz: string; nameRu: string; hintUz: string; hintRu: string }[] = [
+  { id: 'cash', nameUz: 'Naqd pul', nameRu: 'Наличные', hintUz: '', hintRu: '' },
+  { id: 'click', nameUz: 'Click', nameRu: 'Click', hintUz: "Click ilovasi orqali to'lov", hintRu: 'Оплата через приложение Click' },
+  { id: 'payme', nameUz: 'Payme', nameRu: 'Payme', hintUz: "Payme ilovasi orqali to'lov", hintRu: 'Оплата через приложение Payme' },
+  { id: 'card', nameUz: 'Karta (Uzcard/Humo)', nameRu: 'Карта (Uzcard/Humo)', hintUz: 'Uzcard / Humo, SMS tasdiqlash bilan', hintRu: 'Uzcard / Humo с SMS-подтверждением' },
+  { id: 'gpay', nameUz: 'Google Pay', nameRu: 'Google Pay', hintUz: 'Google Pay (test rejimi)', hintRu: 'Google Pay (тестовый режим)' },
+];
 
 export const CartTab: React.FC = () => {
-  const { 
-    cart, 
-    updateQuantity, 
-    removeFromCart, 
+  const {
+    cart,
+    updateQuantity,
+    removeFromCart,
     clearCart,
-    cartSubtotal, 
-    deliveryFee, 
-    discountAmount, 
+    cartSubtotal,
+    deliveryFee,
+    discountAmount,
     cartTotal,
     appliedPromo,
     applyPromoCode,
@@ -44,6 +54,7 @@ export const CartTab: React.FC = () => {
     selectedBranch,
     setIsAddressModalOpen,
     createOrder,
+    isPlacingOrder,
     addToCart,
     setActiveTab,
     isUserAuthenticated,
@@ -53,106 +64,131 @@ export const CartTab: React.FC = () => {
     appSettings,
     user,
     products,
-    lang 
+    lang
   } = useApp();
 
   const { tg, hapticImpact, hapticNotification } = useTelegram();
   // Inside Telegram the native MainButton is the checkout button; the in-page one is only for browsers.
   const usesMainButton = Boolean(tg?.MainButton && (tg as any).initData);
+  const uz = lang === 'uz';
+  const som = uz ? "so'm" : 'сум';
 
   const [promoInput, setPromoInput] = useState('');
-  const [promoError, setPromoError] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<PaymentMethod>('cash');
   const [orderComment, setOrderComment] = useState('');
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
 
-  // Uzum Tezkor & Yandex Eats Features
   const [courierTip, setCourierTip] = useState<number>(0);
   const [useCoins, setUseCoins] = useState<boolean>(false);
   const [cutleryNeeded, setCutleryNeeded] = useState<boolean>(true);
   const [leaveAtDoor, setLeaveAtDoor] = useState<boolean>(false);
 
-  // Dynamic recommendations to upsell from active catalog in D1
+  const isPickup = deliveryType === 'pickup';
+  const effectiveTip = isPickup ? 0 : courierTip;
+
+  // Only payment methods the server reports as configured (cash always works)
+  const available = appSettings.availablePaymentMethods && appSettings.availablePaymentMethods.length > 0
+    ? appSettings.availablePaymentMethods
+    : ['cash'];
+  const paymentOptions = PAYMENT_OPTIONS.filter(p => available.includes(p.id));
+  const availableKey = available.join(',');
+  useEffect(() => {
+    if (!availableKey.split(',').includes(selectedPayment)) setSelectedPayment('cash');
+  }, [availableKey, selectedPayment]);
+
   const upsellProducts = products
     .filter(p => (p.categoryId === 'gazaklar' || p.categoryId === 'ichimliklar') && p.inStock !== false)
     .slice(0, 4);
 
-  // Free delivery calculations
   const freeThreshold = appSettings.freeDeliveryThreshold || 120000;
   const diffToFree = Math.max(0, freeThreshold - cartSubtotal);
   const freeProgress = Math.min(100, Math.round((cartSubtotal / freeThreshold) * 100));
 
-  // J-Coins discount calculation
-  const maxCoinsDiscount = Math.min(user.coins || 0, 10000, Math.floor(cartSubtotal * 0.3));
+  // J-Coins: only for signed-in users; the server checks the real balance again (same limits).
+  const canUseCoins = isUserAuthenticated && (user.coins || 0) > 0;
+  const maxCoinsDiscount = canUseCoins ? Math.min(user.coins || 0, 10000, Math.floor(cartSubtotal * 0.3)) : 0;
   const coinsDiscount = useCoins ? maxCoinsDiscount : 0;
 
-  // Final adjusted total
-  const adjustedTotal = Math.max(0, cartTotal - coinsDiscount + courierTip);
+  const adjustedTotal = Math.max(0, cartTotal - coinsDiscount + effectiveTip);
+  const cashbackPercent = appSettings.cashbackPercent ?? 5;
+  const expectedCashback = cashbackFor(cartSubtotal, discountAmount + coinsDiscount, cashbackPercent);
 
-  const handleApplyPromo = () => {
-    if (!promoInput.trim()) return;
-    const success = applyPromoCode(promoInput);
-    if (success) {
-      setPromoError(false);
+  const handleApplyPromo = (code = promoInput) => {
+    if (!code.trim()) return;
+    const result = applyPromoCode(code);
+    if (result.ok) {
+      setPromoError(null);
       setPromoInput('');
       hapticNotification('success');
     } else {
-      setPromoError(true);
+      setPromoError(
+        result.reason === 'minimum'
+          ? (uz ? `Minimal buyurtma summasi: ${formatSum(result.minOrderAmount)} so'm` : `Минимальная сумма заказа: ${formatSum(result.minOrderAmount)} сум`)
+          : (uz ? "Bunday promokod yo'q yoki muddati tugagan" : 'Такого промокода нет или срок его действия истёк')
+      );
       hapticNotification('error');
     }
   };
 
-  const handleCheckout = useCallback(() => {
+  const busyRef = useRef(false);
+
+  const handleCheckout = useCallback(async () => {
+    if (busyRef.current || isPlacingOrder) return; // double tap / second MainButton press
     hapticImpact('heavy');
-    // Orders require a verified phone number (login code via the Telegram bot)
     if (!isUserAuthenticated) {
       hapticNotification('warning');
       setIsAuthModalOpen(true);
       return;
     }
-    try { tg?.MainButton?.hide(); } catch {}
-    
-    // Build comprehensive note including courier instructions
-    let fullComment = orderComment.trim();
-    if (leaveAtDoor) fullComment += (fullComment ? ' | ' : '') + "Eshik oldida qoldiring (aloqasiz)";
-    if (!cutleryNeeded) fullComment += (fullComment ? ' | ' : '') + "Asbob-anjomlar kerak emas (Eco)";
-    if (courierTip > 0) fullComment += (fullComment ? ' | ' : '') + `Choypuli: ${courierTip.toLocaleString()} so'm`;
-    if (useCoins && coinsDiscount > 0) fullComment += (fullComment ? ' | ' : '') + `J-Coins ishlatildi: -${coinsDiscount.toLocaleString()} so'm`;
-
-    const order = createOrder(
-      selectedPayment, 
-      fullComment, 
-      adjustedTotal, 
-      useCoins ? coinsDiscount : 0
-    );
-
-    if (selectedPayment === 'cash') {
-      setLastCreatedOrder(order);
-    } else {
-      setActiveOrderForPayment({
-        ...order,
-        total: adjustedTotal
-      });
-      setIsPaymentModalOpen(true);
+    if (!isPickup && !selectedAddress.trim()) {
+      hapticNotification('warning');
+      showAppAlert(uz ? 'Yetkazish manzilini tanlang' : 'Укажите адрес доставки');
+      setIsAddressModalOpen(true);
+      return;
     }
-    // No tg.sendData here: it closes the Mini App, and the server already notifies the customer via the bot.
+    const minOrder = Number(appSettings.minOrderAmount) || 0;
+    if (minOrder > 0 && cartSubtotal < minOrder) {
+      hapticNotification('warning');
+      showAppAlert(uz ? `Minimal buyurtma: ${formatSum(minOrder)} so'm` : `Минимальный заказ: ${formatSum(minOrder)} сум`);
+      return;
+    }
+
+    busyRef.current = true;
+    try { (tg?.MainButton as any)?.showProgress?.(false); (tg?.MainButton as any)?.disable?.(); } catch {}
+
+    let fullComment = orderComment.trim();
+    if (!isPickup && leaveAtDoor) fullComment += (fullComment ? ' | ' : '') + 'Eshik oldida qoldiring (aloqasiz)';
+    if (!cutleryNeeded) fullComment += (fullComment ? ' | ' : '') + 'Asbob-anjomlar kerak emas';
+    if (effectiveTip > 0) fullComment += (fullComment ? ' | ' : '') + `Choypuli: ${formatSum(effectiveTip)} so'm`;
+    if (useCoins && coinsDiscount > 0) fullComment += (fullComment ? ' | ' : '') + `J-Coins ishlatildi: -${formatSum(coinsDiscount)} so'm`;
+
+    try {
+      const result = await createOrder(selectedPayment, fullComment, adjustedTotal, useCoins ? coinsDiscount : 0);
+      if (!result.ok) {
+        if (!result.busy && result.error) {
+          hapticNotification('error');
+          showAppAlert(result.error);
+        }
+        return;
+      }
+      setUseCoins(false);
+      setCourierTip(0);
+      setOrderComment('');
+      if (selectedPayment === 'cash') {
+        setLastCreatedOrder(result.order);
+      } else {
+        setActiveOrderForPayment(result.order);
+        setIsPaymentModalOpen(true);
+      }
+    } finally {
+      busyRef.current = false;
+      try { (tg?.MainButton as any)?.hideProgress?.(); (tg?.MainButton as any)?.enable?.(); } catch {}
+    }
   }, [
-    hapticImpact,
-    tg,
-    orderComment,
-    leaveAtDoor,
-    cutleryNeeded,
-    courierTip,
-    useCoins,
-    coinsDiscount,
-    createOrder,
-    selectedPayment,
-    adjustedTotal,
-    setActiveOrderForPayment,
-    setIsPaymentModalOpen,
-    isUserAuthenticated,
-    setIsAuthModalOpen,
-    hapticNotification
+    isPlacingOrder, hapticImpact, hapticNotification, isUserAuthenticated, setIsAuthModalOpen, isPickup, selectedAddress, uz,
+    setIsAddressModalOpen, appSettings.minOrderAmount, cartSubtotal, tg, orderComment, leaveAtDoor, cutleryNeeded, effectiveTip,
+    useCoins, coinsDiscount, createOrder, selectedPayment, adjustedTotal, setActiveOrderForPayment, setIsPaymentModalOpen
   ]);
 
   // Synchronize Telegram native MainButton
@@ -165,9 +201,9 @@ export const CartTab: React.FC = () => {
     }
 
     try {
-      const buttonText = lang === 'uz'
-        ? `BUYURTMA BERISH — ${adjustedTotal.toLocaleString()} SO'M`
-        : `ОФОРМИТЬ ЗАКАЗ — ${adjustedTotal.toLocaleString()} СУМ`;
+      const buttonText = uz
+        ? `BUYURTMA BERISH — ${formatSum(adjustedTotal)} SO'M`
+        : `ОФОРМИТЬ ЗАКАЗ — ${formatSum(adjustedTotal)} СУМ`;
 
       tg.MainButton.setText(buttonText);
       (tg.MainButton as any).setParams?.({ color: APP_COLORS.primaryStrong, text_color: '#ffffff' });
@@ -181,7 +217,7 @@ export const CartTab: React.FC = () => {
         } catch {}
       };
     } catch {}
-  }, [tg, usesMainButton, cart.length, adjustedTotal, lang, lastCreatedOrder, handleCheckout]);
+  }, [tg, usesMainButton, cart.length, adjustedTotal, uz, lastCreatedOrder, handleCheckout]);
 
   if (cart.length === 0) {
     return (
@@ -190,24 +226,24 @@ export const CartTab: React.FC = () => {
           <ShoppingBag className="w-12 h-12" />
         </div>
         <h3 className="text-xl font-black text-gray-900 dark:text-white leading-snug">
-          {lang === 'uz' ? 'Savatingiz bo\'sh' : 'Ваша корзина пуста'}
+          {uz ? "Savatingiz bo'sh" : 'Ваша корзина пуста'}
         </h3>
         <p className="text-xs text-gray-500 dark:text-app-muted mt-1 max-w-xs leading-relaxed">
-          {lang === 'uz' 
-            ? 'Menyudan xohlagan lazzatli taomlarni tanlab, buyurtma bering!' 
+          {uz
+            ? 'Menyudan xohlagan taomlaringizni tanlab, buyurtma bering!'
             : 'Выберите вкусные блюда из меню и оформите заказ!'}
         </p>
         <button
           onClick={() => setActiveTab('menu')}
           className="mt-6 px-6 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-95 transition-all text-white font-extrabold text-xs shadow-md shadow-brand-700/20"
         >
-          {lang === 'uz' ? 'Menyuga o\'tish' : 'В меню'}
+          {uz ? "Menyuga o'tish" : 'В меню'}
         </button>
 
         {lastCreatedOrder && (
-          <OrderSuccessModal 
-            order={lastCreatedOrder} 
-            onClose={() => setLastCreatedOrder(null)} 
+          <OrderSuccessModal
+            order={lastCreatedOrder}
+            onClose={() => setLastCreatedOrder(null)}
           />
         )}
       </div>
@@ -216,111 +252,121 @@ export const CartTab: React.FC = () => {
 
   return (
     <div className="pb-36 p-4 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
-      {/* Header with Clear button */}
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-gray-900 dark:text-white">
-          {lang === 'uz' ? 'Savat' : 'Корзина'}
+          {uz ? 'Savat' : 'Корзина'}
         </h2>
         <button
           onClick={clearCart}
-          className="text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 flex items-center space-x-1"
+          disabled={isPlacingOrder}
+          className="text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 flex items-center space-x-1 disabled:opacity-40"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span>{lang === 'uz' ? 'Tozalash' : 'Очистить'}</span>
+          <span>{uz ? 'Tozalash' : 'Очистить'}</span>
         </button>
       </div>
 
-      {/* 1. Uzum Tezkor / Yandex Eats Free Delivery Progress Bar */}
-      <div className="p-3.5 rounded-2xl bg-white dark:bg-app-surface border border-gray-100 dark:border-app-border shadow-xs space-y-2 transition-colors">
-        <div className="flex items-center justify-between text-xs font-bold">
-          <div className="flex items-center space-x-2">
-            <Truck className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
-            <span className="text-gray-800 dark:text-app-text">
-              {diffToFree === 0 ? (
-                <span className="text-brand-700 dark:text-brand-400 font-black">
-                  🎉 Tabriklaymiz! Siz uchun yetkazib berish BEPUL!
-                </span>
-              ) : (
-                <span>
-                  Yetkazish bepul bo'lishi uchun yana <span className="text-brand-700 dark:text-brand-400 font-black">{diffToFree.toLocaleString()} so'm</span> qo'shing
-                </span>
-              )}
+      {/* Free delivery progress (delivery only) */}
+      {!isPickup && (
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-app-surface border border-gray-100 dark:border-app-border shadow-xs space-y-2 transition-colors">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <div className="flex items-center space-x-2">
+              <Truck className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
+              <span className="text-gray-800 dark:text-app-text">
+                {diffToFree === 0 ? (
+                  <span className="text-brand-700 dark:text-brand-400 font-black">
+                    {uz ? '🎉 Yetkazib berish siz uchun BEPUL!' : '🎉 Доставка для вас БЕСПЛАТНО!'}
+                  </span>
+                ) : uz ? (
+                  <span>
+                    Yetkazish bepul bo'lishi uchun yana <span className="text-brand-700 dark:text-brand-400 font-black">{formatSum(diffToFree)} so'm</span> qo'shing
+                  </span>
+                ) : (
+                  <span>
+                    Добавьте ещё <span className="text-brand-700 dark:text-brand-400 font-black">{formatSum(diffToFree)} сум</span> для бесплатной доставки
+                  </span>
+                )}
+              </span>
+            </div>
+            <span className="text-brand-700 dark:text-brand-400 font-bold text-xs shrink-0">
+              {freeProgress}%
             </span>
           </div>
-          <span className="text-brand-700 dark:text-brand-400 font-bold text-xs shrink-0">
-            {freeProgress}%
-          </span>
+          <div className="w-full h-2 rounded-full bg-gray-100 dark:bg-app-raised overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-brand-500 via-teal-500 to-green-500 rounded-full transition-all duration-500"
+              style={{ width: `${freeProgress}%` }}
+            />
+          </div>
         </div>
-        <div className="w-full h-2 rounded-full bg-gray-100 dark:bg-app-raised overflow-hidden">
-          <div 
-            className="h-full bg-gradient-to-r from-brand-500 via-teal-500 to-green-500 rounded-full transition-all duration-500"
-            style={{ width: `${freeProgress}%` }}
-          />
-        </div>
-      </div>
+      )}
 
-      {/* Optional Auth Bonus Banner */}
+      {/* Sign-in banner */}
       {!isUserAuthenticated && (
-        <div 
+        <div
           onClick={() => setIsAuthModalOpen(true)}
           className="p-3 bg-gradient-to-r from-brand-600 to-green-700 text-white rounded-2xl flex items-center justify-between cursor-pointer shadow-sm hover:opacity-95 transition-all"
         >
           <div className="flex items-center space-x-2">
             <span className="text-base">🎁</span>
             <div>
-              <p className="text-xs font-bold">Ro'yxatdan o'ting va +10 000 so'm oling</p>
-              <p className="text-xs text-brand-100">Keshbek va chegirmalar avtomatik ulanadi</p>
+              <p className="text-xs font-bold">{uz ? "Kiring va +10 000 J-Coins sovg'a oling" : 'Войдите и получите +10 000 J-Coins'}</p>
+              <p className="text-xs text-brand-100">{uz ? 'Buyurtma berish uchun telefon raqam kerak' : 'Для заказа нужен номер телефона'}</p>
             </div>
           </div>
-          <span className="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-xl">Kirish &rarr;</span>
+          <span className="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-xl shrink-0">{uz ? 'Kirish →' : 'Войти →'}</span>
         </div>
       )}
 
-      {/* Cart Items List */}
+      {/* Cart items */}
       <div className="space-y-2.5">
         {cart.map((item) => (
           <div
             key={item.cartItemId}
             className="p-3 bg-white dark:bg-app-surface rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex items-center justify-between transition-colors"
           >
-            {/* Image & Title */}
-            <div className="flex items-center space-x-3 truncate">
+            <div className="flex items-center space-x-3 min-w-0">
               <img
                 src={item.product.image}
                 alt={item.product.titleUz}
                 className="w-16 h-16 rounded-xl object-cover shrink-0 bg-gray-50 dark:bg-app-raised"
               />
-              <div className="truncate">
+              <div className="min-w-0">
                 <h4 className="font-extrabold text-sm text-gray-900 dark:text-white leading-snug truncate">
-                  {lang === 'uz' ? item.product.titleUz : item.product.titleRu}
+                  {uz ? item.product.titleUz : item.product.titleRu}
                 </h4>
-                
-                {/* Size & Addon tags */}
+
                 <div className="text-xs text-gray-500 dark:text-app-muted space-y-0.5 mt-0.5">
                   {item.selectedSize && (
                     <span className="text-brand-700 dark:text-brand-400 font-semibold block">
-                      {lang === 'uz' ? item.selectedSize.nameUz : item.selectedSize.nameRu}
+                      {uz ? item.selectedSize.nameUz : item.selectedSize.nameRu}
                     </span>
                   )}
                   {item.selectedAddons.length > 0 && (
                     <span className="truncate block text-gray-400 dark:text-gray-400">
-                      +{item.selectedAddons.map(a => lang === 'uz' ? a.nameUz : a.nameRu).join(', ')}
+                      +{item.selectedAddons.map(a => uz ? a.nameUz : a.nameRu).join(', ')}
+                    </span>
+                  )}
+                  {item.remarks && (
+                    <span className="block italic text-amber-700 dark:text-amber-400 truncate">
+                      📝 {item.remarks}
                     </span>
                   )}
                 </div>
 
                 <div className="font-bold text-xs text-gray-900 dark:text-white mt-1">
-                  {item.totalItemPrice.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'}
+                  {formatSum(item.totalItemPrice)} {som}
                 </div>
               </div>
             </div>
 
-            {/* Stepper & Remove */}
             <div className="flex items-center space-x-2 shrink-0 ml-2">
               <div className="flex items-center space-x-1.5 bg-gray-100 dark:bg-app-raised rounded-xl p-1">
                 <button
                   onClick={() => updateQuantity(item.cartItemId, -1)}
-                  className="w-6 h-6 rounded-lg bg-white dark:bg-app-hover text-gray-700 dark:text-app-text shadow-2xs flex items-center justify-center active:scale-90"
+                  disabled={isPlacingOrder}
+                  aria-label={uz ? 'Kamaytirish' : 'Меньше'}
+                  className="w-6 h-6 rounded-lg bg-white dark:bg-app-hover text-gray-700 dark:text-app-text shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
@@ -329,7 +375,9 @@ export const CartTab: React.FC = () => {
                 </span>
                 <button
                   onClick={() => updateQuantity(item.cartItemId, 1)}
-                  className="w-6 h-6 rounded-lg bg-brand-600 text-white shadow-2xs flex items-center justify-center active:scale-90"
+                  disabled={isPlacingOrder}
+                  aria-label={uz ? "Ko'paytirish" : 'Больше'}
+                  className="w-6 h-6 rounded-lg bg-brand-600 text-white shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -337,7 +385,9 @@ export const CartTab: React.FC = () => {
 
               <button
                 onClick={() => removeFromCart(item.cartItemId)}
-                className="w-7 h-7 rounded-xl text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 flex items-center justify-center transition-colors"
+                disabled={isPlacingOrder}
+                aria-label={uz ? "O'chirish" : 'Удалить'}
+                className="w-7 h-7 rounded-xl text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 flex items-center justify-center transition-colors disabled:opacity-40"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -346,44 +396,47 @@ export const CartTab: React.FC = () => {
         ))}
       </div>
 
-      {/* Upsell Drinks & Snacks */}
-      <div className="pt-2">
-        <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
-          {lang === 'uz' ? 'Sous yoki ichimlik qo\'shishni xohlaysizmi?' : 'Добавить соус или напиток?'}
-        </label>
-        <div className="flex space-x-2.5 overflow-x-auto no-scrollbar pb-1">
-          {upsellProducts.map((p) => (
-            <div
-              key={p.id}
-              className="w-36 shrink-0 bg-white dark:bg-app-surface p-2.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex flex-col justify-between transition-colors"
-            >
-              <div className="w-full h-20 rounded-xl overflow-hidden bg-gray-50 dark:bg-app-raised mb-2">
-                <img src={p.image} alt={p.titleUz} className="w-full h-full object-cover" />
+      {/* Upsell snacks & drinks */}
+      {upsellProducts.length > 0 && (
+        <div className="pt-2">
+          <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
+            {uz ? "Gazak yoki ichimlik qo'shasizmi?" : 'Добавить закуску или напиток?'}
+          </label>
+          <div className="flex space-x-2.5 overflow-x-auto no-scrollbar pb-1">
+            {upsellProducts.map((p) => (
+              <div
+                key={p.id}
+                className="w-36 shrink-0 bg-white dark:bg-app-surface p-2.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex flex-col justify-between transition-colors"
+              >
+                <div className="w-full h-20 rounded-xl overflow-hidden bg-gray-50 dark:bg-app-raised mb-2">
+                  <img src={p.image} alt={p.titleUz} className="w-full h-full object-cover" />
+                </div>
+                <h5 className="font-bold text-xs text-gray-900 dark:text-white truncate">
+                  {uz ? p.titleUz : p.titleRu}
+                </h5>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
+                    {formatSum(p.price)} {som}
+                  </span>
+                  <button
+                    onClick={() => addToCart(p)}
+                    aria-label={uz ? "Qo'shish" : 'Добавить'}
+                    className="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center active:scale-90"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
-              <h5 className="font-bold text-xs text-gray-900 dark:text-white truncate">
-                {lang === 'uz' ? p.titleUz : p.titleRu}
-              </h5>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
-                  {p.price.toLocaleString()} so'm
-                </span>
-                <button
-                  onClick={() => addToCart(p)}
-                  className="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center active:scale-90"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Promo Code Input */}
+      {/* Promo code */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2 transition-colors">
         <div className="flex items-center space-x-2 text-xs font-bold text-gray-800 dark:text-white">
           <Ticket className="w-4 h-4 text-brand-700 dark:text-brand-400" />
-          <span>{lang === 'uz' ? 'Promokod' : 'Промокод'}</span>
+          <span>{uz ? 'Promokod' : 'Промокод'}</span>
         </div>
 
         {appliedPromo ? (
@@ -393,7 +446,7 @@ export const CartTab: React.FC = () => {
               <div>
                 <span className="text-xs font-bold text-brand-800 dark:text-brand-300">{appliedPromo.code}</span>
                 <span className="text-xs text-brand-700 dark:text-brand-400 ml-1.5 font-bold">
-                  ({appliedPromo.discountPercent ? `-${appliedPromo.discountPercent}%` : `-${(appliedPromo.discountFixed || 0).toLocaleString()} so'm`})
+                  ({appliedPromo.discountPercent ? `-${appliedPromo.discountPercent}%` : `-${formatSum(appliedPromo.discountFixed || 0)} ${som}`})
                 </span>
               </div>
             </div>
@@ -401,7 +454,7 @@ export const CartTab: React.FC = () => {
               onClick={removePromoCode}
               className="text-xs font-bold text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
             >
-              {lang === 'uz' ? 'O\'chirish' : 'Удалить'}
+              {uz ? "O'chirish" : 'Удалить'}
             </button>
           </div>
         ) : (
@@ -410,56 +463,50 @@ export const CartTab: React.FC = () => {
               <input
                 type="text"
                 value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                placeholder="JANGOO10"
-                className="flex-1 px-3 py-2 bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border text-gray-900 dark:text-white rounded-xl text-xs font-bold uppercase focus:outline-hidden focus:border-brand-500"
+                onChange={(e) => { setPromoInput(e.target.value.toUpperCase()); setPromoError(null); }}
+                placeholder={uz ? 'PROMOKOD' : 'ПРОМОКОД'}
+                className="flex-1 min-w-0 px-3 py-2 bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border text-gray-900 dark:text-white rounded-xl text-xs font-bold uppercase focus:outline-hidden focus:border-brand-500"
               />
               <button
-                onClick={handleApplyPromo}
-                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 active:scale-95 transition-all text-white font-bold text-xs rounded-xl"
+                onClick={() => handleApplyPromo()}
+                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 active:scale-95 transition-all text-white font-bold text-xs rounded-xl shrink-0"
               >
-                {lang === 'uz' ? 'Qo\'llash' : 'Применить'}
+                {uz ? "Qo'llash" : 'Применить'}
               </button>
             </div>
 
-            {/* Quick Promo Chips */}
             {promoCodes && promoCodes.filter(p => p.isActive).length > 0 && (
               <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar pt-1">
-                <span className="text-xs text-gray-400 dark:text-gray-400 shrink-0">Ommabop:</span>
+                <span className="text-xs text-gray-400 dark:text-gray-400 shrink-0">{uz ? 'Ommabop:' : 'Популярные:'}</span>
                 {promoCodes.filter(p => p.isActive).slice(0, 3).map(p => (
                   <button
                     key={p.id}
-                    onClick={() => {
-                      setPromoInput(p.code);
-                      applyPromoCode(p.code);
-                    }}
+                    onClick={() => { setPromoInput(p.code); handleApplyPromo(p.code); }}
                     className="px-2 py-0.5 rounded-lg bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-400 border border-brand-200 dark:border-brand-800 text-xs font-bold shrink-0 hover:bg-brand-100 dark:hover:bg-brand-900/60"
                   >
-                    🏷️ {p.code} ({p.discountType === 'percentage' ? `${p.discountValue}%` : `${p.discountValue.toLocaleString()} so'm`})
+                    🏷️ {p.code} ({p.discountType === 'percentage' ? `${p.discountValue}%` : `${formatSum(p.discountValue)} ${som}`})
                   </button>
                 ))}
               </div>
             )}
           </div>
         )}
-        {promoError && (
-          <p className="text-xs font-semibold text-red-500 dark:text-red-400">
-            {lang === 'uz' ? 'Noto\'g\'ri promokod yoki minimal summa yetarli emas' : 'Неверный промокод'}
-          </p>
+        {promoError && !appliedPromo && (
+          <p className="text-xs font-semibold text-red-500 dark:text-red-400">{promoError}</p>
         )}
       </div>
 
-      {/* Delivery / Pickup Address Confirmation */}
+      {/* Delivery / pickup */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-3 transition-colors">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider">
-            {lang === 'uz' ? 'Qabul qilish usuli' : 'Способ доставки'}
+            {uz ? 'Qabul qilish usuli' : 'Способ получения'}
           </span>
           <button
             onClick={() => setIsAddressModalOpen(true)}
             className="text-xs font-bold text-brand-700 dark:text-brand-400 flex items-center space-x-0.5"
           >
-            <span>{lang === 'uz' ? 'O\'zgartirish' : 'Изменить'}</span>
+            <span>{uz ? "O'zgartirish" : 'Изменить'}</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -468,85 +515,54 @@ export const CartTab: React.FC = () => {
           <button
             onClick={() => setDeliveryType('delivery')}
             className={`flex-1 py-2 rounded-lg font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
-              deliveryType === 'delivery'
+              !isPickup
                 ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs'
                 : 'text-gray-500 dark:text-app-muted'
             }`}
           >
             <Navigation className="w-3.5 h-3.5" />
-            <span>{lang === 'uz' ? 'Yetkazish' : 'Доставка'}</span>
+            <span>{uz ? 'Yetkazish' : 'Доставка'}</span>
           </button>
           <button
             onClick={() => setDeliveryType('pickup')}
             className={`flex-1 py-2 rounded-lg font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
-              deliveryType === 'pickup'
+              isPickup
                 ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs'
                 : 'text-gray-500 dark:text-app-muted'
             }`}
           >
             <Building className="w-3.5 h-3.5" />
-            <span>{lang === 'uz' ? 'Olib ketish' : 'Самовывоз'}</span>
+            <span>{uz ? 'Olib ketish' : 'Самовывоз'}</span>
           </button>
         </div>
 
-        <div className="text-xs text-gray-800 dark:text-app-text bg-gray-50 dark:bg-app-raised/80 p-2.5 rounded-xl border border-gray-100 dark:border-app-border">
-          <p className="font-extrabold text-gray-900 dark:text-white">
-            {deliveryType === 'delivery' ? selectedAddress : selectedBranch.nameUz}
+        <div
+          onClick={() => setIsAddressModalOpen(true)}
+          className="text-xs text-gray-800 dark:text-app-text bg-gray-50 dark:bg-app-raised/80 p-2.5 rounded-xl border border-gray-100 dark:border-app-border cursor-pointer"
+        >
+          <p className={`font-extrabold ${!isPickup && !selectedAddress ? 'text-red-500' : 'text-gray-900 dark:text-white'}`}>
+            {isPickup
+              ? (uz ? selectedBranch.nameUz : selectedBranch.nameRu)
+              : selectedAddress || (uz ? 'Manzilni tanlang' : 'Выберите адрес')}
           </p>
           <p className="text-xs text-brand-700 dark:text-brand-400 font-semibold mt-0.5">
-            {deliveryType === 'delivery' ? '⏱ 30 daqiqada yetkazamiz' : `⏱ ${selectedBranch.distance} • ${selectedBranch.workHours}`}
+            {!isPickup
+              ? `⏱ ${uz ? appSettings.deliveryNoticeUz : appSettings.deliveryNoticeRu}`
+              : `⏱ ${selectedBranch.workHours}`}
           </p>
         </div>
       </div>
 
-      {/* Payment Method Selector */}
-      {/* Payment System Selection */}
+      {/* Payment method: only configured ones */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2.5">
         <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-          {lang === 'uz' ? 'To\'lov turi' : 'Способ оплаты'}
+          {uz ? "To'lov turi" : 'Способ оплаты'}
         </label>
 
-        {/* Priority 1-Tap Google Pay / Apple Pay */}
-        <div 
-          onClick={() => setSelectedPayment('gpay')}
-          className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
-            selectedPayment === 'gpay'
-              ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200 ring-2 ring-amber-400 shadow-xs'
-              : 'border-amber-200 dark:border-amber-800/40 bg-amber-50/30 dark:bg-app-raised/60 hover:bg-amber-50/50 text-gray-800 dark:text-gray-200'
-          }`}
-        >
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 text-white flex items-center justify-center font-black shadow-sm">
-              <Zap className="w-5 h-5 fill-white" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-extrabold text-xs">Google Pay / Apple Pay</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[9px] font-black uppercase tracking-wide">
-                  1-bosishda to'lash
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-app-muted">
-                Kartani kiritish shart emas, barmoq izi yoki Face ID bilan to'lang
-              </p>
-            </div>
-          </div>
-          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedPayment === 'gpay' ? 'border-amber-500 bg-amber-500' : 'border-gray-300 dark:border-app-border'}`}>
-            {selectedPayment === 'gpay' && <div className="w-2 h-2 rounded-full bg-white" />}
-          </div>
-        </div>
-
-        {/* Other Local Payment Options */}
         <div className="grid grid-cols-2 gap-2">
-          {[
-            { id: 'click' as const, name: 'Click Up', icon: CreditCard, color: 'text-blue-500' },
-            { id: 'payme' as const, name: 'Payme', icon: CreditCard, color: 'text-teal-500' },
-            { id: 'paynet' as const, name: 'Paynet', icon: CreditCard, color: 'text-purple-600' },
-            { id: 'card' as const, name: 'Karta (Uzcard/Humo)', icon: CreditCard, color: 'text-indigo-500' },
-            { id: 'cash' as const, name: lang === 'uz' ? 'Naqd pul' : 'Наличные', icon: Banknote, color: 'text-brand-700 dark:text-brand-400' },
-          ].map((item) => {
+          {paymentOptions.map((item) => {
             const isSelected = selectedPayment === item.id;
-            const Icon = item.icon;
+            const Icon = item.id === 'cash' ? Banknote : item.id === 'gpay' ? Zap : CreditCard;
             return (
               <button
                 key={item.id}
@@ -557,31 +573,29 @@ export const CartTab: React.FC = () => {
                     : 'border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised text-gray-700 dark:text-gray-300 font-medium'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${item.color}`} />
-                <span className="text-xs">{item.name}</span>
+                <Icon className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+                <span className="text-xs">{uz ? item.nameUz : item.nameRu}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Selected Payment System Description Banner */}
-        <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-app-raised/80 border border-gray-100 dark:border-app-border flex items-center justify-between text-xs">
-          <span className="font-semibold text-gray-800 dark:text-app-text">
-            {selectedPayment === 'gpay' && '⚡ Google Pay: Face ID / Barmoq izi bilan 1 bosishda to\'lov'}
-            {selectedPayment === 'click' && '🔵 Click Up: Click ilovasi, QR-kod yoki veb-shlyuz'}
-            {selectedPayment === 'payme' && '🟢 Payme: Payme ilovasi, QR-kod va keshbek'}
-            {selectedPayment === 'paynet' && '🟣 Paynet: Paynet terminallari yoki mobil to\'lov'}
-            {selectedPayment === 'card' && '💳 Karta: Uzcard / Humo SMS tasdiqlash bilan'}
-            {selectedPayment === 'cash' && '💵 Naqd pul: Kuryer taomni topshirganda'}
-          </span>
-          <span className="text-xs font-bold text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50 px-2 py-0.5 rounded-md border border-brand-200 dark:border-brand-800">
-            Tayyor ✓
-          </span>
+        <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-app-raised/80 border border-gray-100 dark:border-app-border text-xs font-semibold text-gray-800 dark:text-app-text">
+          {selectedPayment === 'cash'
+            ? (isPickup
+              ? (uz ? '💵 Naqd pul: filialda olishda' : '💵 Наличные: при получении в филиале')
+              : (uz ? '💵 Naqd pul: kuryer taomni topshirganda' : '💵 Наличные: курьеру при получении'))
+            : (uz ? paymentOptions.find(p => p.id === selectedPayment)?.hintUz : paymentOptions.find(p => p.id === selectedPayment)?.hintRu)}
+          {paymentOptions.length === 1 && (
+            <span className="block mt-1 text-gray-500 dark:text-app-muted font-medium">
+              {uz ? "Onlayn to'lov tez orada qo'shiladi." : 'Онлайн-оплата скоро появится.'}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* J-Coins Gamified Redemption (Uzum Tezkor / EVOS style) */}
-      {user.coins > 0 && (
+      {/* J-Coins (signed-in users only) */}
+      {canUseCoins && maxCoinsDiscount > 0 && (
         <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900/40 shadow-xs space-y-2.5 transition-colors">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
@@ -590,205 +604,199 @@ export const CartTab: React.FC = () => {
               </div>
               <div>
                 <div className="text-xs font-bold text-gray-900 dark:text-white flex items-center space-x-1.5">
-                  <span>JanGO Coin Chegirmasi</span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
-                    🪙 {user.coins.toLocaleString()} J
+                  <span>{uz ? 'J-Coins chegirmasi' : 'Скидка J-Coins'}</span>
+                  <span className="px-1.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
+                    🪙 {formatSum(user.coins)}
                   </span>
                 </div>
                 <div className="text-xs text-gray-500 dark:text-app-muted">
-                  Ushbu buyurtmada {maxCoinsDiscount.toLocaleString()} so'mgacha sarflashingiz mumkin
+                  {uz
+                    ? `Bu buyurtmada ${formatSum(maxCoinsDiscount)} so'mgacha (taomlar summasining 30%)`
+                    : `В этом заказе до ${formatSum(maxCoinsDiscount)} сум (30% стоимости блюд)`}
                 </div>
               </div>
             </div>
             {useCoins && (
               <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
-                -{coinsDiscount.toLocaleString()} so'm
+                -{formatSum(coinsDiscount)} {som}
               </span>
             )}
           </div>
 
-          {/* Quick Coin Buttons */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setUseCoins(!useCoins)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1 ${
-                useCoins
-                  ? 'bg-brand-600 text-white shadow-xs'
-                  : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
-              }`}
-            >
-              <span>{useCoins ? "✓ Qo'llandi" : `🪙 ${Math.min(5000, maxCoinsDiscount).toLocaleString()} J sarflash`}</span>
-            </button>
-            {user.coins > 5000 && maxCoinsDiscount > 5000 && (
+          <button
+            type="button"
+            onClick={() => setUseCoins(!useCoins)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+              useCoins ? 'bg-brand-600 text-white shadow-xs' : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
+            }`}
+          >
+            {useCoins
+              ? (uz ? "✓ Qo'llandi (bekor qilish)" : '✓ Применено (отменить)')
+              : (uz ? `🪙 ${formatSum(maxCoinsDiscount)} J-Coins ishlatish` : `🪙 Списать ${formatSum(maxCoinsDiscount)} J-Coins`)}
+          </button>
+        </div>
+      )}
+
+      {/* Courier tip (delivery only) */}
+      {!isPickup && (
+        <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2.5 transition-colors">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-800 dark:text-white">
+              <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+              <span>{uz ? 'Kuryerga choypuli (ixtiyoriy)' : 'Чаевые курьеру (по желанию)'}</span>
+            </div>
+            {courierTip > 0 && (
+              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                +{formatSum(courierTip)} {som}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 dark:text-app-muted leading-tight">
+            {uz ? "Choypuli to'liq kuryerga beriladi" : 'Чаевые полностью получает курьер'}
+          </p>
+          <div className="grid grid-cols-5 gap-1.5">
+            {[0, 3000, 5000, 10000, 15000].map(tip => (
               <button
+                key={tip}
                 type="button"
-                onClick={() => setUseCoins(true)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                  useCoins
-                    ? 'border-brand-300 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300'
-                    : 'border-gray-200 dark:border-app-border text-gray-700 dark:text-app-muted hover:bg-gray-100 dark:hover:bg-app-raised'
+                onClick={() => setCourierTip(tip)}
+                className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                  courierTip === tip
+                    ? 'bg-rose-500 text-white shadow-xs font-black ring-2 ring-rose-400/40'
+                    : 'bg-gray-50 dark:bg-app-raised text-gray-700 dark:text-app-muted border border-gray-200/80 dark:border-app-border hover:bg-gray-100'
                 }`}
               >
-                Maksimal ({maxCoinsDiscount.toLocaleString()} J)
+                {tip === 0 ? (uz ? "Yo'q" : 'Нет') : `${tip / 1000}k`}
               </button>
-            )}
-            {useCoins && (
-              <button
-                type="button"
-                onClick={() => setUseCoins(false)}
-                className="px-2 py-1 text-xs text-red-500 hover:underline font-semibold"
-              >
-                Bekor qilish
-              </button>
-            )}
+            ))}
           </div>
         </div>
       )}
 
-      {/* Courier Tip (Choypuli - Yandex Eats & Uzum Tezkor) */}
-      <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2.5 transition-colors">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-800 dark:text-white">
-            <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
-            <span>Kuryerga choypuli (ixtiyoriy)</span>
-          </div>
-          {courierTip > 0 && (
-            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
-              +{courierTip.toLocaleString()} so'm
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-gray-500 dark:text-app-muted leading-tight">
-          100% mablag' to'g'ridan-to'g'ri kuryeringiz hisobiga o'tadi
-        </p>
-        <div className="grid grid-cols-5 gap-1.5">
-          {[0, 3000, 5000, 10000, 15000].map(tip => (
-            <button
-              key={tip}
-              type="button"
-              onClick={() => setCourierTip(tip)}
-              className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                courierTip === tip
-                  ? 'bg-rose-500 text-white shadow-xs font-black ring-2 ring-rose-400/40'
-                  : 'bg-gray-50 dark:bg-app-raised text-gray-700 dark:text-app-muted border border-gray-200/80 dark:border-app-border hover:bg-gray-100'
-              }`}
-            >
-              {tip === 0 ? "Yo'q" : `${(tip / 1000)}k`}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Eco & Contactless Delivery Preferences */}
+      {/* Preferences */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-3 transition-colors">
-        <div className="flex items-center justify-between cursor-pointer" onClick={() => setCutleryNeeded(!cutleryNeeded)}>
+        <label className="flex items-center justify-between cursor-pointer">
           <div className="flex items-center space-x-2">
             <Utensils className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div>
-              <p className="text-xs font-bold text-gray-900 dark:text-white">Asbob-anjomlar va salfetka</p>
-              <p className="text-xs text-gray-400 dark:text-gray-400">Vilka, qoshiq va salfetkalar qo'shish (Eco)</p>
+              <p className="text-xs font-bold text-gray-900 dark:text-white">{uz ? 'Bir martalik idishlar va salfetka' : 'Приборы и салфетки'}</p>
+              <p className="text-xs text-gray-400 dark:text-gray-400">{uz ? "Vilka, qoshiq va salfetka qo'shish" : 'Добавить вилку, ложку и салфетки'}</p>
             </div>
           </div>
-          <input 
-            type="checkbox" 
-            checked={cutleryNeeded} 
-            onChange={e => setCutleryNeeded(e.target.checked)} 
-            className="w-4 h-4 accent-brand-600 rounded cursor-pointer" 
+          <input
+            type="checkbox"
+            checked={cutleryNeeded}
+            onChange={e => setCutleryNeeded(e.target.checked)}
+            className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
           />
-        </div>
+        </label>
 
-        <div className="flex items-center justify-between pt-2.5 border-t border-gray-100 dark:border-app-border cursor-pointer" onClick={() => setLeaveAtDoor(!leaveAtDoor)}>
-          <div className="flex items-center space-x-2">
-            <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-gray-900 dark:text-white">Eshik oldida qoldirish (Aloqasiz)</p>
-              <p className="text-xs text-gray-400 dark:text-gray-400">Qo'ng'iroq qilmang, eshik oldiga qo'yib ketish</p>
+        {!isPickup && (
+          <label className="flex items-center justify-between pt-2.5 border-t border-gray-100 dark:border-app-border cursor-pointer">
+            <div className="flex items-center space-x-2">
+              <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-gray-900 dark:text-white">{uz ? 'Eshik oldida qoldirish' : 'Оставить у двери'}</p>
+                <p className="text-xs text-gray-400 dark:text-gray-400">{uz ? "Qo'ng'iroq qilmasdan eshik oldiga qo'yish" : 'Оставить у двери без звонка'}</p>
+              </div>
             </div>
-          </div>
-          <input 
-            type="checkbox" 
-            checked={leaveAtDoor} 
-            onChange={e => setLeaveAtDoor(e.target.checked)} 
-            className="w-4 h-4 accent-indigo-600 rounded cursor-pointer" 
-          />
-        </div>
+            <input
+              type="checkbox"
+              checked={leaveAtDoor}
+              onChange={e => setLeaveAtDoor(e.target.checked)}
+              className="w-4 h-4 accent-indigo-600 rounded cursor-pointer"
+            />
+          </label>
+        )}
       </div>
 
-      {/* Courier Note Input */}
+      {/* Order note */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs">
         <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
-          {lang === 'uz' ? 'Kuryer yoki oshxonaga izoh' : 'Комментарий к заказу'}
+          {uz ? 'Kuryer yoki oshxonaga izoh' : 'Комментарий к заказу'}
         </label>
         <input
           type="text"
           value={orderComment}
+          maxLength={300}
           onChange={(e) => setOrderComment(e.target.value)}
-          placeholder={lang === 'uz' ? 'Podezd kodi, eshik qo\'ng\'irog\'i chalmang...' : 'Код домофона, не звонить...'}
+          placeholder={uz ? "Podyezd, mo'ljal, qo'ng'iroq qilmang..." : 'Подъезд, ориентир, не звонить...'}
           className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border text-xs text-gray-800 dark:text-white focus:outline-hidden focus:border-brand-500"
         />
       </div>
 
-      {/* Price Summary Breakdown */}
+      {/* Price summary */}
       <div className="bg-white dark:bg-app-surface p-4 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2 text-xs">
         <div className="flex items-center justify-between text-gray-600 dark:text-app-muted">
-          <span>{lang === 'uz' ? 'Taomlar qiymati:' : 'Стоимость блюд:'}</span>
-          <span className="font-bold text-gray-900 dark:text-white">{cartSubtotal.toLocaleString()} so'm</span>
+          <span>{uz ? 'Taomlar:' : 'Блюда:'}</span>
+          <span className="font-bold text-gray-900 dark:text-white">{formatSum(cartSubtotal)} {som}</span>
         </div>
 
-        <div className="flex items-center justify-between text-gray-600 dark:text-app-muted">
-          <span>{lang === 'uz' ? 'Yetkazib berish:' : 'Доставка:'}</span>
-          <span className={`font-bold ${deliveryFee === 0 ? 'text-brand-700 dark:text-brand-400' : 'text-gray-900 dark:text-white'}`}>
-            {deliveryFee === 0 ? (lang === 'uz' ? 'BEPUL' : 'БЕСПЛАТНО') : `${deliveryFee.toLocaleString()} so'm`}
-          </span>
-        </div>
+        {!isPickup && (
+          <div className="flex items-center justify-between text-gray-600 dark:text-app-muted">
+            <span>{uz ? 'Yetkazib berish:' : 'Доставка:'}</span>
+            <span className={`font-bold ${deliveryFee === 0 ? 'text-brand-700 dark:text-brand-400' : 'text-gray-900 dark:text-white'}`}>
+              {deliveryFee === 0 ? (uz ? 'BEPUL' : 'БЕСПЛАТНО') : `${formatSum(deliveryFee)} ${som}`}
+            </span>
+          </div>
+        )}
 
         {discountAmount > 0 && (
           <div className="flex items-center justify-between text-brand-700 dark:text-brand-400 font-bold">
-            <span>{lang === 'uz' ? 'Promokod chegirmasi:' : 'Скидка по промокоду:'}</span>
-            <span>-{discountAmount.toLocaleString()} so'm</span>
+            <span>{uz ? 'Promokod chegirmasi:' : 'Скидка по промокоду:'}</span>
+            <span>-{formatSum(discountAmount)} {som}</span>
           </div>
         )}
 
         {coinsDiscount > 0 && (
           <div className="flex items-center justify-between text-amber-600 font-bold">
-            <span>{lang === 'uz' ? 'J-Coins chegirmasi:' : 'Скидка J-Coins:'}</span>
-            <span>-{coinsDiscount.toLocaleString()} so'm</span>
+            <span>{uz ? 'J-Coins chegirmasi:' : 'Скидка J-Coins:'}</span>
+            <span>-{formatSum(coinsDiscount)} {som}</span>
           </div>
         )}
 
-        {courierTip > 0 && (
+        {effectiveTip > 0 && (
           <div className="flex items-center justify-between text-rose-500 font-bold">
-            <span>{lang === 'uz' ? 'Kuryerga choypuli:' : 'Чаевые курьеру:'}</span>
-            <span>+{courierTip.toLocaleString()} so'm</span>
+            <span>{uz ? 'Kuryerga choypuli:' : 'Чаевые курьеру:'}</span>
+            <span>+{formatSum(effectiveTip)} {som}</span>
           </div>
         )}
 
         <div className="pt-2 border-t border-gray-100 dark:border-app-border flex items-center justify-between text-sm font-bold text-gray-900 dark:text-white">
-          <span>{lang === 'uz' ? 'Jami to\'lov:' : 'Итого к оплате:'}</span>
-          <span className="text-brand-700 dark:text-brand-400 text-base">{adjustedTotal.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'}</span>
+          <span>{uz ? "Jami to'lov:" : 'Итого к оплате:'}</span>
+          <span className="text-brand-700 dark:text-brand-400 text-base">{formatSum(adjustedTotal)} {som}</span>
         </div>
 
-        <div className="pt-1 flex items-center space-x-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-          <span>+{Math.round(adjustedTotal * 0.05).toLocaleString()} J-Coins keshbek beriladi</span>
-        </div>
+        {isUserAuthenticated && expectedCashback > 0 && (
+          <div className="pt-1 flex items-center space-x-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold">
+            <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+            <span>
+              {uz
+                ? `+${formatSum(expectedCashback)} J-Coins keshbek (${cashbackPercent}%) buyurtma yetkazilgach`
+                : `+${formatSum(expectedCashback)} J-Coins кэшбэк (${cashbackPercent}%) после доставки`}
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Floating Checkout Button Bar (browser only; inside Telegram the native MainButton is used) */}
+      {/* Browser checkout button (inside Telegram the native MainButton is used) */}
       {!usesMainButton && (
         <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
           <button
             onClick={handleCheckout}
-            className="w-full py-4 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-base shadow-xl shadow-brand-700/30 flex items-center justify-between px-5"
+            disabled={isPlacingOrder}
+            aria-busy={isPlacingOrder}
+            className="w-full py-4 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-base shadow-xl shadow-brand-700/30 flex items-center justify-between px-5 disabled:opacity-70 disabled:cursor-wait"
           >
-            <span>{lang === 'uz' ? 'Buyurtma berish' : 'Оформить заказ'}</span>
-            <span>{adjustedTotal.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'} &rarr;</span>
+            <span className="flex items-center gap-2">
+              {isPlacingOrder && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isPlacingOrder ? (uz ? 'Yuborilmoqda...' : 'Отправляем...') : (uz ? 'Buyurtma berish' : 'Оформить заказ')}
+            </span>
+            <span>{formatSum(adjustedTotal)} {som} →</span>
           </button>
         </div>
       )}
 
-      {/* Success Modal */}
       {lastCreatedOrder && (
         <OrderSuccessModal
           order={lastCreatedOrder}

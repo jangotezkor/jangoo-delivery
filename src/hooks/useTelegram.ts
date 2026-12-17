@@ -70,6 +70,15 @@ export const APP_COLORS = {
   darkSurface: '#242526',
 };
 
+/** Telegram clients older than the given Bot API version log warnings for newer methods. */
+function supports(tg: any, version: string): boolean {
+  try {
+    return typeof tg?.isVersionAtLeast === 'function' ? Boolean(tg.isVersionAtLeast(version)) : false;
+  } catch {
+    return false;
+  }
+}
+
 export function useTelegram() {
   const [tg] = useState(() => (typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined));
   const isInsideTelegram = Boolean(tg?.initDataUnsafe?.user || tg?.ready);
@@ -80,7 +89,7 @@ export function useTelegram() {
         tg.ready();
         tg.expand();
         // Enable closing confirmation to avoid accidental close when placing order
-        (tg as any).enableClosingConfirmation?.();
+        if (supports(tg, '6.2')) (tg as any).enableClosingConfirmation?.();
 
         // Apply native Telegram Theme CSS variables if provided
         const params = tg.themeParams;
@@ -106,6 +115,7 @@ export function useTelegram() {
     const syncColors = () => {
       try {
         const isDark = document.documentElement.classList.contains('dark');
+        if (!supports(tg, '6.1')) return;
         tg.setHeaderColor?.(isDark ? APP_COLORS.darkSurface : APP_COLORS.lightSurface);
         tg.setBackgroundColor?.(isDark ? APP_COLORS.darkBg : APP_COLORS.lightBg);
       } catch (e) {}
@@ -122,19 +132,19 @@ export function useTelegram() {
 
   const hapticImpact = (style: 'light' | 'medium' | 'heavy' = 'light') => {
     try {
-      tg?.HapticFeedback?.impactOccurred(style);
+      if (supports(tg, '6.1')) tg?.HapticFeedback?.impactOccurred(style);
     } catch (e) {}
   };
 
   const hapticNotification = (type: 'error' | 'success' | 'warning') => {
     try {
-      tg?.HapticFeedback?.notificationOccurred(type);
+      if (supports(tg, '6.1')) tg?.HapticFeedback?.notificationOccurred(type);
     } catch (e) {}
   };
 
   const hapticSelection = () => {
     try {
-      tg?.HapticFeedback?.selectionChanged();
+      if (supports(tg, '6.1')) tg?.HapticFeedback?.selectionChanged();
     } catch (e) {}
   };
 

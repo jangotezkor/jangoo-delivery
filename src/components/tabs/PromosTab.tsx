@@ -3,7 +3,8 @@ import { Copy, Check, Sparkles, Gift } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const PromosTab: React.FC = () => {
-  const { lang, setActiveTab, promoCodes } = useApp();
+  const { lang, setActiveTab, promoCodes, appSettings } = useApp();
+  const uz = lang === 'uz';
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Strictly dynamic active promos from database
@@ -48,8 +49,9 @@ export const PromosTab: React.FC = () => {
           activeDynamicPromos.map((dp, idx) => {
             const gradient = gradients[idx % gradients.length];
             const discountLabel = dp.discountType === 'percentage' 
-              ? `${dp.discountValue}% Chegirma` 
-              : `${dp.discountValue.toLocaleString()} so'm Chegirma`;
+              ? (uz ? `${dp.discountValue}% chegirma` : `Скидка ${dp.discountValue}%`)
+              : (uz ? `${dp.discountValue.toLocaleString('ru-RU')} so'm chegirma` : `Скидка ${dp.discountValue.toLocaleString('ru-RU')} сум`);
+            const expiresAt = (dp as any).expiresAt as string | undefined;
 
             return (
               <div
@@ -60,7 +62,7 @@ export const PromosTab: React.FC = () => {
                 <div className={`p-4 bg-gradient-to-r ${gradient} text-white flex items-center justify-between`}>
                   <div>
                     <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-xs">
-                      {dp.discountType === 'percentage' ? 'Foizli aksiya' : 'Qat\'iy vaucher'}
+                      {dp.discountType === 'percentage' ? (uz ? 'Foizli chegirma' : 'Скидка в процентах') : (uz ? 'Vaucher' : 'Ваучер')}
                     </span>
                     <h3 className="text-lg font-black mt-1 leading-snug">
                       {discountLabel}
@@ -77,11 +79,14 @@ export const PromosTab: React.FC = () => {
                     </h4>
                     <p className="text-xs text-gray-500 dark:text-app-muted mt-1 leading-relaxed">
                       {lang === 'uz' 
-                        ? `Minimal buyurtma: ${dp.minOrderAmount.toLocaleString()} so'm` 
-                        : `Минимальный заказ: ${dp.minOrderAmount.toLocaleString()} сум`}
+                        ? `Minimal buyurtma: ${dp.minOrderAmount.toLocaleString('ru-RU')} so'm` 
+                        : `Минимальный заказ: ${dp.minOrderAmount.toLocaleString('ru-RU')} сум`}
                     </p>
                     <span className="text-xs text-gray-400 dark:text-gray-400 font-medium block mt-1">
-                      {lang === 'uz' ? `Muddati: ${dp.createdAt} dan boshlab faol` : `Действует с: ${dp.createdAt}`}
+                      {expiresAt
+                        ? (uz ? `Amal qiladi: ${expiresAt} gacha` : `Действует до: ${expiresAt}`)
+                        : (uz ? 'Muddatsiz' : 'Бессрочно')}
+                      {(dp as any).oncePerUser ? (uz ? ' • bir marta' : ' • один раз') : ''}
                     </span>
                   </div>
 
@@ -97,7 +102,7 @@ export const PromosTab: React.FC = () => {
                       {copiedCode === dp.code ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
-                          <span className="text-brand-700 dark:text-brand-400">Nusxa olindi!</span>
+                          <span className="text-brand-700 dark:text-brand-400">{uz ? 'Nusxa olindi!' : 'Скопировано!'}</span>
                         </>
                       ) : (
                         <>
@@ -119,19 +124,19 @@ export const PromosTab: React.FC = () => {
         <div className="flex items-center space-x-2 text-amber-900 dark:text-amber-200">
           <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h4 className="font-bold text-sm">
-            {lang === 'uz' ? 'JanGO Tezkor dasturi qanday ishlaydi?' : 'Как работает программа JanGO Delivery?'}
+            {uz ? 'J-Coins qanday ishlaydi?' : 'Как работают J-Coins?'}
           </h4>
         </div>
         <p className="text-xs text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
-          {lang === 'uz'
-            ? 'Har bir buyurtmangizdan 5% J-Coins keshbek hisobingizga tushadi. 1 J-Coin = 1 so\'m. Keyingi safar ovqatlanganingizda to\'lovning 100% qismini J-Coins orqali to\'lashingiz mumkin!'
-            : 'Получайте 5% кэшбэка баллами J-Coins с каждого заказа. 1 J-Coin = 1 сум. Оплачивайте баллами до 100% чека!'}
+          {uz
+            ? `Har bir yetkazilgan buyurtmadan ${appSettings.cashbackPercent ?? 5}% J-Coins keshbek hisobingizga tushadi (taomlar summasidan). 1 J-Coin = 1 so'm. Keyingi buyurtmada taomlar summasining 30% gacha (bir buyurtmada ko'pi bilan 10 000) J-Coins bilan to'lashingiz mumkin.`
+            : `С каждого доставленного заказа на счёт поступает ${appSettings.cashbackPercent ?? 5}% J-Coins (от стоимости блюд). 1 J-Coin = 1 сум. В следующем заказе J-Coins можно оплатить до 30% стоимости блюд (не более 10 000 за заказ).`}
         </p>
         <button
           onClick={() => setActiveTab('menu')}
           className="mt-2 text-xs font-bold text-brand-700 dark:text-brand-400 hover:underline inline-block"
         >
-          {lang === 'uz' ? 'Hozir buyurtma berish &rarr;' : 'Заказать сейчас &rarr;'}
+          {uz ? 'Hozir buyurtma berish →' : 'Заказать сейчас →'}
         </button>
       </div>
     </div>
