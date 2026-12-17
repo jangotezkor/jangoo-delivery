@@ -20,6 +20,7 @@ import L from 'leaflet';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
 import { Branch } from '../types';
+import { getCurrentLocation, openTelegramLocationSettings } from '../utils/telegramLocation';
 
 // Buvayda tumani MFY va qishloqlari koordinatalari
 const BUVAYDA_AREAS = [
@@ -84,6 +85,7 @@ export const AddressSelectorModal: React.FC = () => {
   const [gpsCoordinates, setGpsCoordinates] = useState<{ lat: number; lng: number }>({ lat: 40.5847, lng: 71.0425 });
   const [geoSuccessMessage, setGeoSuccessMessage] = useState<string | null>(null);
   const [geoErrorMessage, setGeoErrorMessage] = useState<string | null>(null);
+  const [showLocationSettings, setShowLocationSettings] = useState(false);
   
   const [selectedBranchLocal, setSelectedBranchLocal] = useState<Branch>(selectedBranch || branches[0]);
 
@@ -258,44 +260,49 @@ export const AddressSelectorModal: React.FC = () => {
 
   if (!isAddressModalOpen) return null;
 
-  // Real GPS Geolocation detection
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      setGeoErrorMessage(lang === 'uz' ? "Brauzeringiz geolokatsiyani qo'llab-quvvatlamaydi" : "Геолокация не поддерживается вашим браузером");
-      return;
-    }
-
+  // Real GPS detection: Telegram LocationManager first, then the browser API
+  const handleDetectLocation = async () => {
     setIsLocating(true);
     setGeoErrorMessage(null);
     setGeoSuccessMessage(null);
+    setShowLocationSettings(false);
     hapticImpact('medium');
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        setGpsCoordinates({ lat: latitude, lng: longitude });
+    const result = await getCurrentLocation();
 
-        // Update map position and marker
-        if (mapInstanceRef.current && markerRef.current) {
-          mapInstanceRef.current.setView([latitude, longitude], 17, { animate: true });
-          markerRef.current.setLatLng([latitude, longitude]);
-        }
+    if (result.ok) {
+      const { lat: latitude, lng: longitude } = result;
+      setGpsCoordinates({ lat: latitude, lng: longitude });
+      if (mapInstanceRef.current && markerRef.current) {
+        mapInstanceRef.current.setView([latitude, longitude], 17, { animate: true });
+        markerRef.current.setLatLng([latitude, longitude]);
+      }
+      await reverseGeocode(latitude, longitude);
+      setIsLocating(false);
+      hapticNotification('success');
+      return;
+    }
 
-        await reverseGeocode(latitude, longitude);
-        setIsLocating(false);
-        hapticNotification('success');
-      },
-      (error) => {
-        setIsLocating(false);
-        let msg = lang === 'uz' ? "Geolokatsiyaga ruxsat berilmadi yoki aniqlab bo'lmadi" : "Не удалось определить местоположение";
-        if (error.code === error.PERMISSION_DENIED) {
-          msg = lang === 'uz' ? "Brauzeringizda geolokatsiyaga ruxsat bering" : "Разрешите доступ к геолокации в браузере";
-        }
-        setGeoErrorMessage(msg);
-        hapticNotification('error');
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
+    setIsLocating(false);
+    let msg: string;
+    if (result.reason === 'tg_denied') {
+      msg = lang === 'uz'
+        ? "Telegram'da botga joylashuv ruxsati berilmagan. Sozlamalardan ruxsat bering yoki xaritada pinni suring."
+        : 'Telegram не дал боту доступ к геолокации. Разрешите в настройках или передвиньте пин на карте.';
+      setShowLocationSettings(true);
+    } else if (result.reason === 'denied') {
+      msg = lang === 'uz'
+        ? "Joylashuvga ruxsat berilmadi. Telefon sozlamalarida Telegram uchun joylashuvni yoqing yoki xaritada pinni suring."
+        : 'Доступ запрещён. Включите геолокацию для Telegram в настройках телефона или передвиньте пин.';
+    } else if (result.reason === 'unsupported') {
+      msg = lang === 'uz' ? "Qurilmangiz geolokatsiyani qo'llab-quvvatlamaydi. Xaritada pinni suring." : 'Геолокация не поддерживается. Передвиньте пин на карте.';
+    } else {
+      msg = lang === 'uz'
+        ? "Joylashuv aniqlanmadi. Telefonda GPS (Joylashuv) yoqilganini tekshiring yoki xaritada pinni suring."
+        : 'Не удалось определить. Проверьте, включён ли GPS, или передвиньте пин на карте.';
+    }
+    setGeoErrorMessage(msg);
+    hapticNotification('error');
   };
 
   // Quick Area Select (Buvayda)
@@ -519,7 +526,16 @@ export const AddressSelectorModal: React.FC = () => {
                 {geoErrorMessage && (
                   <div className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl flex items-center space-x-2 text-red-600 dark:text-red-400 text-xs font-semibold animate-in fade-in">
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{geoErrorMessage}</span>
+                    <span className="flex-1">{geoErrorMessage}</span>
+                    {showLocationSettings && (
+                      <button
+                        type="button"
+                        onClick={() => openTelegramLocationSettings()}
+                        className="shrink-0 px-2 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold"
+                      >
+                        {lang === 'uz' ? 'Sozlamalar' : 'Настройки'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
