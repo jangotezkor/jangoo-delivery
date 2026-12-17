@@ -204,16 +204,16 @@ export const MenuTab: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsSearchOpen(true)}
-            className="flex-1 bg-white dark:bg-app-surface border border-gray-200/80 dark:border-app-border rounded-2xl px-4 py-3 shadow-md flex items-center space-x-2.5 text-left text-xs font-semibold text-gray-500 dark:text-app-muted hover:border-brand-500 transition-colors"
+            className="flex-1 bg-white dark:bg-app-surface border border-gray-200/80 dark:border-app-border min-w-0 rounded-2xl px-4 py-3 shadow-md flex items-center space-x-2.5 text-left text-xs font-semibold text-gray-500 dark:text-app-muted hover:border-brand-500 transition-colors"
           >
-            <Search className="w-4 h-4 text-brand-700 dark:text-brand-400" />
-            <span>{lang === 'uz' ? 'Taom yoki filial qidirish...' : 'Поиск блюд или филиала...'}</span>
+            <Search className="w-4 h-4 shrink-0 text-brand-700 dark:text-brand-400" />
+            <span className="truncate">{lang === 'uz' ? 'Taom yoki filial qidirish...' : 'Поиск блюд или филиала...'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsFilterModalOpen(true)}
-            className={`w-11 h-11 rounded-2xl border shadow-md flex items-center justify-center relative transition-all active:scale-95 ${
+            className={`w-11 h-11 shrink-0 rounded-2xl border shadow-md flex items-center justify-center relative transition-all active:scale-95 ${
               hasAdvancedFilter
                 ? 'bg-brand-500 border-brand-500 text-white'
                 : 'bg-white dark:bg-app-surface border-gray-200/80 dark:border-app-border text-gray-700 dark:text-app-text hover:border-brand-500'
@@ -468,7 +468,7 @@ export const MenuTab: React.FC = () => {
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="pt-2.5 border-t border-gray-100 dark:border-app-border flex items-center justify-between text-xs text-gray-600 dark:text-app-muted">
+          <div className="pt-2.5 border-t border-gray-100 dark:border-app-border flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-app-muted">
             <div className="flex items-center space-x-1.5 font-bold text-[#2680eb] dark:text-blue-400">
               <Clock className="w-3.5 h-3.5" />
               <span>{(lang === 'uz' ? appSettings.deliveryNoticeUz : appSettings.deliveryNoticeRu) || (lang === 'uz' ? '~30 daqiqa' : '~30 минут')}</span>

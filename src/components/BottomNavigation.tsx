@@ -41,7 +41,7 @@ export const BottomNavigation: React.FC = () => {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 max-w-lg mx-auto p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pointer-events-none">
-      <div className="bg-white/95 dark:bg-app-surface/95 backdrop-blur-xl border border-gray-200/90 dark:border-app-border rounded-3xl shadow-xl shadow-gray-900/10 dark:shadow-black/50 py-1.5 px-2 flex items-center justify-around pointer-events-auto transition-colors">
+      <div className="bg-white/95 dark:bg-app-surface/95 backdrop-blur-xl border border-gray-200/90 dark:border-app-border rounded-3xl shadow-xl shadow-gray-900/10 dark:shadow-black/50 py-1.5 px-1 flex items-center justify-around pointer-events-auto transition-colors">
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = item.icon;
@@ -50,10 +50,10 @@ export const BottomNavigation: React.FC = () => {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className="flex-1 flex flex-col items-center justify-center py-1.5 relative group focus:outline-hidden active:scale-90 transition-all"
+              className="flex-auto min-w-0 flex flex-col items-center justify-center py-1.5 relative group focus:outline-hidden active:scale-90 transition-all"
             >
               {/* Icon Container with subtle active pill glow */}
-              <div className={`relative px-3 py-1 rounded-2xl transition-all ${
+              <div className={`relative px-2.5 min-[360px]:px-3 py-1 rounded-2xl transition-all ${
                 isActive 
                   ? 'bg-brand-500/15 text-brand-700 dark:text-brand-400' 
                   : 'text-gray-500 dark:text-app-muted group-hover:text-gray-700 dark:group-hover:text-white'
@@ -74,7 +74,7 @@ export const BottomNavigation: React.FC = () => {
 
               {/* Label */}
               <span
-                className={`text-xs font-semibold mt-0.5 tracking-tight transition-colors ${
+                className={`max-w-full truncate px-0.5 text-[11px] min-[360px]:text-xs font-semibold mt-0.5 tracking-tight transition-colors ${
                   isActive ? 'text-brand-800 dark:text-brand-400' : 'text-gray-500 dark:text-app-muted'
                 }`}
               >

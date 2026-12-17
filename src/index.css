@@ -31,6 +31,18 @@
 }
 
 @layer base {
+  html {
+    /* Stop iOS/Android browsers from inflating text on their own (Telegram's
+       Android text zoom still applies, so layouts must tolerate bigger text). */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  /* One element wider than the screen makes Android/iOS zoom the whole page out
+     and shifts every fixed bar and modal. Clip instead (clip keeps position:sticky working). */
+  html, body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -69,4 +81,28 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * Mobile safety for centred modals (overlay "fixed inset-0 … items-center justify-center p-4").
+ * On short screens, with the keyboard open or with large system font the card can be taller
+ * than the screen: let the overlay scroll and keep the card's top reachable.
+ */
+.fixed.inset-0.items-center.justify-center.p-4 {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-items: flex-start;
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.fixed.inset-0.items-center.justify-center.p-4 > :not(.absolute) {
+  margin-block: auto;
+  flex-shrink: 0;
+}
+
+/* Bottom sheets: use the visible viewport height (shrinks with the iOS/Android keyboard). */
+@supports (height: 100dvh) {
+  .max-h-\[90vh\] { max-height: 90dvh; }
+  .max-h-\[92vh\] { max-height: 92dvh; }
+  .max-h-\[80vh\] { max-height: 80dvh; }
 }

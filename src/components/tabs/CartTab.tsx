@@ -325,7 +325,7 @@ export const CartTab: React.FC = () => {
             key={item.cartItemId}
             className="p-3 bg-white dark:bg-app-surface rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex items-center justify-between transition-colors"
           >
-            <div className="flex items-center space-x-3 min-w-0">
+            <div className="flex items-center space-x-3 min-w-0 flex-1">
               <img
                 src={item.product.image}
                 alt={item.product.titleUz}
@@ -354,7 +354,7 @@ export const CartTab: React.FC = () => {
                   )}
                 </div>
 
-                <div className="font-bold text-xs text-gray-900 dark:text-white mt-1">
+                <div className="font-bold text-xs text-gray-900 dark:text-white mt-1 whitespace-nowrap">
                   {formatSum(item.totalItemPrice)} {som}
                 </div>
               </div>
@@ -414,14 +414,14 @@ export const CartTab: React.FC = () => {
                 <h5 className="font-bold text-xs text-gray-900 dark:text-white truncate">
                   {uz ? p.titleUz : p.titleRu}
                 </h5>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
+                <div className="mt-2 flex items-center justify-between gap-1">
+                  <span className="min-w-0 truncate text-xs font-bold text-brand-700 dark:text-brand-400">
                     {formatSum(p.price)} {som}
                   </span>
                   <button
                     onClick={() => addToCart(p)}
                     aria-label={uz ? "Qo'shish" : 'Добавить'}
-                    className="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center active:scale-90"
+                    className="shrink-0 w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center active:scale-90"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
@@ -781,18 +781,18 @@ export const CartTab: React.FC = () => {
 
       {/* Browser checkout button (inside Telegram the native MainButton is used) */}
       {!usesMainButton && (
-        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
+        <div className="fixed bottom-[calc(3.625rem+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
           <button
             onClick={handleCheckout}
             disabled={isPlacingOrder}
             aria-busy={isPlacingOrder}
-            className="w-full py-4 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-base shadow-xl shadow-brand-700/30 flex items-center justify-between px-5 disabled:opacity-70 disabled:cursor-wait"
+            className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm min-[360px]:text-base shadow-xl shadow-brand-700/30 flex items-center justify-between gap-2 px-4 min-[360px]:px-5 disabled:opacity-70 disabled:cursor-wait"
           >
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2 min-w-0 text-left">
               {isPlacingOrder && <Loader2 className="w-4 h-4 animate-spin" />}
               {isPlacingOrder ? (uz ? 'Yuborilmoqda...' : 'Отправляем...') : (uz ? 'Buyurtma berish' : 'Оформить заказ')}
             </span>
-            <span>{formatSum(adjustedTotal)} {som} →</span>
+            <span className="whitespace-nowrap shrink-0">{formatSum(adjustedTotal)} {som} →</span>
           </button>
         </div>
       )}

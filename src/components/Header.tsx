@@ -33,33 +33,33 @@ export const Header: React.FC = () => {
   return (
     <header className="bg-white/95 dark:bg-app-bg/95 backdrop-blur-md sticky top-0 z-30 px-4 pt-3 pb-2.5 shadow-xs border-b border-gray-100/80 dark:border-app-border transition-colors duration-200">
       {/* Top Brand & Actions Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         {/* Brand Logo - Styled as JanGO Tezkor / Delivery */}
-        <div className="flex items-center space-x-2.5 cursor-pointer select-none">
-          <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-brand-500 to-brand-600 text-white flex items-center justify-center font-black text-lg shadow-md shadow-brand-500/25">
+        <div className="flex items-center space-x-2.5 cursor-pointer select-none min-w-0">
+          <div className="w-[36px] h-[36px] shrink-0 rounded-2xl bg-gradient-to-tr from-brand-500 to-brand-600 text-white flex items-center justify-center font-black text-lg shadow-md shadow-brand-500/25">
             J
           </div>
-          <div className="flex flex-col">
-            <div className="flex items-center space-x-1 leading-none">
-              <span className="text-xl font-black tracking-tight text-gray-900 dark:text-white transition-colors">
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-center space-x-1 leading-none min-w-0 whitespace-nowrap overflow-hidden">
+              <span className="text-[min(1.25rem,5.6vw)] font-black tracking-tight text-gray-900 dark:text-white transition-colors">
                 JanGO
               </span>
-              <span className="text-xl font-black tracking-tight text-brand-700 dark:text-brand-400">
+              <span className="text-[min(1.25rem,5.6vw)] font-black tracking-tight text-brand-700 dark:text-brand-400">
                 Tezkor
               </span>
             </div>
-            <span className="text-xs font-semibold text-gray-500 dark:text-app-muted tracking-wide mt-0.5">
+            <span className="text-[min(0.75rem,3.4vw)] font-semibold text-gray-500 dark:text-app-muted tracking-wide mt-0.5 truncate">
               Fast Food & Delivery
             </span>
           </div>
         </div>
 
         {/* Action icons */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center space-x-1 shrink-0">
           {/* Favorites Button (UberEatsClone FavoriteRestaurants) */}
           <button 
             onClick={() => setIsFavoritesOpen(true)}
-            className="w-11 h-11 flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-gray-200/80 dark:border-app-border text-rose-500 relative active:scale-90 transition-all shadow-2xs"
+            className="w-[40px] h-[40px] min-[360px]:w-[44px] min-[360px]:h-[44px] flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-gray-200/80 dark:border-app-border text-rose-500 relative active:scale-90 transition-all shadow-2xs"
             aria-label={lang === 'uz' ? 'Sevimlilar' : 'Избранное'}
             title={lang === 'uz' ? 'Sevimlilar' : 'Избранное'}
           >
@@ -74,7 +74,7 @@ export const Header: React.FC = () => {
           {/* Notifications Bell */}
           <button 
             onClick={() => setIsNotificationsOpen(true)}
-            className="w-11 h-11 flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-gray-100 dark:hover:bg-app-raised border border-gray-200/80 dark:border-app-border text-gray-700 dark:text-gray-200 relative active:scale-90 transition-all shadow-2xs"
+            className="w-[40px] h-[40px] min-[360px]:w-[44px] min-[360px]:h-[44px] flex items-center justify-center rounded-2xl bg-gray-50 dark:bg-app-surface hover:bg-gray-100 dark:hover:bg-app-raised border border-gray-200/80 dark:border-app-border text-gray-700 dark:text-gray-200 relative active:scale-90 transition-all shadow-2xs"
             aria-label={lang === 'uz' ? 'Bildirishnomalar' : 'Уведомления'}
           >
             <Bell className="w-5 h-5" />
@@ -90,17 +90,17 @@ export const Header: React.FC = () => {
         onClick={() => setIsAddressModalOpen(true)}
         className="mt-2.5 flex items-center justify-between p-2.5 bg-gradient-to-r from-gray-50 to-brand-50/40 dark:from-app-surface dark:to-brand-950/20 hover:from-gray-100 dark:hover:from-app-raised active:scale-[0.99] transition-all border border-gray-200/80 dark:border-app-border rounded-2xl cursor-pointer shadow-2xs group"
       >
-        <div className="flex items-center space-x-3 truncate">
+        <div className="flex items-center space-x-3 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-xl bg-white dark:bg-app-bg shadow-xs border border-gray-200/80 dark:border-app-border flex items-center justify-center text-brand-700 dark:text-brand-400 shrink-0 group-hover:scale-105 transition-transform">
             <MapPin className="w-4 h-4" />
           </div>
-          <div className="text-left truncate">
+          <div className="text-left min-w-0">
             <p className="text-sm font-semibold text-gray-900 dark:text-white leading-tight truncate">
               {displayAddress}
             </p>
-            <p className="text-xs text-brand-700 dark:text-brand-400 font-bold leading-tight mt-0.5 flex items-center space-x-1">
-              <span>⏱</span>
-              <span>
+            <p className="text-xs text-brand-700 dark:text-brand-400 font-bold leading-tight mt-0.5 flex items-center space-x-1 min-w-0">
+              <span className="shrink-0">⏱</span>
+              <span className="truncate">
                 {deliveryType === 'delivery'
                   ? (lang === 'uz' ? appSettings.deliveryNoticeUz : appSettings.deliveryNoticeRu)
                   : (lang === 'uz' ? '~15 daqiqada tayyor' : 'Готов через ~15 минут')}

@@ -104,8 +104,8 @@ export const HeroBanners: React.FC = () => {
               </div>
 
               {/* Text content on left */}
-              <div className="relative z-10 w-3/5 sm:w-3/5 p-4 sm:p-6 text-white flex flex-col justify-center">
-                <span className="inline-block px-2.5 py-0.5 mb-1.5 text-xs sm:text-xs font-bold uppercase tracking-wider rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
+              <div className="relative z-10 w-3/5 sm:w-3/5 min-w-0 p-4 sm:p-6 text-white flex flex-col justify-center">
+                <span className="inline-block max-w-full truncate px-2.5 py-0.5 mb-1.5 text-[11px] min-[360px]:text-xs font-bold uppercase tracking-wide min-[360px]:tracking-wider rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
                   {lang === 'uz' ? banner.badgeUz : banner.badgeRu}
                 </span>
                 <h3 className="text-base sm:text-xl md:text-2xl font-black leading-tight line-clamp-2">

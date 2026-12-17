@@ -8,27 +8,27 @@ export const FloatingCartBar: React.FC = () => {
   if (cartCount === 0 || activeTab === 'cart') return null;
 
   return (
-    <div className="fixed bottom-[calc(62px+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto pointer-events-none">
+    <div className="fixed bottom-[calc(3.875rem+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto pointer-events-none">
       <div 
         onClick={() => setActiveTab('cart')}
-        className="pointer-events-auto bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all p-3.5 rounded-2xl shadow-xl shadow-brand-900/20 text-white flex items-center justify-between cursor-pointer"
+        className="pointer-events-auto bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all p-3.5 rounded-2xl shadow-xl shadow-brand-900/20 text-white flex items-center justify-between gap-2 cursor-pointer"
       >
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-xl bg-white/20 flex items-center justify-center">
             <ShoppingBag className="w-4 h-4 text-white" />
           </div>
-          <div>
-            <div className="text-sm font-bold leading-tight">
+          <div className="min-w-0">
+            <div className="text-sm font-bold leading-tight truncate">
               {lang === 'uz' ? `Savatda ${cartCount} ta taom` : `В корзине ${cartCount} блюд`}
             </div>
-            <div className="text-sm text-brand-50 font-semibold leading-tight">
+            <div className="text-sm text-brand-50 font-semibold leading-tight whitespace-nowrap">
               {cartTotal.toLocaleString('ru-RU')} {lang === 'uz' ? 'so\'m' : 'сум'}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center space-x-1 text-xs font-bold uppercase tracking-wider bg-white/20 px-3 py-1.5 rounded-xl">
-          <span>{lang === 'uz' ? 'Savatga' : 'Корзина'}</span>
+        <div className="shrink-0 flex items-center space-x-1 text-xs font-bold uppercase tracking-wider bg-white/20 px-3 py-1.5 rounded-xl">
+          <span className="hidden min-[360px]:inline">{lang === 'uz' ? 'Savatga' : 'Корзина'}</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </div>
       </div>

@@ -112,12 +112,12 @@ export const ProfileTab: React.FC = () => {
 
       {/* User Card */}
       <div className="bg-white dark:bg-app-surface rounded-3xl p-4 border border-gray-100 dark:border-app-border shadow-xs flex items-center justify-between transition-colors">
-        <div className="flex items-center space-x-3.5 truncate">
+        <div className="flex items-center space-x-3.5 min-w-0 flex-1">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-500 to-green-600 text-white flex items-center justify-center font-black text-xl shadow-md shadow-brand-600/20 shrink-0">
             {user.firstName ? user.firstName[0].toUpperCase() : <User className="w-6 h-6" />}
           </div>
-          <div className="truncate">
-            <div className="flex items-center space-x-1.5">
+          <div className="min-w-0">
+            <div className="flex items-center space-x-1.5 min-w-0">
               <h3 className="font-extrabold text-base text-gray-900 dark:text-white truncate">
                 {displayName}
               </h3>
@@ -214,13 +214,13 @@ export const ProfileTab: React.FC = () => {
       {isUserAuthenticated && (
         <div className="p-5 bg-gradient-to-br from-brand-800 via-brand-900 to-green-950 text-white rounded-3xl shadow-xl relative overflow-hidden border border-brand-500/30">
           <div className="absolute right-0 top-0 bottom-0 w-36 bg-brand-500/20 rounded-full blur-2xl pointer-events-none" />
-          <div className="relative z-10 flex items-center justify-between">
-            <div>
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <div className="flex items-center space-x-1.5 text-xs text-brand-200 font-extrabold uppercase tracking-wider">
                 <Coins className="w-4 h-4 text-amber-400" />
                 <span>{uz ? 'JanGO keshbek' : 'Кэшбэк JanGO'}</span>
               </div>
-              <div className="mt-2 flex items-baseline space-x-2">
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
                 <span className="text-3xl font-black text-amber-400 tracking-tight">
                   {formatSum(user.coins)}
                 </span>
@@ -245,13 +245,13 @@ export const ProfileTab: React.FC = () => {
         {/* Delivery Addresses */}
         <div 
           onClick={() => setIsAddressModalOpen(true)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
               <MapPin className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Yetkazish manzillari" : "Адреса доставки"}
               </p>
@@ -268,13 +268,13 @@ export const ProfileTab: React.FC = () => {
         {/* Payment Methods & Cards */}
         <div 
           onClick={() => setIsCardsModalOpen(true)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
               <CreditCard className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {uz ? "To'lov usullari" : 'Способы оплаты'}
               </p>
@@ -289,13 +289,13 @@ export const ProfileTab: React.FC = () => {
         {/* Favorites (Sevimlilar) */}
         <div 
           onClick={() => setIsFavoritesOpen(true)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-500 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-500 flex items-center justify-center">
               <Heart className="w-4 h-4 fill-rose-500" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Sevimli taomlar va filiallar" : "Избранные блюда и филиалы"}
               </p>
@@ -310,13 +310,13 @@ export const ProfileTab: React.FC = () => {
         {/* Onboarding / Welcome Tour */}
         <div 
           onClick={() => setIsOnboardingOpen(true)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
               <BookOpen className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Ilova imkoniyatlari (Qo'llanma)" : "Возможности приложения"}
               </p>
@@ -329,12 +329,12 @@ export const ProfileTab: React.FC = () => {
         </div>
 
         {/* Language switch */}
-        <div className="p-3.5 flex items-center justify-between border-b border-gray-100 dark:border-app-border">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+        <div className="p-3.5 flex items-center justify-between gap-3 border-b border-gray-100 dark:border-app-border">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Globe className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Ilova tili" : "Язык приложения"}
               </p>
@@ -344,7 +344,7 @@ export const ProfileTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex space-x-1 bg-gray-100 dark:bg-app-raised p-1 rounded-xl">
+          <div className="flex shrink-0 space-x-1 bg-gray-100 dark:bg-app-raised p-1 rounded-xl">
             <button
               onClick={() => setLang('uz')}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
@@ -365,12 +365,12 @@ export const ProfileTab: React.FC = () => {
         </div>
 
         {/* Theme mode (Kun / Tun) */}
-        <div className="p-3.5 flex items-center justify-between border-b border-gray-100 dark:border-app-border">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+        <div className="p-3.5 flex items-center justify-between gap-3 border-b border-gray-100 dark:border-app-border">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-amber-50 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Mavzu rejimi (Tun / Kun)" : "Тема оформления"}
               </p>
@@ -380,7 +380,7 @@ export const ProfileTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex space-x-1 bg-gray-100 dark:bg-app-raised p-1 rounded-xl">
+          <div className="flex shrink-0 space-x-1 bg-gray-100 dark:bg-app-raised p-1 rounded-xl">
             <button
               onClick={() => theme !== 'light' && toggleTheme()}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center space-x-1 ${
@@ -406,13 +406,13 @@ export const ProfileTab: React.FC = () => {
         <button
           type="button"
           onClick={() => openTelegramLink(telegramUrl(appSettings.supportTelegram))}
-          className="w-full text-left p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
+          className="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
               <Headphones className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {uz ? "Qo'llab-quvvatlash xizmati" : 'Служба поддержки'}
               </p>
@@ -427,13 +427,13 @@ export const ProfileTab: React.FC = () => {
         {/* Call center */}
         <a
           href={telLink(supportPhone)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Phone className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {uz ? "Qo'ng'iroq qilish" : 'Позвонить'}
               </p>
@@ -446,12 +446,12 @@ export const ProfileTab: React.FC = () => {
         </a>
 
         {/* Office Address */}
-        <div className="p-3.5 flex items-center justify-between border-t border-gray-100 dark:border-app-border/80">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
+        <div className="p-3.5 flex items-center justify-between gap-3 border-t border-gray-100 dark:border-app-border/80">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 flex items-center justify-center">
               <MapPin className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Bosh ofis manzili" : "Адрес главного офиса"}
               </p>
@@ -460,19 +460,19 @@ export const ProfileTab: React.FC = () => {
               </p>
             </div>
           </div>
-          <span className="text-xs font-bold text-gray-400 text-right shrink-0 ml-2">{appSettings.supportWorkingHours || 'Har kuni 09:00–02:00'}</span>
+          <span className="text-xs font-bold text-gray-400 text-right max-w-[45%]">{appSettings.supportWorkingHours || 'Har kuni 09:00–02:00'}</span>
         </div>
 
         {/* Privacy & Terms */}
         <div
           onClick={() => setIsTermsOpen(true)}
-          className="p-3.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
+          className="p-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-app-raised/60 cursor-pointer transition-colors"
         >
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-app-raised text-gray-600 dark:text-app-muted flex items-center justify-center">
+          <div className="flex items-center space-x-3 min-w-0 flex-1">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-gray-100 dark:bg-app-raised text-gray-600 dark:text-app-muted flex items-center justify-center">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Foydalanish qoidalari" : "Условия использования"}
               </p>

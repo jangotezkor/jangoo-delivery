@@ -232,7 +232,7 @@ export const ProductDetailModal: React.FC = () => {
         </div>
 
         {/* Sticky Bottom Actions Bar */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 bg-white dark:bg-app-surface border-t border-gray-100 dark:border-app-border flex items-center space-x-3">
+        <div className="absolute bottom-0 left-0 right-0 p-3 min-[360px]:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white dark:bg-app-surface border-t border-gray-100 dark:border-app-border flex flex-wrap items-center gap-2 min-[360px]:gap-3">
           {activeProductModal.inStock === false ? (
             <div className="w-full py-3.5 px-4 bg-gray-100 dark:bg-app-raised text-gray-500 dark:text-app-muted font-extrabold text-sm rounded-2xl text-center border border-gray-200 dark:border-app-border">
               {lang === 'uz' ? "Ushbu taom vaqtincha tugagan (Stop-list)" : "Блюдо временно недоступно (Стоп-лист)"}
@@ -240,7 +240,7 @@ export const ProductDetailModal: React.FC = () => {
           ) : (
             <>
               {/* Quantity Stepper */}
-              <div className="flex items-center space-x-2 bg-gray-100 dark:bg-app-raised rounded-2xl p-1.5 shrink-0">
+              <div className="flex items-center space-x-1 min-[360px]:space-x-2 bg-gray-100 dark:bg-app-raised rounded-2xl p-1 min-[360px]:p-1.5 shrink-0">
                 <button
                   onClick={() => setQuantity(q => Math.max(1, q - 1))}
                   disabled={quantity <= 1}
@@ -262,10 +262,10 @@ export const ProductDetailModal: React.FC = () => {
               {/* Add to Cart Submit Button */}
               <button
                 onClick={handleAddToCart}
-                className="flex-1 py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex items-center justify-between"
+                className="grow basis-[11rem] min-w-0 py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex items-center justify-between gap-2"
               >
-                <span>{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
-                <span>{totalPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}</span>
+                <span className="min-w-0 truncate text-left">{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
+                <span className="whitespace-nowrap">{totalPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}</span>
               </button>
             </>
           )}

@@ -110,11 +110,11 @@ export const FavoritesModal: React.FC = () => {
                     <p className="text-xs text-gray-500 dark:text-app-muted line-clamp-1 mt-0.5">
                       {lang === 'uz' ? prod.descriptionUz : prod.descriptionRu}
                     </p>
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mt-2">
+                      <span className="text-xs font-bold text-brand-700 dark:text-brand-400 whitespace-nowrap">
                         {prod.price.toLocaleString('ru-RU')} so'm
                       </span>
-                      <div className="flex items-center space-x-1.5">
+                      <div className="flex items-center space-x-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {

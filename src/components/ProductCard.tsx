@@ -79,7 +79,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
     <>
       <div 
         onClick={handleCardClick}
-        className={`bg-white dark:bg-app-surface rounded-3xl p-3 border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between cursor-pointer group relative ${
+        className={`bg-white dark:bg-app-surface rounded-3xl p-3 border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between min-w-0 overflow-hidden cursor-pointer group relative ${
           isAdminLoggedIn && isLiveEditMode 
             ? 'border-purple-400 dark:border-purple-600 shadow-md ring-2 ring-purple-500/20' 
             : 'border-gray-100/90 dark:border-app-border shadow-2xs hover:shadow-lg hover:border-brand-500 dark:hover:border-brand-500'
@@ -181,57 +181,62 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           </p>
         </div>
 
-        {/* Bottom Price & Counter / Add Button */}
-        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-app-border flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
-          <div>
-            <div className="flex items-baseline space-x-1">
-              <span className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                {product.price.toLocaleString('ru-RU')}
+        {/* Bottom: price on its own row, full-width action below.
+            Stacked on purpose: a 2-column grid on a 320–360px Android/iPhone screen
+            (plus Android system font scaling) has no room for price + button side by side. */}
+        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-app-border flex flex-col gap-2 min-w-0">
+          <div className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-sm sm:text-base font-bold text-gray-900 dark:text-white whitespace-nowrap">
+              {product.price.toLocaleString('ru-RU')}
+            </span>
+            <span className="text-xs font-bold text-gray-500 dark:text-app-muted">
+              {lang === 'uz' ? "so'm" : 'сум'}
+            </span>
+            {product.oldPrice ? (
+              <span className="text-xs text-gray-400 line-through whitespace-nowrap">
+                {product.oldPrice.toLocaleString('ru-RU')}
               </span>
-              <span className="text-xs font-bold text-gray-500 dark:text-app-muted">
-                {lang === 'uz' ? "so'm" : 'сум'}
-              </span>
-            </div>
-            {product.oldPrice && (
-              <span className="text-xs text-gray-400 line-through block">
-                {product.oldPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}
-              </span>
-            )}
+            ) : null}
           </div>
 
           {/* Action Button or Quantity Stepper */}
           {isOutOfStock ? (
-            <span className="px-3 py-1.5 rounded-2xl bg-gray-100 dark:bg-app-bg text-gray-400 dark:text-app-muted font-extrabold text-xs cursor-not-allowed">
+            <span className="w-full min-h-10 flex items-center justify-center px-2 rounded-2xl bg-gray-100 dark:bg-app-bg text-gray-400 dark:text-app-muted font-extrabold text-xs text-center cursor-not-allowed">
               {lang === 'uz' ? 'Tugagan' : 'Нет в наличии'}
             </span>
           ) : totalCount > 0 ? (
-            <div 
-              onClick={(e) => e.stopPropagation()} 
-              className="flex items-center space-x-1 bg-brand-50 dark:bg-app-bg border border-brand-300 dark:border-app-border rounded-2xl p-1 shadow-2xs"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full min-h-10 flex items-center justify-between gap-1 bg-brand-50 dark:bg-app-bg border border-brand-300 dark:border-app-border rounded-2xl p-1 shadow-2xs"
             >
               <button
+                type="button"
                 onClick={handleMinus}
-                className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-xl bg-white dark:bg-app-surface text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center hover:bg-brand-100 dark:hover:bg-app-raised active:scale-90 transition-all font-bold"
+                aria-label={lang === 'uz' ? 'Kamaytirish' : 'Меньше'}
+                className="shrink-0 w-8 h-8 rounded-xl bg-white dark:bg-app-surface text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center hover:bg-brand-100 dark:hover:bg-app-raised active:scale-90 transition-all font-bold"
               >
                 <Minus className="w-4 h-4" />
               </button>
-              <span className="text-sm font-bold text-brand-950 dark:text-brand-400 min-w-5 text-center">
+              <span className="min-w-0 text-sm font-bold text-brand-950 dark:text-brand-400 text-center">
                 {totalCount}
               </span>
               <button
+                type="button"
                 onClick={handlePlus}
-                className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-xl bg-brand-500 text-white shadow-2xs flex items-center justify-center hover:bg-brand-600 active:scale-90 transition-all font-bold"
+                aria-label={lang === 'uz' ? "Ko'paytirish" : 'Больше'}
+                className="shrink-0 w-8 h-8 rounded-xl bg-brand-500 text-white shadow-2xs flex items-center justify-center hover:bg-brand-600 active:scale-90 transition-all font-bold"
               >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <button
+              type="button"
               onClick={handlePlus}
-              className="px-3 min-h-10 py-2 rounded-2xl bg-brand-500/15 hover:bg-brand-500 dark:hover:bg-brand-500 text-brand-800 dark:text-brand-400 hover:text-white dark:hover:text-white border border-brand-500/40 font-extrabold text-xs active:scale-95 transition-all shadow-2xs flex items-center space-x-1"
+              className="w-full min-h-10 px-2 py-2 rounded-2xl bg-brand-500/15 hover:bg-brand-500 dark:hover:bg-brand-500 text-brand-800 dark:text-brand-400 hover:text-white dark:hover:text-white border border-brand-500/40 font-extrabold text-xs active:scale-95 transition-all shadow-2xs flex items-center justify-center gap-1 min-w-0"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{lang === 'uz' ? "Qo'shish" : 'В корзину'}</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{lang === 'uz' ? "Qo'shish" : 'В корзину'}</span>
             </button>
           )}
         </div>
