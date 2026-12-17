@@ -20,7 +20,7 @@ import L from 'leaflet';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
 import { Branch } from '../types';
-import { getCurrentLocation, openTelegramLocationSettings } from '../utils/telegramLocation';
+import { getCurrentLocation, openTelegramLocationSettings, refineLocation } from '../utils/telegramLocation';
 
 // Buvayda tumani MFY va qishloqlari koordinatalari
 const BUVAYDA_AREAS = [
@@ -86,6 +86,9 @@ export const AddressSelectorModal: React.FC = () => {
   const [geoSuccessMessage, setGeoSuccessMessage] = useState<string | null>(null);
   const [geoErrorMessage, setGeoErrorMessage] = useState<string | null>(null);
   const [showLocationSettings, setShowLocationSettings] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
+  const accuracyCircleRef = useRef<L.Circle | null>(null);
+  const stopRefineRef = useRef<(() => void) | null>(null);
   
   const [selectedBranchLocal, setSelectedBranchLocal] = useState<Branch>(selectedBranch || branches[0]);
 
@@ -100,6 +103,40 @@ export const AddressSelectorModal: React.FC = () => {
       setStreetAddress(selectedAddress);
     }
   }, [selectedAddress]);
+
+  // Accuracy circle around the GPS fix (so the user sees how sure the phone is)
+  const clearAccuracy = () => {
+    const stop = stopRefineRef.current;
+    stopRefineRef.current = null;
+    stop?.();
+    accuracyCircleRef.current?.remove();
+    accuracyCircleRef.current = null;
+    setGpsAccuracy(null);
+  };
+
+  const showFix = (lat: number, lng: number, accuracy?: number) => {
+    setGpsCoordinates({ lat, lng });
+    const map = mapInstanceRef.current;
+    if (map && markerRef.current) {
+      markerRef.current.setLatLng([lat, lng]);
+      map.setView([lat, lng], accuracy && accuracy > 60 ? 16 : 18, { animate: true });
+      accuracyCircleRef.current?.remove();
+      accuracyCircleRef.current = null;
+      if (accuracy && accuracy > 0) {
+        accuracyCircleRef.current = L.circle([lat, lng], {
+          radius: accuracy,
+          color: '#10b981',
+          weight: 1,
+          fillColor: '#10b981',
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(map);
+      }
+    }
+    setGpsAccuracy(accuracy ? Math.round(accuracy) : null);
+  };
+
+  useEffect(() => () => stopRefineRef.current?.(), []);
 
   // Reverse Geocoding helper
   const reverseGeocode = async (lat: number, lng: number) => {
@@ -151,7 +188,7 @@ export const AddressSelectorModal: React.FC = () => {
       const customPinIcon = L.divIcon({
         className: 'custom-leaflet-marker',
         html: `
-          <div style="position: relative; transform: translate(-50%, -100%); cursor: grab;">
+          <div style="position: relative; cursor: grab;">
             <div style="position: absolute; left: 50%; top: 22px; width: 34px; height: 34px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(16, 185, 129, 0.35); animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
             <div style="width: 44px; height: 44px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border: 3px solid #ffffff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 6px 18px rgba(5, 150, 105, 0.5); display: flex; align-items: center; justify-content: center;">
               <div style="transform: rotate(45deg); display: flex; align-items: center; justify-content: center;">
@@ -198,7 +235,7 @@ export const AddressSelectorModal: React.FC = () => {
       const branchPinIcon = L.divIcon({
         className: 'custom-branch-marker',
         html: `
-          <div style="position: relative; transform: translate(-50%, -100%); cursor: pointer;">
+          <div style="position: relative; cursor: pointer;">
             <div style="width: 36px; height: 36px; background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%); border: 2.5px solid #ffffff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45); display: flex; align-items: center; justify-content: center;">
               <div style="transform: rotate(45deg); display: flex; align-items: center; justify-content: center;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -230,6 +267,7 @@ export const AddressSelectorModal: React.FC = () => {
 
       // Marker Drag Event
       marker.on('dragend', () => {
+        clearAccuracy();
         const pos = marker.getLatLng();
         setGpsCoordinates({ lat: pos.lat, lng: pos.lng });
         reverseGeocode(pos.lat, pos.lng);
@@ -239,6 +277,7 @@ export const AddressSelectorModal: React.FC = () => {
       // Map Click Event to move marker
       map.on('click', (e) => {
         const { lat, lng } = e.latlng;
+        clearAccuracy();
         marker.setLatLng([lat, lng]);
         setGpsCoordinates({ lat, lng });
         reverseGeocode(lat, lng);
@@ -266,20 +305,38 @@ export const AddressSelectorModal: React.FC = () => {
     setGeoErrorMessage(null);
     setGeoSuccessMessage(null);
     setShowLocationSettings(false);
+    clearAccuracy();
     hapticImpact('medium');
 
     const result = await getCurrentLocation();
 
     if (result.ok) {
-      const { lat: latitude, lng: longitude } = result;
-      setGpsCoordinates({ lat: latitude, lng: longitude });
-      if (mapInstanceRef.current && markerRef.current) {
-        mapInstanceRef.current.setView([latitude, longitude], 17, { animate: true });
-        markerRef.current.setLatLng([latitude, longitude]);
-      }
-      await reverseGeocode(latitude, longitude);
+      let best = { lat: result.lat, lng: result.lng };
+      showFix(result.lat, result.lng, result.accuracy);
       setIsLocating(false);
       hapticNotification('success');
+      // First fix is often Wi-Fi/cell based; keep listening to GPS a few seconds for a sharper one.
+      // If the user moves the pin meanwhile, clearAccuracy() cancels this without geocoding the GPS point.
+      let cancelled = false;
+      const stop = refineLocation(
+        result.accuracy,
+        (fix) => {
+          best = { lat: fix.lat, lng: fix.lng };
+          showFix(fix.lat, fix.lng, fix.accuracy);
+        },
+        () => {
+          if (cancelled) return;
+          cancelled = true;
+          stopRefineRef.current = null;
+          reverseGeocode(best.lat, best.lng);
+        },
+      );
+      if (!cancelled) {
+        stopRefineRef.current = () => {
+          cancelled = true;
+          stop();
+        };
+      }
       return;
     }
 
@@ -515,6 +572,14 @@ export const AddressSelectorModal: React.FC = () => {
                     </>
                   )}
                 </button>
+
+                {gpsAccuracy !== null && (
+                  <div className="text-[11px] text-gray-600 dark:text-app-muted font-medium px-1">
+                    {lang === 'uz'
+                      ? `Aniqlik: ±${gpsAccuracy} m. Pin aniq joyda bo'lmasa, uni uyingiz ustiga suring.`
+                      : `Точность: ±${gpsAccuracy} м. Если пин не точно, передвиньте его на ваш дом.`}
+                  </div>
+                )}
 
                 {geoSuccessMessage && (
                   <div className="p-2.5 bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 rounded-xl flex items-center space-x-2 text-brand-800 dark:text-brand-300 text-xs font-semibold animate-in fade-in">
