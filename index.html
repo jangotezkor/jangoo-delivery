@@ -2,19 +2,32 @@
 <html lang="uz">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Jangoo Delivery</title>
     <!-- Telegram WebApp SDK -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
       (function() {
+        // Saved choice wins; otherwise follow Telegram's (or the system's) colour scheme.
+        function apply(isDark) {
+          document.documentElement.classList.toggle('dark', isDark);
+        }
+        function telegramIsDark() {
+          var tg = window.Telegram && window.Telegram.WebApp;
+          if (tg && tg.colorScheme) return tg.colorScheme === 'dark';
+          return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        }
+        var saved = null;
+        try { saved = localStorage.getItem('jangoo_theme'); } catch (e) {}
+        apply(saved === 'dark' || saved === 'light' ? saved === 'dark' : telegramIsDark());
         try {
-          var t = localStorage.getItem('jangoo_theme');
-          var isDark = t === 'dark';
-          if (isDark) {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
+          var tg = window.Telegram && window.Telegram.WebApp;
+          if (tg && tg.onEvent) {
+            tg.onEvent('themeChanged', function() {
+              var s = null;
+              try { s = localStorage.getItem('jangoo_theme'); } catch (e) {}
+              if (s !== 'dark' && s !== 'light') apply(tg.colorScheme === 'dark');
+            });
           }
         } catch (e) {}
       })();
@@ -23,7 +36,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   </head>
-  <body class="bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 select-none antialiased transition-colors duration-300">
+  <body class="bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text antialiased transition-colors duration-300">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,5 +1,5 @@
 // =========================================================================
-// JANGOO DELIVERY вЂ” Cloudflare Worker (API + Telegram bots + static SPA)
+// JANGOO DELIVERY — Cloudflare Worker (API + Telegram bots + static SPA)
 // =========================================================================
 
 import { HttpError, STAFF_ROLES, json, num, readJson, requireRole, requireSession } from './http';
@@ -264,7 +264,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (!telegramId && !devMode) {
       throw new HttpError(
         400,
-        "Bu raqam Telegram botga ulanmagan. Botda /start bosib, \"рџ“± Telefon raqamni ulashish\" tugmasi orqali raqamingizni yuboring, so'ng qayta urinib ko'ring.",
+        "Bu raqam Telegram botga ulanmagan. Botda /start bosib, \"📱 Telefon raqamni ulashish\" tugmasi orqali raqamingizni yuboring, so'ng qayta urinib ko'ring.",
       );
     }
 
@@ -281,7 +281,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: telegramId,
-          text: `рџ”ђ <b>Jangoo Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
+          text: `🔐 <b>Jangoo Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
           parse_mode: 'HTML',
         }),
       }).catch(() => null);
@@ -293,7 +293,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 
     return json({
       success: true,
-      message: sentViaTelegram ? 'Tasdiqlash kodi Telegram botingizga yuborildi рџ“©' : 'Tasdiqlash kodi yaratildi (dev rejim)',
+      message: sentViaTelegram ? 'Tasdiqlash kodi Telegram botingizga yuborildi 📩' : 'Tasdiqlash kodi yaratildi (dev rejim)',
       sentViaTelegram,
       ...(devMode ? { demoCode: code } : {}),
     });
@@ -584,7 +584,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       const nameUz = str(body.nameUz, 100);
       await db
         .prepare('INSERT OR REPLACE INTO categories (id, name_uz, name_ru, icon, badge, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(id, nameUz, str(body.nameRu, 100, nameUz) || nameUz, str(body.icon, 10, 'рџЌ•') || 'рџЌ•', str(body.badge, 30) || null, num(body.sortOrder, 0, 0, 10_000))
+        .bind(id, nameUz, str(body.nameRu, 100, nameUz) || nameUz, str(body.icon, 10, '🍕') || '🍕', str(body.badge, 30) || null, num(body.sortOrder, 0, 0, 10_000))
         .run();
       cachedCategories = null;
       return json({ success: true, item: body });
@@ -603,7 +603,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       const body = await readJson(request);
       await db
         .prepare('UPDATE categories SET name_uz = ?, name_ru = ?, icon = ?, badge = ? WHERE id = ?')
-        .bind(str(body.nameUz, 100), str(body.nameRu, 100), str(body.icon, 10, 'рџЌ•'), str(body.badge, 30) || null, id)
+        .bind(str(body.nameUz, 100), str(body.nameRu, 100), str(body.icon, 10, '🍕'), str(body.badge, 30) || null, id)
         .run();
       cachedCategories = null;
       return json({ success: true, item: body });
@@ -1317,7 +1317,7 @@ const DEFAULT_SETTINGS = {
   supportPhone: '+998 (71) 200-88-00',
   supportTelegram: '@jangoo_support',
   supportAddressUz: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy",
-  supportWorkingHours: '24/7 (Har kuni)',
+  supportWorkingHours: 'Har kuni 09:00–02:00',
   accentColor: '#10b981',
 };
 
@@ -1538,7 +1538,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     branchId: str(body.branchId, 80) || 'b-buv-markaz',
     paymentMethod,
     phone,
-    eta: deliveryType === 'delivery' ? '25-35 daqiqa' : '10-15 daqiqa',
+    eta: deliveryType === 'delivery' ? '30 daqiqa' : '10-15 daqiqa',
     note: str(body.note, 1000) || null,
     createdAt,
   };
@@ -1567,12 +1567,12 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
         await notifyCustomer(
           env,
           phone,
-          `рџЋ‰ <b>Yangi buyurtmangiz qabul qilindi!</b>\n\n` +
-            `рџ†” <b>Buyurtma:</b> #${escapeHtml(id)}\n` +
-            `рџ’µ <b>Jami to'lov:</b> ${total.toLocaleString()} so'm\n` +
-            `рџ“Ќ <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
-            `вЏ± <b>Yetkazish vaqti:</b> ${escapeHtml(order.eta)}\n\n` +
-            `<i>Oshxona tez orada taomingizni tayyorlashga kirishadi!</i> рџЌі`,
+          `🎉 <b>Yangi buyurtmangiz qabul qilindi!</b>\n\n` +
+            `🆔 <b>Buyurtma:</b> #${escapeHtml(id)}\n` +
+            `💵 <b>Jami to'lov:</b> ${total.toLocaleString()} so'm\n` +
+            `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
+            `⏱ <b>Yetkazish vaqti:</b> ${escapeHtml(order.eta)}\n\n` +
+            `<i>Oshxona tez orada taomingizni tayyorlashga kirishadi!</i> 🍳`,
         );
       } catch (e) {
         console.error('Order telegram notification error:', e);
@@ -1647,11 +1647,11 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
   if (status && status !== order.status) {
     const safeId = escapeHtml(id);
     const texts: Record<string, string> = {
-      cooking: `рџЌі <b>Oshxona buyurtmangizni (#${safeId}) pishirishni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
-      ready: `рџ¤ќ <b>Buyurtmangiz (#${safeId}) tayyor bo'ldi!</b>\n\nTaomlar qadoqlanib, yetkazish uchun kuryerga topshirildi.`,
-      delivering: `рџ›µ <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon harakatlanmoqda. Tez orada sizda bo'ladi!`,
-      completed: `вњ… <b>Buyurtmangiz (#${safeId}) muvaffaqiyatli yetkazildi!</b>\n\nYoqimli ishtaha! Jangoo xizmatini tanlaganingiz uchun tashakkur! рџ‹`,
-      cancelled: `вќЊ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSababi: ${escapeHtml(str(body.cancelReason, 300) || "Ko'rsatilmadi")}`,
+      cooking: `🍳 <b>Oshxona buyurtmangizni (#${safeId}) pishirishni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
+      ready: `🤝 <b>Buyurtmangiz (#${safeId}) tayyor bo'ldi!</b>\n\nTaomlar qadoqlanib, yetkazish uchun kuryerga topshirildi.`,
+      delivering: `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon harakatlanmoqda. Tez orada sizda bo'ladi!`,
+      completed: `✅ <b>Buyurtmangiz (#${safeId}) muvaffaqiyatli yetkazildi!</b>\n\nYoqimli ishtaha! Jangoo xizmatini tanlaganingiz uchun tashakkur! 😋`,
+      cancelled: `❌ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSababi: ${escapeHtml(str(body.cancelReason, 300) || "Ko'rsatilmadi")}`,
     };
     const text = texts[status];
     const phone = order.customer_phone || order.phone;

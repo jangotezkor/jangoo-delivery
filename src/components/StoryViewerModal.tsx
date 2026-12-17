@@ -215,7 +215,7 @@ export const StoryViewerModal: React.FC = () => {
           {/* Pause Indicator overlay (optional subtle icon when holding) */}
           {isPaused && (
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none">
-              <div className="p-3 bg-black/40 backdrop-blur-md rounded-full text-white/80 animate-pulse">
+              <div className="p-3 bg-black/40 backdrop-blur-md rounded-full text-white/80">
                 <Eye className="w-6 h-6" />
               </div>
             </div>
@@ -233,7 +233,7 @@ export const StoryViewerModal: React.FC = () => {
             {currentSlide.actionTextUz && (
               <button
                 onClick={handleAction}
-                className="mt-5 w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-xl flex items-center justify-center space-x-2"
+                className="mt-5 w-full py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-xl flex items-center justify-center space-x-2"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>

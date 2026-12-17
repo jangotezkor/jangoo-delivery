@@ -87,7 +87,7 @@ export const OrdersTab: React.FC = () => {
           labelUz: 'Yetkazib berildi',
           labelRu: 'Доставлен',
           step: 5,
-          color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800',
+          color: 'text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/60 border-brand-200 dark:border-brand-800',
           descUz: 'Buyurtma muvaffaqiyatli topshirildi. Yoqimli ishtaha!',
           icon: CheckCircle2,
         };
@@ -135,21 +135,21 @@ export const OrdersTab: React.FC = () => {
 
   if (orders.length === 0) {
     return (
-      <div className="min-h-[75vh] flex flex-col items-center justify-center p-6 text-center bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 transition-colors">
-        <div className="w-20 h-20 rounded-full bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-3 text-3xl">
+      <div className="min-h-[75vh] flex flex-col items-center justify-center p-6 text-center bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors">
+        <div className="w-20 h-20 rounded-full bg-brand-50 dark:bg-brand-950/50 flex items-center justify-center text-brand-700 dark:text-brand-400 mb-3 text-3xl">
           🧾
         </div>
         <h3 className="font-black text-lg text-gray-800 dark:text-white">
           {lang === 'uz' ? 'Hozircha buyurtmalar yo\'q' : 'Пока нет заказов'}
         </h3>
-        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-xs">
+        <p className="text-xs text-gray-500 dark:text-app-muted mt-1 max-w-xs">
           {lang === 'uz'
             ? 'Birinchi mazali buyurtmangizni berish uchun menyuga o\'ting'
             : 'Перейдите в меню, чтобы оформить первый заказ'}
         </p>
         <button
           onClick={() => setActiveTab('menu')}
-          className="mt-4 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-black shadow-md shadow-emerald-700/20 active:scale-95 transition-all"
+          className="mt-4 px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-2xl text-xs font-bold shadow-md shadow-brand-700/20 active:scale-95 transition-all"
         >
           {lang === 'uz' ? 'Menyuga o\'tish' : 'В меню'}
         </button>
@@ -158,7 +158,7 @@ export const OrdersTab: React.FC = () => {
   }
 
   return (
-    <div className="p-4 pb-28 space-y-4 bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 min-h-screen transition-colors">
+    <div className="p-4 pb-28 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
       
       {/* Header & Live D1 DB Status Banner */}
       <div className="flex items-center justify-between">
@@ -167,27 +167,27 @@ export const OrdersTab: React.FC = () => {
             {lang === 'uz' ? 'Buyurtmalar' : 'Заказы'}
           </h2>
           <div className="flex items-center space-x-1.5 mt-0.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+            <span className="w-2 h-2 rounded-full bg-brand-500" />
+            <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
               Buvayda filiali &bull; Jonli integratsiya (Mijoz &bull; Oshxona &bull; Kuryer)
             </span>
           </div>
         </div>
 
         {/* Orders Counter Chip */}
-        <span className="px-3 py-1 rounded-full bg-white dark:bg-slate-900 text-xs font-black border border-gray-200 dark:border-slate-800 shadow-2xs">
+        <span className="px-3 py-1 rounded-full bg-white dark:bg-app-surface text-xs font-bold border border-gray-200 dark:border-app-border shadow-2xs">
           {orders.length} ta
         </span>
       </div>
 
       {/* Filter Tabs */}
-      <div className="p-1 bg-gray-100 dark:bg-slate-800 rounded-2xl flex space-x-1">
+      <div className="p-1 bg-gray-100 dark:bg-app-raised rounded-2xl flex space-x-1">
         <button
           onClick={() => setFilter('all')}
           className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
             filter === 'all'
-              ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-xs font-black'
-              : 'text-gray-500 dark:text-slate-400'
+              ? 'bg-white dark:bg-app-hover text-gray-900 dark:text-white shadow-xs font-black'
+              : 'text-gray-500 dark:text-app-muted'
           }`}
         >
           Barchasi ({orders.length})
@@ -196,8 +196,8 @@ export const OrdersTab: React.FC = () => {
           onClick={() => setFilter('active')}
           className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
             filter === 'active'
-              ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-xs font-black'
-              : 'text-gray-500 dark:text-slate-400'
+              ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs font-black'
+              : 'text-gray-500 dark:text-app-muted'
           }`}
         >
           Faol ({activeOrders.length})
@@ -206,8 +206,8 @@ export const OrdersTab: React.FC = () => {
           onClick={() => setFilter('completed')}
           className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
             filter === 'completed'
-              ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-xs font-black'
-              : 'text-gray-500 dark:text-slate-400'
+              ? 'bg-white dark:bg-app-hover text-gray-900 dark:text-white shadow-xs font-black'
+              : 'text-gray-500 dark:text-app-muted'
           }`}
         >
           Tarix ({completedOrders.length})
@@ -227,29 +227,29 @@ export const OrdersTab: React.FC = () => {
           return (
             <div
               key={order.id}
-              className={`bg-white dark:bg-slate-900 rounded-3xl p-4 border transition-all ${
+              className={`bg-white dark:bg-app-surface rounded-3xl p-4 border transition-all ${
                 isActive 
-                  ? 'border-emerald-300 dark:border-emerald-800 shadow-lg ring-2 ring-emerald-500/10 dark:ring-emerald-500/20' 
+                  ? 'border-brand-300 dark:border-brand-800 shadow-lg ring-2 ring-brand-500/10 dark:ring-brand-500/20' 
                   : isCancelled
                   ? 'border-red-200 dark:border-red-900/60 shadow-xs bg-red-50/20 dark:bg-red-950/20'
-                  : 'border-gray-100 dark:border-slate-800 shadow-xs'
+                  : 'border-gray-100 dark:border-app-border shadow-xs'
               }`}
             >
               {/* Order Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-app-border">
                 <div>
                   <div className="flex items-center space-x-2">
-                    <span className="font-black text-sm text-gray-900 dark:text-white">#{order.id}</span>
-                    <span className="text-[11px] text-gray-400">&bull; {order.date}</span>
+                    <span className="font-bold text-sm text-gray-900 dark:text-white">#{order.id}</span>
+                    <span className="text-xs text-gray-400">&bull; {order.date}</span>
                   </div>
-                  <div className="flex items-center space-x-1 text-xs text-gray-600 dark:text-slate-300 mt-0.5">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <div className="flex items-center space-x-1 text-xs text-gray-600 dark:text-app-muted mt-0.5">
+                    <MapPin className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400 shrink-0" />
                     <span className="truncate max-w-[220px] font-semibold">{order.address}</span>
                   </div>
                 </div>
 
                 {/* Status Badge */}
-                <div className={`px-2.5 py-1 rounded-full border text-[11px] font-black flex items-center space-x-1 shrink-0 ${statusInfo.color}`}>
+                <div className={`px-2.5 py-1 rounded-full border text-xs font-bold flex items-center space-x-1 shrink-0 ${statusInfo.color}`}>
                   <StatusIcon className="w-3.5 h-3.5" />
                   <span>{lang === 'uz' ? statusInfo.labelUz : statusInfo.labelRu}</span>
                 </div>
@@ -260,11 +260,11 @@ export const OrdersTab: React.FC = () => {
                 <div className="pt-3 pb-2 space-y-3">
                   <div className="relative px-2 pt-2 pb-1">
                     {/* Background Progress Rail */}
-                    <div className="absolute left-6 right-6 top-5 h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full" />
+                    <div className="absolute left-6 right-6 top-5 h-1.5 bg-gray-100 dark:bg-app-raised rounded-full" />
                     
                     {/* Active Progress Line */}
                     <div 
-                      className="absolute left-6 top-5 h-1.5 bg-emerald-500 rounded-full transition-all duration-700" 
+                      className="absolute left-6 top-5 h-1.5 bg-brand-500 rounded-full transition-all duration-700" 
                       style={{ width: `calc(${((statusInfo.step - 1) / 4) * 100}% - 8px)` }}
                     />
 
@@ -278,15 +278,15 @@ export const OrdersTab: React.FC = () => {
                         { s: 5, label: 'Yetkazildi' }
                       ].map(st => (
                         <div key={st.s} className="flex flex-col items-center">
-                          <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[11px] font-black border-2 transition-all ${
+                          <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
                             statusInfo.step >= st.s 
-                              ? 'bg-emerald-600 border-white dark:border-slate-900 text-white shadow-md' 
-                              : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-400'
+                              ? 'bg-brand-600 border-white dark:border-app-surface text-white shadow-md' 
+                              : 'bg-white dark:bg-app-raised border-gray-200 dark:border-app-border text-gray-400'
                           }`}>
                             {statusInfo.step > st.s ? '✓' : st.s}
                           </div>
-                          <span className={`text-[9px] sm:text-[10px] mt-1.5 font-bold ${
-                            statusInfo.step >= st.s ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-400'
+                          <span className={`text-[9px] sm:text-xs mt-1.5 font-bold ${
+                            statusInfo.step >= st.s ? 'text-brand-700 dark:text-brand-400' : 'text-gray-400'
                           }`}>
                             {st.label}
                           </span>
@@ -296,30 +296,30 @@ export const OrdersTab: React.FC = () => {
                   </div>
 
                   {/* Live Tracking Information Card (Yandex Eats & Uzum Tezkor radar) */}
-                  <div className="p-3 bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50/50 dark:from-emerald-950/40 dark:via-teal-950/40 dark:to-indigo-950/30 border border-emerald-200 dark:border-emerald-800/80 rounded-2xl space-y-2.5">
+                  <div className="p-3 bg-gradient-to-r from-brand-50 via-teal-50 to-indigo-50/50 dark:from-brand-950/40 dark:via-teal-950/40 dark:to-indigo-950/30 border border-brand-200 dark:border-brand-800/80 rounded-2xl space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-extrabold text-emerald-950 dark:text-emerald-200 flex items-center space-x-1.5">
-                        <Radio className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
+                      <span className="font-extrabold text-brand-950 dark:text-brand-200 flex items-center space-x-1.5">
+                        <Radio className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                         <span>Jonli Yetkazish Radari:</span>
                       </span>
-                      <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 shadow-2xs">
+                      <span className="text-xs font-bold text-brand-700 dark:text-brand-300 bg-white dark:bg-app-raised px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-800 shadow-2xs">
                         ⏱ {order.eta}
                       </span>
                     </div>
 
-                    <p className="text-xs font-semibold text-gray-700 dark:text-slate-300 leading-snug">
+                    <p className="text-xs font-semibold text-gray-700 dark:text-app-muted leading-snug">
                       {statusInfo.descUz}
                     </p>
 
                     {/* Yandex Eats Style Scooter Animation Track */}
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-emerald-100 dark:border-slate-800 space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-slate-400">
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-app-surface/80 border border-brand-100 dark:border-app-border space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-app-muted">
                         <span className="truncate max-w-[140px]">🏢 {branch?.nameUz || "Buvayda markaz"}</span>
                         <span className="truncate max-w-[140px]">🏠 {order.address.split(',')[0]}</span>
                       </div>
-                      <div className="relative h-2 bg-emerald-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="relative h-2 bg-brand-100 dark:bg-app-raised rounded-full overflow-hidden">
                         <div 
-                          className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-emerald-500 to-green-500 rounded-full transition-all duration-700"
+                          className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-brand-500 to-green-500 rounded-full transition-all duration-700"
                           style={{ 
                             width: order.status === 'delivering' ? '75%' : 
                                    order.status === 'ready' ? '50%' : 
@@ -327,16 +327,16 @@ export const OrdersTab: React.FC = () => {
                           }}
                         />
                       </div>
-                      <div className="flex items-center justify-between text-[10px] font-bold">
-                        <span className="text-emerald-700 dark:text-emerald-400 flex items-center space-x-1">
-                          <span className="animate-bounce">🛵</span>
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-brand-700 dark:text-brand-400 flex items-center space-x-1">
+                          <span className="">🛵</span>
                           <span>
                             {order.status === 'delivering' ? "Kuryer yo'lda, manzilingizga yaqinlashmoqda..." : 
                              order.status === 'ready' ? "Buyurtma tayyor, kuryer olib chiqmoqda..." :
                              order.status === 'cooking' ? "Oshpazlar taomni pishirmoqda..." : "Buyurtma qabul qilindi"}
                           </span>
                         </span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">Tezkor</span>
+                        <span className="text-brand-700 dark:text-brand-400 font-extrabold">Tezkor</span>
                       </div>
                     </div>
 
@@ -352,17 +352,17 @@ export const OrdersTab: React.FC = () => {
 
                     {/* Courier Driver Info Card (UberEatsClone DriverInfoCnt) */}
                     {(order.status === 'ready' || order.status === 'delivering') && (
-                      <div className="p-2.5 rounded-2xl bg-white dark:bg-[#242526] border border-emerald-200/70 dark:border-[#3A3B3C] flex items-center justify-between shadow-2xs">
+                      <div className="p-2.5 rounded-2xl bg-white dark:bg-app-surface border border-brand-200/70 dark:border-app-border flex items-center justify-between shadow-2xs">
                         <div className="flex items-center space-x-2.5">
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#2680eb] to-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#2680eb] to-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-xs">
                             {order.courierName ? order.courierName[0] : 'R'}
                           </div>
                           <div>
-                            <p className="text-xs font-black text-gray-900 dark:text-white">
+                            <p className="text-xs font-bold text-gray-900 dark:text-white">
                               {order.courierName || 'Rustam Ergashov'}
                             </p>
-                            <div className="flex items-center space-x-1 text-[11px] font-bold text-[#2680eb]">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <div className="flex items-center space-x-1 text-xs font-bold text-[#2680eb]">
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-700 dark:text-amber-400" />
                               <span>4.9/5</span>
                               <span className="text-gray-400 font-normal">&bull; Kuryer #K-704</span>
                             </div>
@@ -380,7 +380,7 @@ export const OrdersTab: React.FC = () => {
                           </a>
                           <a
                             href={`tel:${order.courierPhone || '+998908887766'}`}
-                            className="w-8 h-8 rounded-full bg-[#7AC943] text-white flex items-center justify-center shadow-xs"
+                            className="w-8 h-8 rounded-full bg-brand-500 text-white flex items-center justify-center shadow-xs"
                             title="Qo'ng'iroq qilish"
                           >
                             <Phone className="w-4 h-4" />
@@ -393,15 +393,15 @@ export const OrdersTab: React.FC = () => {
                     <div className="grid grid-cols-3 gap-1.5 pt-1">
                       <a
                         href={`tel:${branch?.phone || '+998712008800'}`}
-                        className="py-2 px-1 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold flex items-center justify-center space-x-1 hover:bg-emerald-50 transition-colors shadow-2xs truncate"
+                        className="py-2 px-1 rounded-xl bg-white dark:bg-app-raised border border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-300 text-xs font-bold flex items-center justify-center space-x-1 hover:bg-brand-50 transition-colors shadow-2xs truncate"
                       >
-                        <Phone className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <Phone className="w-3 h-3 text-brand-700 dark:text-brand-400 shrink-0" />
                         <span className="truncate">Restoran</span>
                       </a>
 
                       <a
                         href="tel:+998907776655"
-                        className="py-2 px-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center space-x-1 transition-all shadow-xs active:scale-95 truncate"
+                        className="py-2 px-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center space-x-1 transition-all shadow-xs active:scale-95 truncate"
                       >
                         <Bike className="w-3 h-3 shrink-0" />
                         <span className="truncate">Kuryer</span>
@@ -411,7 +411,7 @@ export const OrdersTab: React.FC = () => {
                         href="https://t.me/jangoo_support_bot"
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2 px-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold flex items-center justify-center space-x-1 hover:bg-indigo-100 transition-colors shadow-2xs truncate"
+                        className="py-2 px-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center justify-center space-x-1 hover:bg-indigo-100 transition-colors shadow-2xs truncate"
                       >
                         <Headphones className="w-3 h-3 text-indigo-600 shrink-0" />
                         <span className="truncate">Yordam</span>
@@ -426,17 +426,17 @@ export const OrdersTab: React.FC = () => {
                 <div className="my-2.5 p-3 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 space-y-1.5">
                   <div className="flex items-center space-x-2">
                     <Ban className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                    <span className="text-xs font-black text-red-800 dark:text-red-300">
+                    <span className="text-xs font-bold text-red-800 dark:text-red-300">
                       Buyurtma bekor qilingan
                     </span>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
+                    <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
                       {order.cancelledBy === 'customer' ? 'Mijoz' :
                        order.cancelledBy === 'restaurant' ? 'Oshxona' :
                        order.cancelledBy === 'courier' ? 'Kuryer' : 'Admin'}
                     </span>
                   </div>
                   {order.cancelReason && (
-                    <p className="text-xs text-gray-700 dark:text-slate-300 pl-6">
+                    <p className="text-xs text-gray-700 dark:text-app-muted pl-6">
                       Bekor qilish sababi: <span className="font-bold text-gray-900 dark:text-white">"{order.cancelReason}"</span>
                     </p>
                   )}
@@ -445,14 +445,14 @@ export const OrdersTab: React.FC = () => {
 
               {/* Customer Note if present */}
               {order.note && (
-                <div className="my-2 p-2 rounded-xl bg-gray-50 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 text-xs text-gray-700 dark:text-slate-300">
+                <div className="my-2 p-2 rounded-xl bg-gray-50 dark:bg-app-raised/80 border border-gray-200 dark:border-app-border text-xs text-gray-700 dark:text-app-muted">
                   <span className="font-bold text-gray-900 dark:text-white">Buyurtma eslatmasi: </span>
                   <span>{order.note}</span>
                 </div>
               )}
 
               {/* Items List */}
-              <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-slate-800">
+              <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-app-border">
                 {(order.items || []).map((item: any, idx: number) => {
                   const qty = item.quantity || 1;
                   const itemTitle = item.product
@@ -464,7 +464,7 @@ export const OrdersTab: React.FC = () => {
 
                   return (
                     <div key={idx} className="flex items-center justify-between text-xs">
-                      <span className="text-gray-700 dark:text-slate-300 font-medium">
+                      <span className="text-gray-700 dark:text-app-muted font-medium">
                         {qty}x {itemTitle}
                       </span>
                       <span className="font-bold text-gray-900 dark:text-white">
@@ -476,15 +476,15 @@ export const OrdersTab: React.FC = () => {
               </div>
 
               {/* Total & Action Buttons */}
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
                 <div>
                   <div className="flex items-center space-x-1.5">
-                    <span className="text-xs text-gray-500 dark:text-slate-400">{lang === 'uz' ? 'Jami:' : 'Итого:'} </span>
-                    <span className="font-black text-sm text-emerald-700 dark:text-emerald-400">
+                    <span className="text-xs text-gray-500 dark:text-app-muted">{lang === 'uz' ? 'Jami:' : 'Итого:'} </span>
+                    <span className="font-bold text-sm text-brand-700 dark:text-brand-400">
                       {(order.total || 0).toLocaleString()} so'm
                     </span>
                   </div>
-                  <span className="text-[10px] text-gray-400 font-semibold uppercase">
+                  <span className="text-xs text-gray-400 font-semibold uppercase">
                     To'lov: {String(order.paymentMethod || 'cash').toUpperCase()}
                   </span>
                 </div>
@@ -505,7 +505,7 @@ export const OrdersTab: React.FC = () => {
                   {isActive && !canCustomerCancel && (
                     <button
                       onClick={() => setLockedNoticeOrder(lockedNoticeOrder === order.id ? null : order.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] font-bold flex items-center space-x-1 transition-all"
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center space-x-1 transition-all"
                       title="Oshxona tayyorlashni boshlagan, bekor qilib bo'lmaydi"
                     >
                       <Lock className="w-3.5 h-3.5 text-amber-600" />
@@ -515,8 +515,8 @@ export const OrdersTab: React.FC = () => {
 
                   {order.status === 'completed' && (
                     order.customerRating ? (
-                      <span className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-black flex items-center space-x-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <span className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-1">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
                         <span>{order.customerRating}/5</span>
                       </span>
                     ) : (
@@ -527,9 +527,9 @@ export const OrdersTab: React.FC = () => {
                           setRatingStars(5);
                           setRatingComment('');
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 transition-all text-xs font-black flex items-center space-x-1 active:scale-95"
+                        className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 transition-all text-xs font-bold flex items-center space-x-1 active:scale-95"
                       >
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
                         <span>{lang === 'uz' ? 'Baholash' : 'Оценить'}</span>
                       </button>
                     )
@@ -537,7 +537,7 @@ export const OrdersTab: React.FC = () => {
 
                   <button
                     onClick={() => handleReorder(order)}
-                    className="px-3.5 py-1.5 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white transition-all text-xs font-black text-gray-800 dark:text-slate-200 flex items-center space-x-1.5 active:scale-95 shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-gray-100 dark:bg-app-raised hover:bg-brand-600 hover:text-white dark:hover:bg-brand-600 dark:hover:text-white transition-all text-xs font-bold text-gray-800 dark:text-app-text flex items-center space-x-1.5 active:scale-95 shadow-2xs"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{lang === 'uz' ? 'Qayta' : 'Повторить'}</span>
@@ -551,7 +551,7 @@ export const OrdersTab: React.FC = () => {
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div className="leading-snug">
                     <p className="font-extrabold">Oshxona taomni tayyorlashni boshlagan!</p>
-                    <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                    <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
                       Mahsulotlar sarflangani va taom pishirilayotgani sababli mijoz tomonidan buyurtmani bekor qilib bo'lmaydi. Savollar bo'lsa restoran bilan bog'laning.
                     </p>
                   </div>
@@ -566,21 +566,21 @@ export const OrdersTab: React.FC = () => {
       {/* CUSTOMER CANCEL ORDER MODAL */}
       {cancellingOrder && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-5 border border-gray-100 dark:border-slate-800 shadow-2xl space-y-4 animate-scaleUp text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-slate-800">
+          <div className="bg-white dark:bg-app-surface rounded-3xl max-w-sm w-full p-5 border border-gray-100 dark:border-app-border shadow-2xl space-y-4 animate-scaleUp text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-app-border">
               <div className="flex items-center space-x-2 text-red-600 dark:text-red-400">
                 <Ban className="w-5 h-5" />
                 <h3 className="font-black text-base text-gray-900 dark:text-white">Buyurtmani bekor qilish</h3>
               </div>
               <button
                 onClick={() => setCancellingOrder(null)}
-                className="p-1 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-app-raised"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-gray-600 dark:text-slate-300">
+            <p className="text-xs text-gray-600 dark:text-app-muted">
               #{cancellingOrder.id} raqamli buyurtmani bekor qilish sababini tanlang:
             </p>
 
@@ -591,8 +591,8 @@ export const OrdersTab: React.FC = () => {
                   key={reason}
                   className={`flex items-center space-x-2.5 p-2.5 rounded-xl border cursor-pointer text-xs transition-all ${
                     selectedReason === reason
-                      ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 font-bold text-emerald-900 dark:text-emerald-200'
-                      : 'border-gray-200 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800/50 text-gray-700 dark:text-slate-300'
+                      ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-950/30 font-bold text-brand-900 dark:text-brand-200'
+                      : 'border-gray-200 dark:border-app-border hover:bg-gray-50 dark:hover:bg-app-raised/50 text-gray-700 dark:text-app-muted'
                   }`}
                 >
                   <input
@@ -601,7 +601,7 @@ export const OrdersTab: React.FC = () => {
                     value={reason}
                     checked={selectedReason === reason}
                     onChange={() => setSelectedReason(reason)}
-                    className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"
+                    className="w-4 h-4 text-brand-700 dark:text-brand-400 focus:ring-brand-500"
                   />
                   <span>{reason}</span>
                 </label>
@@ -610,7 +610,7 @@ export const OrdersTab: React.FC = () => {
 
             {/* Custom Reason */}
             <div>
-              <label className="block text-[11px] font-bold text-gray-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold text-gray-500 dark:text-app-muted mb-1">
                 Boshqa sabab (ixtiyoriy):
               </label>
               <textarea
@@ -618,7 +618,7 @@ export const OrdersTab: React.FC = () => {
                 onChange={(e) => setCustomReason(e.target.value)}
                 placeholder="Sababni batafsil yozing..."
                 rows={2}
-                className="w-full text-xs p-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full text-xs p-2.5 rounded-xl border border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-brand-500"
               />
             </div>
 
@@ -626,13 +626,13 @@ export const OrdersTab: React.FC = () => {
             <div className="flex space-x-2 pt-2">
               <button
                 onClick={() => setCancellingOrder(null)}
-                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 font-bold text-xs hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-app-border text-gray-700 dark:text-app-muted font-bold text-xs hover:bg-gray-100 dark:hover:bg-app-raised transition-colors"
               >
                 Ortga qaytish
               </button>
               <button
                 onClick={handleConfirmCancel}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs transition-colors shadow-md shadow-red-600/20 active:scale-95"
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors shadow-md shadow-red-600/20 active:scale-95"
               >
                 Bekor qilishni tasdiqlash
               </button>
@@ -644,18 +644,18 @@ export const OrdersTab: React.FC = () => {
       {/* ORDER RATING MODAL (UberEatsClone CompletedOrderView Rate) */}
       {ratingOrder && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#242526] rounded-3xl max-w-sm w-full p-5 border border-gray-100 dark:border-[#3A3B3C] shadow-2xl space-y-4 text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#3A3B3C] pb-2.5">
+          <div className="bg-white dark:bg-app-surface rounded-3xl max-w-sm w-full p-5 border border-gray-100 dark:border-app-border shadow-2xl space-y-4 text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-2.5">
               <div className="flex items-center space-x-2">
-                <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-                <h3 className="font-black text-sm">
+                <Star className="w-5 h-5 text-amber-700 dark:text-amber-400 fill-amber-400" />
+                <h3 className="font-bold text-sm">
                   {lang === 'uz' ? 'Buyurtmani baholang' : 'Оцените заказ'} (#{ratingOrder.id})
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setRatingOrder(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-[#3A3B3C] flex items-center justify-center"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -669,7 +669,7 @@ export const OrdersTab: React.FC = () => {
                   onClick={() => setRatingStars(star)}
                   className="p-1.5 active:scale-125 transition-transform"
                 >
-                  <Star className={`w-8 h-8 ${star <= ratingStars ? 'text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-slate-600'}`} />
+                  <Star className={`w-8 h-8 ${star <= ratingStars ? 'text-amber-700 dark:text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-gray-500'}`} />
                 </button>
               ))}
             </div>
@@ -679,14 +679,14 @@ export const OrdersTab: React.FC = () => {
               value={ratingComment}
               onChange={(e) => setRatingComment(e.target.value)}
               placeholder={lang === 'uz' ? "Taom va kuryer xizmati haqida fikringiz (ixtiyoriy)..." : 'Ваш отзыв о заказе...'}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-[#18191A] border border-gray-200 dark:border-[#3A3B3C] text-xs font-semibold focus:outline-hidden focus:border-[#7AC943]"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-app-bg border border-gray-200 dark:border-app-border text-xs font-semibold focus:outline-hidden focus:border-brand-500"
             />
 
             <div className="flex space-x-2">
               <button
                 type="button"
                 onClick={() => setRatingOrder(null)}
-                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-[#3A3B3C] text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-app-border text-xs font-bold"
               >
                 {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
               </button>
@@ -696,7 +696,7 @@ export const OrdersTab: React.FC = () => {
                   rateOrder(ratingOrder.id, ratingStars, ratingComment);
                   setRatingOrder(null);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#7AC943] hover:bg-[#6ab835] text-white text-xs font-black shadow-md"
+                className="flex-1 py-2.5 rounded-xl bg-brand-500 hover:bg-[#6ab835] text-white text-xs font-bold shadow-md"
               >
                 {lang === 'uz' ? 'Yuborish' : 'Отправить'}
               </button>

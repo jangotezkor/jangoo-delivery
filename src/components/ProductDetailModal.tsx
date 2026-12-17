@@ -64,7 +64,7 @@ export const ProductDetailModal: React.FC = () => {
       />
 
       {/* Modal Card / Bottom Sheet */}
-      <div className="relative z-10 w-full max-w-lg max-h-[90vh] bg-white dark:bg-[#242526] rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-[#3A3B3C] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+      <div className="relative z-10 w-full max-w-lg max-h-[90vh] bg-white dark:bg-app-surface rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
         
         {/* Top Action Buttons: Delete (Admin) + Favorite + Close */}
         <div className="absolute top-4 right-4 z-20 flex items-center space-x-2">
@@ -87,13 +87,13 @@ export const ProductDetailModal: React.FC = () => {
           <button
             type="button"
             onClick={() => toggleFavoriteProduct(activeProductModal.id)}
-            className="w-9 h-9 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md shadow-md flex items-center justify-center active:scale-90 transition-transform"
+            className="w-9 h-9 rounded-full bg-white/85 dark:bg-app-surface/85 backdrop-blur-md shadow-md flex items-center justify-center active:scale-90 transition-transform"
           >
-            <Heart className={`w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-slate-200'}`} />
+            <Heart className={`w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-app-text'}`} />
           </button>
           <button
             onClick={() => setActiveProductModal(null)}
-            className="w-9 h-9 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md shadow-md flex items-center justify-center text-gray-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 active:scale-90 transition-transform"
+            className="w-9 h-9 rounded-full bg-white/85 dark:bg-app-surface/85 backdrop-blur-md shadow-md flex items-center justify-center text-gray-700 dark:text-app-text hover:bg-white dark:hover:bg-app-hover active:scale-90 transition-transform"
           >
             <X className="w-5 h-5" />
           </button>
@@ -102,7 +102,7 @@ export const ProductDetailModal: React.FC = () => {
         {/* Scrollable Content */}
         <div className="overflow-y-auto no-scrollbar pb-24">
           {/* Header Image */}
-          <div className="relative w-full h-56 sm:h-64 bg-gray-100 dark:bg-slate-800">
+          <div className="relative w-full h-56 sm:h-64 bg-gray-100 dark:bg-app-raised">
             <img
               src={activeProductModal.image}
               alt={activeProductModal.titleUz}
@@ -118,10 +118,10 @@ export const ProductDetailModal: React.FC = () => {
                 <h2 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-white leading-tight">
                   {lang === 'uz' ? activeProductModal.titleUz : activeProductModal.titleRu}
                 </h2>
-                <div className="flex items-center space-x-3 text-xs text-gray-500 dark:text-slate-400 mt-1.5">
+                <div className="flex items-center space-x-3 text-xs text-gray-500 dark:text-app-muted mt-1.5">
                   {activeProductModal.weight && (
                     <span className="flex items-center space-x-1">
-                      <Weight className="w-3.5 h-3.5 text-gray-400 dark:text-slate-500" />
+                      <Weight className="w-3.5 h-3.5 text-gray-400 dark:text-gray-400" />
                       <span>{activeProductModal.weight}</span>
                     </span>
                   )}
@@ -136,14 +136,14 @@ export const ProductDetailModal: React.FC = () => {
             </div>
 
             {/* Description */}
-            <p className="text-sm text-gray-600 dark:text-slate-300 mt-3 leading-relaxed">
+            <p className="text-sm text-gray-600 dark:text-app-muted mt-3 leading-relaxed">
               {lang === 'uz' ? activeProductModal.descriptionUz : activeProductModal.descriptionRu}
             </p>
 
             {/* Size Options (if available) */}
             {activeProductModal.sizes && activeProductModal.sizes.length > 0 && (
               <div className="mt-5">
-                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
                   {lang === 'uz' ? "O'lchamni tanlang" : 'Выберите размер'}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -156,13 +156,13 @@ export const ProductDetailModal: React.FC = () => {
                         onClick={() => setSelectedSize(size)}
                         className={`p-2.5 rounded-xl border text-center transition-all ${
                           isSelected
-                            ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 font-bold shadow-xs'
-                            : 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-700 dark:text-slate-300 font-medium hover:bg-gray-100 dark:hover:bg-slate-800'
+                            ? 'border-brand-600 bg-brand-50 dark:bg-brand-950/60 dark:border-brand-500 text-brand-800 dark:text-brand-300 font-bold shadow-xs'
+                            : 'border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-700 dark:text-app-muted font-medium hover:bg-gray-100 dark:hover:bg-app-raised'
                         }`}
                       >
                         <div className="text-xs">{lang === 'uz' ? size.nameUz : size.nameRu}</div>
                         {size.priceDelta > 0 && (
-                          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">
+                          <div className="text-xs text-brand-700 dark:text-brand-400 font-bold mt-0.5">
                             +{size.priceDelta.toLocaleString()} so'm
                           </div>
                         )}
@@ -176,7 +176,7 @@ export const ProductDetailModal: React.FC = () => {
             {/* Addons / Toppings (if available) */}
             {activeProductModal.addons && activeProductModal.addons.length > 0 && (
               <div className="mt-5">
-                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
                   {lang === 'uz' ? "Qo'shimchalar va souslar" : 'Добавки и соусы'}
                 </label>
                 <div className="space-y-2">
@@ -188,23 +188,23 @@ export const ProductDetailModal: React.FC = () => {
                         onClick={() => toggleAddon(addon)}
                         className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
                           isChecked
-                            ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 dark:border-emerald-500'
-                            : 'border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 hover:bg-gray-100/50 dark:hover:bg-slate-800/80'
+                            ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 dark:border-brand-500'
+                            : 'border-gray-200 dark:border-app-border bg-gray-50/50 dark:bg-app-raised/50 hover:bg-gray-100/50 dark:hover:bg-app-raised/80'
                         }`}
                       >
                         <div className="flex items-center space-x-3">
                           <div className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors ${
                             isChecked
-                              ? 'bg-emerald-600 border-emerald-600 text-white'
-                              : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600'
+                              ? 'bg-brand-600 border-brand-600 text-white'
+                              : 'bg-white dark:bg-app-raised border-gray-300 dark:border-app-border'
                           }`}>
                             {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                           </div>
-                          <span className="text-xs font-semibold text-gray-800 dark:text-slate-200">
+                          <span className="text-xs font-semibold text-gray-800 dark:text-app-text">
                             {lang === 'uz' ? addon.nameUz : addon.nameRu}
                           </span>
                         </div>
-                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                        <span className="text-xs font-bold text-brand-700 dark:text-brand-400">
                           +{addon.price.toLocaleString()} so'm
                         </span>
                       </div>
@@ -216,8 +216,8 @@ export const ProductDetailModal: React.FC = () => {
 
             {/* Dish Remarks / Izoh (UberEatsClone DishView feature) */}
             <div className="mt-5">
-              <label className="flex items-center space-x-1.5 text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                <MessageSquare className="w-3.5 h-3.5 text-[#7AC943]" />
+              <label className="flex items-center space-x-1.5 text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
+                <MessageSquare className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                 <span>{lang === 'uz' ? 'Oshxona uchun izoh (ixtiyoriy)' : 'Примечание для кухни (необязательно)'}</span>
               </label>
               <textarea
@@ -225,26 +225,26 @@ export const ProductDetailModal: React.FC = () => {
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder={lang === 'uz' ? "Masalan: Piyozsiz, achchiq sous ko'proq soling..." : 'Например: без лука, больше соуса...'}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-[#18191A] border border-gray-200 dark:border-[#3A3B3C] text-xs font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-hidden focus:border-[#7AC943]"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-app-bg border border-gray-200 dark:border-app-border text-xs font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-hidden focus:border-brand-500"
               />
             </div>
           </div>
         </div>
 
         {/* Sticky Bottom Actions Bar */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center space-x-3">
+        <div className="absolute bottom-0 left-0 right-0 p-4 bg-white dark:bg-app-surface border-t border-gray-100 dark:border-app-border flex items-center space-x-3">
           {activeProductModal.inStock === false ? (
-            <div className="w-full py-3.5 px-4 bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 font-extrabold text-sm rounded-2xl text-center border border-gray-200 dark:border-slate-700">
+            <div className="w-full py-3.5 px-4 bg-gray-100 dark:bg-app-raised text-gray-500 dark:text-app-muted font-extrabold text-sm rounded-2xl text-center border border-gray-200 dark:border-app-border">
               {lang === 'uz' ? "Ushbu taom vaqtincha tugagan (Stop-list)" : "Блюдо временно недоступно (Стоп-лист)"}
             </div>
           ) : (
             <>
               {/* Quantity Stepper */}
-              <div className="flex items-center space-x-2 bg-gray-100 dark:bg-slate-800 rounded-2xl p-1.5 shrink-0">
+              <div className="flex items-center space-x-2 bg-gray-100 dark:bg-app-raised rounded-2xl p-1.5 shrink-0">
                 <button
                   onClick={() => setQuantity(q => Math.max(1, q - 1))}
                   disabled={quantity <= 1}
-                  className="w-8 h-8 rounded-xl bg-white dark:bg-slate-700 disabled:opacity-40 text-gray-800 dark:text-slate-100 shadow-xs flex items-center justify-center active:scale-90 transition-transform"
+                  className="w-8 h-8 rounded-xl bg-white dark:bg-app-hover disabled:opacity-40 text-gray-800 dark:text-app-text shadow-xs flex items-center justify-center active:scale-90 transition-transform"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -253,7 +253,7 @@ export const ProductDetailModal: React.FC = () => {
                 </span>
                 <button
                   onClick={() => setQuantity(q => q + 1)}
-                  className="w-8 h-8 rounded-xl bg-white dark:bg-slate-700 text-gray-800 dark:text-slate-100 shadow-xs flex items-center justify-center active:scale-90 transition-transform"
+                  className="w-8 h-8 rounded-xl bg-white dark:bg-app-hover text-gray-800 dark:text-app-text shadow-xs flex items-center justify-center active:scale-90 transition-transform"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -262,7 +262,7 @@ export const ProductDetailModal: React.FC = () => {
               {/* Add to Cart Submit Button */}
               <button
                 onClick={handleAddToCart}
-                className="flex-1 py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-emerald-700/20 flex items-center justify-between"
+                className="flex-1 py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex items-center justify-between"
               >
                 <span>{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
                 <span>{totalPrice.toLocaleString()} {lang === 'uz' ? "so'm" : 'сум'}</span>

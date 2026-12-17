@@ -40,8 +40,8 @@ export const BottomNavigation: React.FC = () => {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 max-w-lg mx-auto p-2 pointer-events-none">
-      <div className="bg-white/95 dark:bg-[#242526]/95 backdrop-blur-xl border border-gray-200/90 dark:border-[#3A3B3C] rounded-3xl shadow-xl shadow-gray-900/10 dark:shadow-black/50 py-1.5 px-2 flex items-center justify-around pointer-events-auto transition-colors">
+    <nav className="fixed bottom-0 left-0 right-0 z-30 max-w-lg mx-auto p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pointer-events-none">
+      <div className="bg-white/95 dark:bg-app-surface/95 backdrop-blur-xl border border-gray-200/90 dark:border-app-border rounded-3xl shadow-xl shadow-gray-900/10 dark:shadow-black/50 py-1.5 px-2 flex items-center justify-around pointer-events-auto transition-colors">
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = item.icon;
@@ -55,8 +55,8 @@ export const BottomNavigation: React.FC = () => {
               {/* Icon Container with subtle active pill glow */}
               <div className={`relative px-3 py-1 rounded-2xl transition-all ${
                 isActive 
-                  ? 'bg-[#7AC943]/15 text-[#7AC943]' 
-                  : 'text-gray-400 dark:text-[#B1B3B7] group-hover:text-gray-600 dark:group-hover:text-white'
+                  ? 'bg-brand-500/15 text-brand-700 dark:text-brand-400' 
+                  : 'text-gray-500 dark:text-app-muted group-hover:text-gray-700 dark:group-hover:text-white'
               }`}>
                 <Icon
                   className={`w-5 h-5 transition-transform duration-200 ${
@@ -66,7 +66,7 @@ export const BottomNavigation: React.FC = () => {
 
                 {/* Cart Badge */}
                 {item.badge !== undefined && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-sm border-2 border-white dark:border-[#242526] animate-pulse">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-brand-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 shadow-sm border-2 border-white dark:border-app-border">
                     {item.badge}
                   </span>
                 )}
@@ -74,8 +74,8 @@ export const BottomNavigation: React.FC = () => {
 
               {/* Label */}
               <span
-                className={`text-[10px] font-extrabold mt-0.5 tracking-tight transition-colors ${
-                  isActive ? 'text-emerald-800 dark:text-[#7AC943]' : 'text-gray-400 dark:text-[#B1B3B7]'
+                className={`text-xs font-semibold mt-0.5 tracking-tight transition-colors ${
+                  isActive ? 'text-brand-800 dark:text-brand-400' : 'text-gray-500 dark:text-app-muted'
                 }`}
               >
                 {lang === 'uz' ? item.labelUz : item.labelRu}

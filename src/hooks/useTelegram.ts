@@ -52,11 +52,23 @@ declare global {
         setHeaderColor: (color: string) => void;
         setBackgroundColor: (color: string) => void;
         colorScheme?: 'light' | 'dark';
+        onEvent?: (event: string, fn: () => void) => void;
+        offEvent?: (event: string, fn: () => void) => void;
         themeParams?: Record<string, string>;
       };
     };
   }
 }
+
+/** App palette shared with Telegram chrome (see src/index.css). */
+export const APP_COLORS = {
+  primary: '#7AC943',
+  primaryStrong: '#5FA82E',
+  lightBg: '#F9FAFB',
+  lightSurface: '#ffffff',
+  darkBg: '#18191A',
+  darkSurface: '#242526',
+};
 
 export function useTelegram() {
   const [tg] = useState(() => (typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined));
@@ -82,13 +94,30 @@ export function useTelegram() {
           if (params.secondary_bg_color) root.style.setProperty('--tg-theme-secondary-bg-color', params.secondary_bg_color);
         }
 
-        const isDark = tg.colorScheme === 'dark' || document.documentElement.classList.contains('dark');
-        tg.setHeaderColor?.(isDark ? '#020617' : '#ffffff');
-        tg.setBackgroundColor?.(isDark ? '#020617' : '#f8fafc');
       } catch (e) {
         // ignore if not supported in browser preview
       }
     }
+  }, [tg]);
+
+  // Keep Telegram's header/background in step with the app's real colours (light #ffffff/#F9FAFB, dark #242526/#18191A).
+  useEffect(() => {
+    if (!tg) return;
+    const syncColors = () => {
+      try {
+        const isDark = document.documentElement.classList.contains('dark');
+        tg.setHeaderColor?.(isDark ? APP_COLORS.darkSurface : APP_COLORS.lightSurface);
+        tg.setBackgroundColor?.(isDark ? APP_COLORS.darkBg : APP_COLORS.lightBg);
+      } catch (e) {}
+    };
+    syncColors();
+    const observer = new MutationObserver(syncColors);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    tg.onEvent?.('themeChanged', syncColors);
+    return () => {
+      observer.disconnect();
+      tg.offEvent?.('themeChanged', syncColors);
+    };
   }, [tg]);
 
   const hapticImpact = (style: 'light' | 'medium' | 'heavy' = 'light') => {
@@ -117,6 +146,5 @@ export function useTelegram() {
     hapticNotification,
     hapticSelection,
     close: () => tg?.close(),
-    sendData: (data: string) => tg?.sendData(data),
   };
 }

@@ -12,7 +12,7 @@ export const OnboardingModal: React.FC = () => {
     {
       icon: Utensils,
       emoji: '🍔',
-      color: 'from-[#7AC943] to-emerald-600',
+      color: 'from-brand-500 to-brand-600',
       titleUz: "Buvayda tumanidagi eng mazali taomlar",
       titleRu: 'Самые вкусные блюда Бувайдинского района',
       descUz: "Yangiqo'rg'on, Jaloyir, Bachqir va Qum filiallarimizdan issiq lavashlar, chizzi burgerlar va shaurmalarni tanlang.",
@@ -43,7 +43,7 @@ export const OnboardingModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-sm bg-white dark:bg-[#242526] rounded-3xl shadow-2xl border border-gray-100 dark:border-[#3A3B3C] overflow-hidden p-6 text-center space-y-5">
+      <div className="relative w-full max-w-sm bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-gray-100 dark:border-app-border overflow-hidden p-6 text-center space-y-5">
         <button
           type="button"
           onClick={() => { setIsOnboardingOpen(false); setStep(0); }}
@@ -58,10 +58,10 @@ export const OnboardingModal: React.FC = () => {
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-xl font-black text-gray-900 dark:text-[#E4E6EA] leading-snug">
+          <h3 className="text-xl font-black text-gray-900 dark:text-app-text leading-snug">
             {current.emoji} {lang === 'uz' ? current.titleUz : current.titleRu}
           </h3>
-          <p className="text-xs text-gray-600 dark:text-[#B1B3B7] leading-relaxed">
+          <p className="text-xs text-gray-600 dark:text-app-muted leading-relaxed">
             {lang === 'uz' ? current.descUz : current.descRu}
           </p>
         </div>
@@ -74,7 +74,7 @@ export const OnboardingModal: React.FC = () => {
               type="button"
               onClick={() => setStep(i)}
               className={`h-2 rounded-full transition-all ${
-                i === step ? 'w-7 bg-[#7AC943]' : 'w-2 bg-gray-300 dark:bg-[#3A3B3C]'
+                i === step ? 'w-7 bg-brand-500' : 'w-2 bg-gray-300 dark:bg-app-raised'
               }`}
             />
           ))}
@@ -90,7 +90,7 @@ export const OnboardingModal: React.FC = () => {
               setStep(0);
             }
           }}
-          className="w-full py-3.5 bg-[#7AC943] hover:bg-[#6ab835] text-white font-black text-sm rounded-2xl shadow-lg shadow-[#7AC943]/30 flex items-center justify-center space-x-2 active:scale-95 transition-all"
+          className="w-full py-3.5 bg-brand-500 hover:bg-[#6ab835] text-white font-bold text-sm rounded-2xl shadow-lg shadow-brand-500/30 flex items-center justify-center space-x-2 active:scale-95 transition-all"
         >
           {step < slides.length - 1 ? (
             <>

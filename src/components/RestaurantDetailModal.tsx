@@ -37,7 +37,7 @@ export const RestaurantDetailModal: React.FC = () => {
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#EFF0F0] dark:bg-[#18191A] text-gray-900 dark:text-[#E4E6EA] flex flex-col overflow-y-auto no-scrollbar animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text flex flex-col overflow-y-auto no-scrollbar animate-in fade-in duration-150">
       {/* Layered Cover Header (UberEatsClone RestaurantView style) */}
       <div className="relative h-56 sm:h-64 shrink-0">
         <img
@@ -52,7 +52,7 @@ export const RestaurantDetailModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveBranchModal(null)}
-            className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#242526]/90 backdrop-blur-md text-gray-900 dark:text-white flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+            className="w-10 h-10 rounded-full bg-white/90 dark:bg-app-surface/90 backdrop-blur-md text-gray-900 dark:text-white flex items-center justify-center shadow-lg active:scale-90 transition-transform"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -61,7 +61,7 @@ export const RestaurantDetailModal: React.FC = () => {
             <button
               type="button"
               onClick={() => toggleFavoriteBranch(activeBranchModal.id)}
-              className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#242526]/90 backdrop-blur-md flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+              className="w-10 h-10 rounded-full bg-white/90 dark:bg-app-surface/90 backdrop-blur-md flex items-center justify-center shadow-lg active:scale-90 transition-transform"
             >
               <Heart className={`w-5 h-5 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-white'}`} />
             </button>
@@ -72,11 +72,11 @@ export const RestaurantDetailModal: React.FC = () => {
                 setActiveBranchModal(null);
                 setActiveTab('cart');
               }}
-              className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#242526]/90 backdrop-blur-md text-gray-900 dark:text-white flex items-center justify-center shadow-lg relative active:scale-90 transition-transform"
+              className="w-10 h-10 rounded-full bg-white/90 dark:bg-app-surface/90 backdrop-blur-md text-gray-900 dark:text-white flex items-center justify-center shadow-lg relative active:scale-90 transition-transform"
             >
               <ShoppingCart className="w-5 h-5" />
               {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#7AC943] text-white text-[10px] font-black flex items-center justify-center border-2 border-white">
+                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-brand-500 text-white text-xs font-bold flex items-center justify-center border-2 border-white">
                   {cartCount}
                 </span>
               )}
@@ -87,33 +87,33 @@ export const RestaurantDetailModal: React.FC = () => {
 
       {/* Overlapping RestDetails Floating Card */}
       <div className="px-4 -mt-10 relative z-20">
-        <div className="bg-white dark:bg-[#242526] rounded-3xl p-4 shadow-xl border border-gray-100 dark:border-[#3A3B3C] text-center space-y-2">
+        <div className="bg-white dark:bg-app-surface rounded-3xl p-4 shadow-xl border border-gray-100 dark:border-app-border text-center space-y-2">
           <div className="flex items-center justify-center space-x-2">
             <h2 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white">
               {lang === 'uz' ? activeBranchModal.nameUz : activeBranchModal.nameRu}
             </h2>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
               activeBranchModal.isOpen
-                ? 'bg-[#7AC943]/15 text-[#7AC943]'
+                ? 'bg-brand-500/15 text-brand-700 dark:text-brand-400'
                 : 'bg-red-500/15 text-red-500'
             }`}>
               {activeBranchModal.isOpen ? 'Ochiq' : 'Yopiq'}
             </span>
           </div>
 
-          <p className="text-xs text-gray-500 dark:text-[#B1B3B7]">
+          <p className="text-xs text-gray-500 dark:text-app-muted">
             {lang === 'uz' ? activeBranchModal.addressUz : activeBranchModal.addressRu}
           </p>
 
           {/* Metrics Row (Cobalt Blue UberEatsClone highlight) */}
-          <div className="flex items-center justify-center space-x-4 pt-2 border-t border-gray-100 dark:border-[#3A3B3C] text-xs font-bold text-[#2680eb]">
+          <div className="flex items-center justify-center space-x-4 pt-2 border-t border-gray-100 dark:border-app-border text-xs font-bold text-[#2680eb]">
             <span className="flex items-center space-x-1">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+              <Star className="w-4 h-4 fill-amber-400 text-amber-700 dark:text-amber-400" />
               <span>{activeBranchModal.rating}/5</span>
             </span>
             <span className="flex items-center space-x-1">
               <Clock className="w-4 h-4" />
-              <span>25-35 min</span>
+              <span>30 min</span>
             </span>
             <span className="flex items-center space-x-1">
               <MapPin className="w-4 h-4" />
@@ -121,10 +121,10 @@ export const RestaurantDetailModal: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center justify-center space-x-3 pt-1 text-[11px] text-gray-500 dark:text-[#B1B3B7]">
+          <div className="flex items-center justify-center space-x-3 pt-1 text-xs text-gray-500 dark:text-app-muted">
             <span>⏱ {activeBranchModal.workHours}</span>
             <span>&bull;</span>
-            <a href={`tel:${activeBranchModal.phone}`} className="flex items-center space-x-1 text-emerald-600 dark:text-[#7AC943] font-bold">
+            <a href={`tel:${activeBranchModal.phone}`} className="flex items-center space-x-1 text-brand-700 dark:text-brand-400 font-bold">
               <Phone className="w-3 h-3" />
               <span>{activeBranchModal.phone}</span>
             </a>
@@ -133,14 +133,14 @@ export const RestaurantDetailModal: React.FC = () => {
       </div>
 
       {/* Category Pill Tabs (RestTab) */}
-      <div className="px-4 pt-4 pb-2 flex items-center space-x-2 overflow-x-auto no-scrollbar sticky top-0 bg-[#EFF0F0]/95 dark:bg-[#18191A]/95 backdrop-blur-md z-10">
+      <div className="px-4 pt-4 pb-2 flex items-center space-x-2 overflow-x-auto no-scrollbar sticky top-0 bg-[#EFF0F0]/95 dark:bg-app-bg/95 backdrop-blur-md z-10">
         <button
           type="button"
           onClick={() => setSelectedCatId('all')}
           className={`px-3.5 py-1.5 rounded-2xl text-xs font-bold shrink-0 border transition-all ${
             selectedCatId === 'all'
-              ? 'bg-[#7AC943] text-white border-[#7AC943] shadow-sm'
-              : 'bg-white dark:bg-[#242526] text-gray-600 dark:text-[#B1B3B7] border-gray-300 dark:border-[#3A3B3C]'
+              ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+              : 'bg-white dark:bg-app-surface text-gray-600 dark:text-app-muted border-gray-300 dark:border-app-border'
           }`}
         >
           {lang === 'uz' ? 'Barchasi' : 'Все'}
@@ -152,8 +152,8 @@ export const RestaurantDetailModal: React.FC = () => {
             onClick={() => setSelectedCatId(cat.id)}
             className={`px-3.5 py-1.5 rounded-2xl text-xs font-bold shrink-0 border transition-all flex items-center space-x-1 ${
               selectedCatId === cat.id
-                ? 'bg-[#7AC943] text-white border-[#7AC943] shadow-sm'
-                : 'bg-white dark:bg-[#242526] text-gray-600 dark:text-[#B1B3B7] border-gray-300 dark:border-[#3A3B3C]'
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-white dark:bg-app-surface text-gray-600 dark:text-app-muted border-gray-300 dark:border-app-border'
             }`}
           >
             <span>{cat.icon}</span>

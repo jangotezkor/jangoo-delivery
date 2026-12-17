@@ -378,38 +378,38 @@ export const AddressSelectorModal: React.FC = () => {
         onClick={() => setIsAddressModalOpen(false)}
       />
 
-      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom duration-200">
+      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-app-surface text-gray-900 dark:text-app-text rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom duration-200">
         
         {/* Header */}
-        <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900">
+        <div className="p-4 border-b border-gray-100 dark:border-app-border flex items-center justify-between bg-white dark:bg-app-surface">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400 flex items-center justify-center shadow-xs">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-black text-base text-gray-900 dark:text-white">
                 {lang === 'uz' ? 'Yetkazish manzilini belgilash' : 'Указать адрес доставки'}
               </h3>
-              <p className="text-[11px] text-gray-500 dark:text-slate-400">Interaktiv xarita va aniq mo'ljal</p>
+              <p className="text-xs text-gray-500 dark:text-app-muted">Interaktiv xarita va aniq mo'ljal</p>
             </div>
           </div>
           <button
             onClick={() => setIsAddressModalOpen(false)}
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white transition-colors"
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Delivery / Pickup Tab Switcher */}
-        <div className="p-3 pb-2 bg-white dark:bg-slate-900">
-          <div className="p-1 bg-gray-100 dark:bg-slate-800 rounded-2xl flex">
+        <div className="p-3 pb-2 bg-white dark:bg-app-surface">
+          <div className="p-1 bg-gray-100 dark:bg-app-raised rounded-2xl flex">
             <button
               onClick={() => setDeliveryType('delivery')}
               className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
                 deliveryType === 'delivery'
-                  ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/20'
-                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white'
+                  ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs ring-1 ring-brand-500/20'
+                  : 'text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white'
               }`}
             >
               <Navigation className="w-3.5 h-3.5" />
@@ -419,8 +419,8 @@ export const AddressSelectorModal: React.FC = () => {
               onClick={() => setDeliveryType('pickup')}
               className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
                 deliveryType === 'pickup'
-                  ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/20'
-                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white'
+                  ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs ring-1 ring-brand-500/20'
+                  : 'text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white'
               }`}
             >
               <Building className="w-3.5 h-3.5" />
@@ -435,16 +435,16 @@ export const AddressSelectorModal: React.FC = () => {
             <>
               {/* REAL INTERACTIVE LEAFLET MAP */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-slate-300">
+                <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-app-muted">
                   <span className="flex items-center space-x-1">
                     <span>Xaritadan joylashuvni tanlang (Pinni suring yoki bosing)</span>
                   </span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                  <span className="text-xs text-brand-700 dark:text-brand-400 font-bold bg-brand-50 dark:bg-brand-950/50 px-2 py-0.5 rounded-md border border-brand-200 dark:border-brand-800">
                     Jonli Xarita
                   </span>
                 </div>
 
-                <div className="relative h-56 rounded-2xl overflow-hidden border-2 border-emerald-500/40 shadow-md">
+                <div className="relative h-56 rounded-2xl overflow-hidden border-2 border-brand-500/40 shadow-md">
                   {/* Map DOM Element */}
                   <div ref={mapContainerRef} className="w-full h-full z-0" />
 
@@ -453,7 +453,7 @@ export const AddressSelectorModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleZoomIn}
-                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-slate-900/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-emerald-50 transition-colors border border-gray-200 dark:border-slate-700 shadow-xs"
+                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-app-surface/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-brand-50 transition-colors border border-gray-200 dark:border-app-border shadow-xs"
                       title="Yaqinlashtirish (+)"
                     >
                       <ZoomIn className="w-4 h-4" />
@@ -461,7 +461,7 @@ export const AddressSelectorModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleZoomOut}
-                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-slate-900/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-emerald-50 transition-colors border border-gray-200 dark:border-slate-700 shadow-xs"
+                      className="w-8 h-8 rounded-xl bg-white/95 dark:bg-app-surface/95 text-gray-800 dark:text-white flex items-center justify-center font-black hover:bg-brand-50 transition-colors border border-gray-200 dark:border-app-border shadow-xs"
                       title="Uzoqlashtirish (-)"
                     >
                       <ZoomOut className="w-4 h-4" />
@@ -469,7 +469,7 @@ export const AddressSelectorModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleRecenter}
-                      className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black hover:bg-emerald-700 transition-colors shadow-xs"
+                      className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center font-black hover:bg-brand-700 transition-colors shadow-xs"
                       title="Pinga markazlashtirish"
                     >
                       <Crosshair className="w-4 h-4" />
@@ -477,15 +477,15 @@ export const AddressSelectorModal: React.FC = () => {
                   </div>
 
                   {/* Top-left Helper Pill */}
-                  <div className="absolute left-3 top-3 z-10 px-2.5 py-1 rounded-xl bg-slate-900/85 backdrop-blur-md text-[10px] font-bold text-white shadow-md border border-slate-700 flex items-center space-x-1">
-                    <MapPin className="w-3 h-3 text-emerald-400" />
+                  <div className="absolute left-3 top-3 z-10 px-2.5 py-1 rounded-xl bg-slate-900/85 backdrop-blur-md text-xs font-bold text-white shadow-md border border-slate-700 flex items-center space-x-1">
+                    <MapPin className="w-3 h-3 text-brand-700 dark:text-brand-400" />
                     <span>{gpsCoordinates ? `${gpsCoordinates.lat.toFixed(4)}, ${gpsCoordinates.lng.toFixed(4)}` : 'Buvayda Markaz'}</span>
                   </div>
 
                   {/* Bottom Delivery Estimation Pill */}
-                  <div className="absolute left-3 bottom-3 z-10 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-[10px] font-black text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 shadow-sm flex items-center space-x-1">
+                  <div className="absolute left-3 bottom-3 z-10 px-2.5 py-1 rounded-xl bg-white/95 dark:bg-app-surface/95 backdrop-blur-md text-xs font-bold text-brand-700 dark:text-brand-400 border border-brand-200 dark:border-brand-800 shadow-sm flex items-center space-x-1">
                     <Clock className="w-3 h-3" />
-                    <span>Yetkazish: 25-35 daqiqa</span>
+                    <span>Yetkazish: 30 daqiqa</span>
                   </div>
                 </div>
 
@@ -494,7 +494,7 @@ export const AddressSelectorModal: React.FC = () => {
                   type="button"
                   onClick={handleDetectLocation}
                   disabled={isLocating}
-                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black text-xs shadow-md shadow-emerald-700/20 flex items-center justify-center space-x-2 transition-all active:scale-98 disabled:opacity-60"
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-brand-600 via-teal-600 to-green-600 hover:from-brand-700 hover:to-green-700 text-white font-bold text-xs shadow-md shadow-brand-700/20 flex items-center justify-center space-x-2 transition-all active:scale-98 disabled:opacity-60"
                 >
                   {isLocating ? (
                     <>
@@ -503,15 +503,15 @@ export const AddressSelectorModal: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <Compass className="w-4 h-4 animate-pulse" />
+                      <Compass className="w-4 h-4" />
                       <span>{lang === 'uz' ? '📍 Hozirgi joylashuvimni aniqlash (GPS)' : '📍 Определить мое местоположение (GPS)'}</span>
                     </>
                   )}
                 </button>
 
                 {geoSuccessMessage && (
-                  <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center space-x-2 text-emerald-800 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="p-2.5 bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 rounded-xl flex items-center space-x-2 text-brand-800 dark:text-brand-300 text-xs font-semibold animate-in fade-in">
+                    <CheckCircle2 className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
                     <span className="truncate">{geoSuccessMessage}</span>
                   </div>
                 )}
@@ -526,7 +526,7 @@ export const AddressSelectorModal: React.FC = () => {
 
               {/* Buvayda Areas Quick Selector */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-1.5">
                   {lang === 'uz' ? 'Buvayda tuman qishloqlari va MFY (Tezkor o\'tish)' : 'Села и махалли Бувайдинского района'}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
@@ -535,7 +535,7 @@ export const AddressSelectorModal: React.FC = () => {
                       key={dist.name}
                       type="button"
                       onClick={() => handleSelectDistrict(dist)}
-                      className="px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-800 dark:text-slate-200 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-slate-700"
+                      className="px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-800 dark:text-app-text hover:bg-brand-50 hover:border-brand-400 hover:text-brand-700 dark:hover:bg-app-hover"
                     >
                       📍 {dist.name}
                     </button>
@@ -544,15 +544,15 @@ export const AddressSelectorModal: React.FC = () => {
               </div>
 
               {/* DETAILED ADDRESS INPUTS (HIGH CONTRAST & FULLY EDITABLE) */}
-              <div className="space-y-3 pt-1 border-t border-gray-100 dark:border-slate-800">
+              <div className="space-y-3 pt-1 border-t border-gray-100 dark:border-app-border">
                 
                 {/* 1. Street and House Input */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-black text-gray-900 dark:text-slate-100 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-gray-900 dark:text-app-text uppercase tracking-wider">
                       {lang === 'uz' ? "Ko'cha, uy va mo'ljal (Qo'lda yozish)" : 'Улица, дом и ориентир'}
                     </label>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                    <span className="text-xs text-brand-700 dark:text-brand-400 font-extrabold bg-brand-50 dark:bg-brand-950/60 px-2 py-0.5 rounded-full border border-brand-200 dark:border-brand-800">
                       Erkin tahrirlash ✍️
                     </span>
                   </div>
@@ -563,16 +563,16 @@ export const AddressSelectorModal: React.FC = () => {
                       value={streetAddress}
                       onChange={(e) => setStreetAddress(e.target.value)}
                       placeholder={lang === 'uz' ? "Masalan: Yangiqo'rg'on shoh ko'chasi, 24-uy (yoki mo'ljal)" : 'Например: Бувайда, ул. Мустакиллик, 24'}
-                      className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-500 dark:border-emerald-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 shadow-xs"
+                      className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-app-surface border-2 border-brand-500 dark:border-brand-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                       required
                     />
-                    <MapPin className="w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <MapPin className="w-5 h-5 text-brand-700 dark:text-brand-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     
                     {streetAddress && (
                       <button
                         type="button"
                         onClick={() => setStreetAddress('')}
-                        className="w-6 h-6 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 absolute right-3 top-1/2 -translate-y-1/2 hover:text-gray-900 dark:hover:text-white"
+                        className="w-6 h-6 rounded-full bg-gray-100 dark:bg-app-hover flex items-center justify-center text-gray-500 dark:text-app-muted absolute right-3 top-1/2 -translate-y-1/2 hover:text-gray-900 dark:hover:text-white"
                         title="Tozalash"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -584,10 +584,10 @@ export const AddressSelectorModal: React.FC = () => {
                 {/* 2. DEDICATED PROMINENT LANDMARK (MO'LJAL) FIELD */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-black text-gray-900 dark:text-slate-100 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-gray-900 dark:text-app-text uppercase tracking-wider">
                       {lang === 'uz' ? 'Mo\'ljal (Orientir - Kuryer oson topishi uchun)' : 'Ориентир для курьера'}
                     </label>
-                    <span className="text-[10px] text-amber-700 dark:text-amber-400 font-extrabold bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
+                    <span className="text-xs text-amber-700 dark:text-amber-400 font-extrabold bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
                       Muhim 📍
                     </span>
                   </div>
@@ -597,7 +597,7 @@ export const AddressSelectorModal: React.FC = () => {
                     value={landmark}
                     onChange={(e) => setLandmark(e.target.value)}
                     placeholder={lang === 'uz' ? "Masalan: 1-maktab ro'parasi, Buvayda markaziy bozori yonidagi do'kon" : 'Например: напротив школы №1, возле базара Бувайда'}
-                    className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-amber-500 dark:border-amber-500/80 text-xs font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:border-amber-600 focus:ring-2 focus:ring-amber-400/20 shadow-xs"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-app-surface border-2 border-amber-500 dark:border-amber-500/80 text-xs font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-amber-600 focus:ring-2 focus:ring-amber-400/20 shadow-xs"
                   />
 
                   {/* Quick Landmark Chips */}
@@ -607,7 +607,7 @@ export const AddressSelectorModal: React.FC = () => {
                         key={lm}
                         type="button"
                         onClick={() => handleAddLandmark(lm)}
-                        className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
+                        className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
                       >
                         {lm}
                       </button>
@@ -617,7 +617,7 @@ export const AddressSelectorModal: React.FC = () => {
 
                 {/* 3. Sub-inputs: Flat, Entrance, Floor, Intercom */}
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-1">
                     Xonadon, Yo'lak, Qavat va Domofon
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -627,9 +627,9 @@ export const AddressSelectorModal: React.FC = () => {
                         value={apartment}
                         onChange={(e) => setApartment(e.target.value)}
                         placeholder="Xonadon"
-                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Xonadon</span>
+                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Xonadon</span>
                     </div>
 
                     <div>
@@ -638,9 +638,9 @@ export const AddressSelectorModal: React.FC = () => {
                         value={entrance}
                         onChange={(e) => setEntrance(e.target.value)}
                         placeholder="Podezd"
-                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Podezd</span>
+                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Podezd</span>
                     </div>
 
                     <div>
@@ -649,9 +649,9 @@ export const AddressSelectorModal: React.FC = () => {
                         value={floor}
                         onChange={(e) => setFloor(e.target.value)}
                         placeholder="Qavat"
-                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Qavat</span>
+                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Qavat</span>
                     </div>
 
                     <div>
@@ -660,16 +660,16 @@ export const AddressSelectorModal: React.FC = () => {
                         value={intercom}
                         onChange={(e) => setIntercom(e.target.value)}
                         placeholder="Domofon"
-                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                        className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-slate-400 text-center mt-0.5 font-semibold">Domofon</span>
+                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Domofon</span>
                     </div>
                   </div>
                 </div>
 
                 {/* 4. Note for Courier & Address Tag (Uy/Ish/Boshqa - UberEatsClone NewAddressView) */}
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-1">
                     {lang === 'uz' ? 'Kuryer uchun qo\'shimcha izoh' : 'Комментарий для курьера'}
                   </label>
                   <input
@@ -677,7 +677,7 @@ export const AddressSelectorModal: React.FC = () => {
                     value={courierNote}
                     onChange={(e) => setCourierNote(e.target.value)}
                     placeholder={lang === 'uz' ? "Masalan: Eshik qo'ng'irog'i buzilgan, yetib kelgach telefon qiling" : 'Например: звонок не работает, позвоните'}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-xs font-semibold text-gray-900 dark:text-white focus:outline-hidden focus:border-emerald-500 shadow-2xs"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-semibold text-gray-900 dark:text-white focus:outline-hidden focus:border-brand-500 shadow-2xs"
                   />
                 </div>
 
@@ -689,10 +689,10 @@ export const AddressSelectorModal: React.FC = () => {
                         key={tag}
                         type="button"
                         onClick={() => setAddressTag(tag)}
-                        className={`px-3 py-1 rounded-xl text-[11px] font-black transition-all ${
+                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all ${
                           addressTag === tag
-                            ? 'bg-[#7AC943] text-white shadow-xs'
-                            : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'
+                            ? 'bg-brand-500 text-white shadow-xs'
+                            : 'bg-gray-100 dark:bg-app-raised text-gray-600 dark:text-app-muted'
                         }`}
                       >
                         {tag === 'Uy' ? '🏠 Uy' : tag === 'Ish' ? '💼 Ish' : '📍 Boshqa'}
@@ -703,10 +703,10 @@ export const AddressSelectorModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSaveForFuture(!saveForFuture)}
-                    className={`px-3 py-1 rounded-xl text-[11px] font-bold flex items-center space-x-1 border transition-all ${
+                    className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center space-x-1 border transition-all ${
                       saveForFuture
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300'
+                        ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-400 text-brand-700 dark:text-brand-300'
+                        : 'bg-white dark:bg-app-surface border-gray-200 dark:border-app-border text-gray-600 dark:text-app-muted'
                     }`}
                   >
                     <BookmarkPlus className="w-3.5 h-3.5" />
@@ -717,8 +717,8 @@ export const AddressSelectorModal: React.FC = () => {
 
               {/* Saved Addresses Quick Select */}
               {user.savedAddresses && user.savedAddresses.length > 0 && (
-                <div className="pt-2 border-t border-gray-100 dark:border-slate-800">
-                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                <div className="pt-2 border-t border-gray-100 dark:border-app-border">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
                     {lang === 'uz' ? 'Saqlangan manzillar' : 'Сохраненные адреса'}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -733,19 +733,19 @@ export const AddressSelectorModal: React.FC = () => {
                           }}
                           className={`p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
                             isCurrent
-                              ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
-                              : 'border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/80 text-gray-800 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800'
+                              ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 text-brand-900 dark:text-brand-300 font-bold'
+                              : 'border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-800 dark:text-app-text hover:bg-gray-100 dark:hover:bg-app-raised'
                           }`}
                         >
                           <div className="flex items-center space-x-2 min-w-0">
-                            <div className="w-7 h-7 rounded-lg bg-white dark:bg-slate-700 shadow-2xs flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                            <div className="w-7 h-7 rounded-lg bg-white dark:bg-app-hover shadow-2xs flex items-center justify-center text-brand-700 dark:text-brand-400 shrink-0">
                               {addr.title === 'Uy' ? <Home className="w-3.5 h-3.5" /> : <Building className="w-3.5 h-3.5" />}
                             </div>
                             <div className="truncate">
                               <p className="text-xs font-bold truncate">
-                                {addr.title} {addr.isDefault && <span className="text-[9px] text-[#7AC943]">★</span>}
+                                {addr.title} {addr.isDefault && <span className="text-[9px] text-brand-700 dark:text-brand-400">★</span>}
                               </p>
-                              <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">{addr.address}</p>
+                              <p className="text-xs text-gray-500 dark:text-app-muted truncate">{addr.address}</p>
                             </div>
                           </div>
                           {user.savedAddresses.length > 1 && (
@@ -771,7 +771,7 @@ export const AddressSelectorModal: React.FC = () => {
             <>
               {/* Pickup Branch List */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
                   {lang === 'uz' ? 'Olib ketish uchun filialni tanlang' : 'Выберите филиал для самовывоза'}
                 </label>
                 <div className="space-y-2.5">
@@ -783,15 +783,15 @@ export const AddressSelectorModal: React.FC = () => {
                         onClick={() => setSelectedBranchLocal(b)}
                         className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start justify-between ${
                           isSelected
-                            ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-xs ring-1 ring-emerald-500/20'
-                            : 'border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/50 hover:bg-gray-100/50 dark:hover:bg-slate-800/80'
+                            ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 shadow-xs ring-1 ring-brand-500/20'
+                            : 'border-gray-200 dark:border-app-border bg-gray-50/50 dark:bg-app-raised/50 hover:bg-gray-100/50 dark:hover:bg-app-raised/80'
                         }`}
                       >
                         <div className="flex items-start space-x-3">
                           <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                             isSelected 
-                              ? 'bg-emerald-600 text-white' 
-                              : 'bg-white dark:bg-slate-700 border border-gray-200 dark:border-slate-600 text-emerald-600 dark:text-emerald-400'
+                              ? 'bg-brand-600 text-white' 
+                              : 'bg-white dark:bg-app-hover border border-gray-200 dark:border-app-border text-brand-700 dark:text-brand-400'
                           }`}>
                             <Building className="w-4 h-4" />
                           </div>
@@ -799,11 +799,11 @@ export const AddressSelectorModal: React.FC = () => {
                             <h4 className="text-sm font-bold text-gray-900 dark:text-white">
                               {lang === 'uz' ? b.nameUz : b.nameRu}
                             </h4>
-                            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                            <p className="text-xs text-gray-500 dark:text-app-muted mt-0.5">
                               {lang === 'uz' ? b.addressUz : b.addressRu}
                             </p>
-                            <div className="flex items-center space-x-3 text-[11px] text-gray-400 dark:text-slate-500 mt-1.5 font-medium">
-                              <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <div className="flex items-center space-x-3 text-xs text-gray-400 dark:text-gray-400 mt-1.5 font-medium">
+                              <span className="flex items-center space-x-1 text-brand-700 dark:text-brand-400 font-semibold">
                                 <Clock className="w-3 h-3" />
                                 <span>{b.workHours}</span>
                               </span>
@@ -814,7 +814,7 @@ export const AddressSelectorModal: React.FC = () => {
                         </div>
 
                         {isSelected && (
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0 mt-0.5" />
                         )}
                       </div>
                     );
@@ -826,18 +826,18 @@ export const AddressSelectorModal: React.FC = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex space-x-2">
+        <div className="p-4 border-t border-gray-100 dark:border-app-border bg-white dark:bg-app-surface flex space-x-2">
           <button
             type="button"
             onClick={() => setIsAddressModalOpen(false)}
-            className="flex-1 py-3.5 rounded-2xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 font-bold text-xs hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
+            className="flex-1 py-3.5 rounded-2xl border border-gray-200 dark:border-app-border text-gray-700 dark:text-app-muted font-bold text-xs hover:bg-gray-50 dark:hover:bg-app-raised transition-colors"
           >
             {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="flex-2 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-emerald-700/20 flex items-center justify-center space-x-2"
+            className="flex-2 py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-brand-700/20 flex items-center justify-center space-x-2"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>{lang === 'uz' ? 'Manzilni tasdiqlash' : 'Подтвердить адрес'}</span>

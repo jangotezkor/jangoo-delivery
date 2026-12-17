@@ -2,6 +2,34 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 
+/*
+ * Jangoo design tokens (customer app).
+ * - brand-*: the one primary green. brand-500 (#7AC943) is for fills/icons; text on light
+ *   backgrounds uses brand-700 (#3F7D1F) for WCAG AA contrast.
+ * - app-*: the single dark palette (bg #18191A, surface #242526, raised/border #3A3B3C).
+ */
+@theme {
+  --color-brand-50: #f2faeb;
+  --color-brand-100: #e3f4d3;
+  --color-brand-200: #c8e9a9;
+  --color-brand-300: #a8dc7c;
+  --color-brand-400: #8fd45f;
+  --color-brand-500: #7ac943;
+  --color-brand-600: #5fa82e;
+  --color-brand-700: #3f7d1f;
+  --color-brand-800: #2f5e17;
+  --color-brand-900: #1f3f0f;
+  --color-brand-950: #13270a;
+
+  --color-app-bg: #18191a;
+  --color-app-surface: #242526;
+  --color-app-raised: #3a3b3c;
+  --color-app-hover: #4a4b4d;
+  --color-app-border: #3a3b3c;
+  --color-app-text: #e4e6ea;
+  --color-app-muted: #b0b3b8;
+}
+
 @layer base {
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -10,10 +38,20 @@
   h1, h2, h3, h4, .font-heading {
     font-family: 'Outfit', 'Inter', sans-serif;
   }
+  /* Controls are not selectable; text (order IDs, phones, addresses) stays selectable. */
+  button, [role="button"], nav, label {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 .dark {
   color-scheme: dark;
+}
+
+/* iPhone home-indicator area */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* Hide scrollbars for story carousels and categories */
@@ -25,11 +63,10 @@
   scrollbar-width: none;
 }
 
-@keyframes pulse-subtle {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.03); }
-}
-
-.animate-pulse-subtle {
-  animation: pulse-subtle 2.5s infinite ease-in-out;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

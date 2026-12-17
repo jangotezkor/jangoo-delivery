@@ -1,9 +1,29 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, Sparkles, Tag, Clock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
+// Bump when a new notification is added at the top of the list below.
+const LATEST_NOTIFICATION_ID = 'n1';
+const SEEN_KEY = 'jangoo_notifications_seen';
+
+/** True only when the newest notification has not been opened yet. */
+export function hasUnreadNotifications(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) !== LATEST_NOTIFICATION_ID;
+  } catch {
+    return false;
+  }
+}
+
 export const NotificationsModal: React.FC = () => {
   const { isNotificationsOpen, setIsNotificationsOpen, lang } = useApp();
+
+  useEffect(() => {
+    if (!isNotificationsOpen) return;
+    try {
+      localStorage.setItem(SEEN_KEY, LATEST_NOTIFICATION_ID);
+    } catch {}
+  }, [isNotificationsOpen]);
 
   if (!isNotificationsOpen) return null;
 
@@ -26,7 +46,7 @@ export const NotificationsModal: React.FC = () => {
       descRu: 'Попробуйте фирменный лаваш и бургеры с тающим сыром Чеддер.',
       time: 'Bugun, 08:30',
       icon: Tag,
-      color: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+      color: 'bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400'
     },
     {
       id: 'n3',
@@ -44,14 +64,14 @@ export const NotificationsModal: React.FC = () => {
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="absolute inset-0" onClick={() => setIsNotificationsOpen(false)} />
       
-      <div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 border border-gray-100 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
-        <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between">
+      <div className="relative z-10 w-full max-w-md bg-white dark:bg-app-surface text-gray-900 dark:text-app-text border border-gray-100 dark:border-app-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+        <div className="p-4 border-b border-gray-100 dark:border-app-border flex items-center justify-between">
           <h3 className="font-extrabold text-base text-gray-900 dark:text-white">
             {lang === 'uz' ? 'Bildirishnomalar' : 'Уведомления'}
           </h3>
           <button
             onClick={() => setIsNotificationsOpen(false)}
-            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700 transition-colors"
+            className="w-8 h-8 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-600 dark:text-app-muted hover:bg-gray-200 dark:hover:bg-app-hover transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -61,7 +81,7 @@ export const NotificationsModal: React.FC = () => {
           {notifications.map(item => {
             const Icon = item.icon;
             return (
-              <div key={item.id} className="p-3.5 rounded-2xl bg-gray-50 dark:bg-slate-800/70 border border-gray-100 dark:border-slate-700/60 flex items-start space-x-3">
+              <div key={item.id} className="p-3.5 rounded-2xl bg-gray-50 dark:bg-app-raised/70 border border-gray-100 dark:border-app-border/60 flex items-start space-x-3">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.color}`}>
                   <Icon className="w-4 h-4" />
                 </div>
@@ -69,10 +89,10 @@ export const NotificationsModal: React.FC = () => {
                   <h4 className="text-xs font-bold text-gray-900 dark:text-white">
                     {lang === 'uz' ? item.titleUz : item.titleRu}
                   </h4>
-                  <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 leading-relaxed">
+                  <p className="text-xs text-gray-500 dark:text-app-muted mt-1 leading-relaxed">
                     {lang === 'uz' ? item.descUz : item.descRu}
                   </p>
-                  <span className="text-[10px] text-gray-400 dark:text-slate-500 mt-2 block font-medium">
+                  <span className="text-xs text-gray-400 dark:text-gray-400 mt-2 block font-medium">
                     {item.time}
                   </span>
                 </div>

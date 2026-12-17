@@ -68,13 +68,39 @@ function ownContactPhone(message: any): string | null {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  received: 'Qabul qilindi вЏ±',
-  cooking: 'Oshxonada pishirilmoqda рџЌі',
-  ready: 'Kuryerga topshirildi рџ¤ќ',
-  delivering: "Kuryer yo'lda рџ›µ",
-  completed: 'Yetkazib berildi вњ…',
-  cancelled: 'Bekor qilingan вќЊ',
+  received: 'Qabul qilindi ⏱',
+  cooking: 'Oshxonada pishirilmoqda 🍳',
+  ready: 'Kuryerga topshirildi 🤝',
+  delivering: "Kuryer yo'lda 🛵",
+  completed: 'Yetkazib berildi ✅',
+  cancelled: 'Bekor qilingan ❌',
 };
+
+const SUPPORT_URL = 'https://t.me/jangoo_support_bot';
+
+const CONTACT_TEXT =
+  `📞 <b>Jangoo aloqa markazi</b>\n\n` +
+  `☎️ Koll-markaz: +998 (71) 200-88-00\n` +
+  `💬 Telegram: @jangoo_support_bot\n` +
+  `⏱ Ish vaqti: 09:00–02:00`;
+
+/** Customer reply keyboard. The share-phone button is shown only until the account is linked. */
+function customerKeyboard(webappUrl: string, linked: boolean) {
+  const keyboard: any[][] = [
+    [{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }],
+    [
+      { text: '📦 Buyurtmalarim', web_app: { url: `${webappUrl}?tab=orders` } },
+      { text: '🎁 Aksiyalar', web_app: { url: `${webappUrl}?tab=promos` } },
+    ],
+  ];
+  if (!linked) keyboard.push([{ text: '📱 Telefon raqamni ulashish', request_contact: true }]);
+  return {
+    keyboard,
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: linked ? 'Pastdagi tugmadan taom tanlang' : 'Avval raqamingizni ulashing',
+  };
+}
 
 // -------------------------------------------------------------------------
 // CUSTOMER BOT
@@ -100,28 +126,22 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       if (chatId) {
         if (data === 'cb_branches') {
           const branchMsg =
-            `рџ“Ќ <b>Jangoo Filiallari (Buvayda tumani):</b>\n\n` +
-            `рџЏў <b>Buvayda markaz:</b> Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy\n` +
-            `вЏ± Ish vaqti: 09:00 - 02:00\n` +
-            `рџ“ћ Tel: +998 (71) 200-88-00\n\n` +
-            `рџЏў <b>Jaloyir filiali:</b> Jaloyir MFY, Farg'ona yo'li, 15-uy\n` +
-            `вЏ± Ish vaqti: 09:00 - 01:00\n` +
-            `рџ“ћ Tel: +998 (71) 200-88-00\n\n` +
-            `<i>Buvayda tumani bo'ylab 30 daqiqada tezkor yetkazib beramiz!</i> рџ›µ`;
+            `📍 <b>Jangoo filiallari (Buvayda tumani)</b>\n\n` +
+            `🏢 <b>Buvayda markaz:</b> Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1-uy\n` +
+            `⏱ Ish vaqti: 09:00–02:00\n` +
+            `📞 Tel: +998 (71) 200-88-00\n\n` +
+            `🏢 <b>Jaloyir filiali:</b> Jaloyir MFY, Farg'ona yo'li, 15-uy\n` +
+            `⏱ Ish vaqti: 09:00–01:00\n` +
+            `📞 Tel: +998 (71) 200-88-00\n\n` +
+            `<i>Buvayda tumani bo'ylab 30 daqiqada yetkazib beramiz.</i> 🛵`;
           await sendTelegram(token, chatId, branchMsg, {
-            inline_keyboard: [[{ text: 'рџЌ” Taom tanlash va buyurtma', web_app: { url: webappUrl } }]],
+            inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]],
           });
         } else if (data === 'cb_contact') {
-          const contactMsg =
-            `рџ“ћ <b>Jangoo Tezkor Aloqa Markazi:</b>\n\n` +
-            `вЋпёЏ Yagona koll-markaz: +998 (71) 200-88-00\n` +
-            `рџ’¬ Telegram qo'llab-quvvatlash: @jangoo_support_bot\n` +
-            `вЏ± Xizmat ko'rsatish: 24/7 uzluksiz\n\n` +
-            `<i>Taklif yoki savollaringiz bo'lsa, xizmatimiz doimo aloqada!</i>`;
-          await sendTelegram(token, chatId, contactMsg, {
+          await sendTelegram(token, chatId, CONTACT_TEXT, {
             inline_keyboard: [
-              [{ text: 'рџ’¬ Operatorga yozish', url: 'https://t.me/jangoo_support_bot' }],
-              [{ text: 'рџЌ” Menyuni ochish', web_app: { url: webappUrl } }],
+              [{ text: '💬 Operatorga yozish', url: SUPPORT_URL }],
+              [{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }],
             ],
           });
         } else if (data === 'cb_status') {
@@ -137,26 +157,16 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     const chatId: number = message.chat.id;
     const firstName = escapeHtml(message.from?.first_name || 'Xaridor');
 
-    const mainReplyKeyboard = {
-      keyboard: [
-        [{ text: 'рџЌ” Jangoo Delivery (Buyurtma berish)', web_app: { url: webappUrl } }],
-        [
-          { text: 'рџ“¦ Buyurtmalarim', web_app: { url: `${webappUrl}?tab=orders` } },
-          { text: 'рџЋЃ Aksiyalar', web_app: { url: `${webappUrl}?tab=promos` } },
-        ],
-        [{ text: 'рџ“± Telefon raqamni ulashish', request_contact: true }],
-      ],
-      resize_keyboard: true,
-      is_persistent: true,
-      input_field_placeholder: 'Taom buyurtma qilish uchun "Jangoo Delivery"ni bosing рџ‘†',
-    };
+    // Users whose Telegram account is already linked to a phone don't need the "share phone" button.
+    const linkedUser = await env.DB.prepare('SELECT 1 AS ok FROM users WHERE telegram_id = ? LIMIT 1').bind(chatId).first<any>();
+    const mainReplyKeyboard = customerKeyboard(webappUrl, Boolean(linkedUser));
 
     // 2. Phone number shared via request_contact: links Telegram account <-> phone.
     //    Only the user's OWN contact is accepted (Telegram guarantees contact.user_id).
     if (message.contact) {
       const phone = ownContactPhone(message);
       if (!phone) {
-        await sendTelegram(token, chatId, "вљ пёЏ Iltimos, faqat o'zingizning raqamingizni tugma orqali ulashing.", mainReplyKeyboard);
+        await sendTelegram(token, chatId, "⚠️ Iltimos, faqat o'zingizning raqamingizni tugma orqali ulashing.", mainReplyKeyboard);
         return new Response('OK');
       }
       const existing = await env.DB.prepare('SELECT id FROM users WHERE phone = ?').bind(phone).first<any>();
@@ -174,8 +184,8 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       await sendTelegram(
         token,
         chatId,
-        `вњ… Raqamingiz ulandi: <b>${escapeHtml(phone)}</b>\n\nEndi ilovada kirish kodi shu chatga yuboriladi.`,
-        mainReplyKeyboard,
+        `✅ Tayyor! Raqamingiz ulandi: <b>${escapeHtml(phone)}</b>\n\nEndi <b>"🍔 Buyurtma berish"</b>ni bosing. Ilovaga kirish kodi shu chatga keladi.`,
+        customerKeyboard(webappUrl, true),
       );
       return new Response('OK');
     }
@@ -185,14 +195,14 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       try {
         const received = JSON.parse(message.web_app_data.data);
         const receipt =
-          `вњ… <b>Buyurtmangiz qabul qilindi!</b>\n\n` +
-          `рџ†” <b>Buyurtma:</b> #${escapeHtml(received.orderId)}\n` +
-          `рџ’µ <b>Jami to'lov:</b> ${Number(received.total || 0).toLocaleString()} so'm\n` +
-          `рџ›µ <b>Yetkazish:</b> ${received.deliveryType === 'delivery' ? 'Kuryer orqali' : 'Filialdan olib ketish'}\n` +
-          `рџ’і <b>To'lov turi:</b> ${escapeHtml(String(received.payment || '').toUpperCase())}\n\n` +
-          `<i>Buyurtmangiz oshxonaga yuborildi va tayyorlanmoqda!</i> рџ‹`;
+          `✅ <b>Buyurtmangiz qabul qilindi!</b>\n\n` +
+          `🆔 <b>Buyurtma:</b> #${escapeHtml(received.orderId)}\n` +
+          `💵 <b>Jami to'lov:</b> ${Number(received.total || 0).toLocaleString()} so'm\n` +
+          `🛵 <b>Yetkazish:</b> ${received.deliveryType === 'delivery' ? 'Kuryer orqali' : 'Filialdan olib ketish'}\n` +
+          `💳 <b>To'lov turi:</b> ${escapeHtml(String(received.payment || '').toUpperCase())}\n\n` +
+          `<i>Buyurtmangiz oshxonaga yuborildi va tayyorlanmoqda!</i> 😋`;
         await sendTelegram(token, chatId, receipt, {
-          inline_keyboard: [[{ text: 'рџ“¦ Buyurtmani jonli kuzatish', web_app: { url: `${webappUrl}?tab=orders` } }]],
+          inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders` } }]],
         });
         return new Response('OK');
       } catch {}
@@ -200,42 +210,34 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
 
     const text = String(message.text || '').trim();
 
-    // 4. Reject media (music, files, photos, stickers...)
+    // 4. Media (music, files, photos, stickers...) is not processed here: point to the operator.
     const isMedia = Boolean(
       message.audio || message.voice || message.document || message.video || message.video_note || message.photo || message.sticker,
     );
     if (isMedia) {
-      if (token) {
-        await fetch(`https://api.telegram.org/bot${token}/deleteMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, message_id: message.message_id }),
-        }).catch(() => {});
-      }
-      const rejectText =
-        `в›” <b>Musiqa va fayllar qabul qilinmaydi!</b>\n\n` +
-        `рџЌ” <b>Jangoo Delivery</b> вЂ” bu faqat mazali taomlar yetkazib berish xizmati.\n` +
-        `Ushbu botga musiqa, audio, fayl yoki media yuklash imkoni mavjud emas va qabul qilinmaydi.\n\n` +
-        `Taom buyurtma qilish uchun pastdagi <b>"рџЌ” Jangoo Delivery (Buyurtma berish)"</b> tugmasini bosing! рџ‘‡`;
-      await sendTelegram(token, chatId, rejectText, mainReplyKeyboard);
+      await sendTelegram(token, chatId, "Bu yerda faqat buyurtma qabul qilinadi. Savol bo'lsa, operatorga yozing 👇", {
+        inline_keyboard: [
+          [{ text: '💬 Operatorga yozish', url: SUPPORT_URL }],
+          [{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }],
+        ],
+      });
       return new Response('OK');
     }
 
     if (text.startsWith('/start')) {
-      const welcomeText =
-        `Assalomu alaykum, <b>${firstName}</b>! рџ‘‹\n\n` +
-        `рџ”Ґ <b>Jangoo Fast Food & Delivery</b> xizmatiga xush kelibsiz!\n\n` +
-        `Bizda eng mazali lavashlar, chizzi burgerlar, qarsildoq tovuq va nozik shirinliklarni qulay narxda buyurtma qilishingiz mumkin.\n\n` +
-        `рџљЂ <b>30 daqiqada Buvayda tumani bo'ylab tezkor yetkazib beramiz!</b>\n` +
-        `рџЋЃ Har bir xariddan <b>5% J-Coins keshbek</b> hisobingizga tushadi!\n\n` +
-        `рџ“± Ilovada ro'yxatdan o'tish uchun avval <b>"Telefon raqamni ulashish"</b> tugmasini bosing.\n` +
-        `Keyin <b>"рџЌ” Jangoo Delivery (Buyurtma berish)"</b> tugmasini bosing: рџ‘‡`;
+      const welcomeText = linkedUser
+        ? `Assalomu alaykum, <b>${firstName}</b>! 👋\n` +
+          `Jangoo – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
+          `Buyurtma uchun <b>"🍔 Buyurtma berish"</b>ni bosing 👇`
+        : `Assalomu alaykum, <b>${firstName}</b>! 👋\n` +
+          `Jangoo – Buvayda bo'ylab 30 daqiqada yetkazib berish.\n` +
+          `Boshlash uchun raqamingizni ulashing 👇`;
       await sendTelegram(token, chatId, welcomeText, mainReplyKeyboard);
       return new Response('OK');
     }
 
     if (text.startsWith('/menu')) {
-      await sendTelegram(token, chatId, 'Menyuni ochish va taom tanlash uchun pastdagi tugmani bosing: рџ‘‡', mainReplyKeyboard);
+      await sendTelegram(token, chatId, 'Taom tanlash uchun <b>"🍔 Buyurtma berish"</b>ni bosing 👇', mainReplyKeyboard);
       return new Response('OK');
     }
 
@@ -245,24 +247,21 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     }
 
     if (text.startsWith('/aloqa') || text.startsWith('/contact')) {
-      const contactMsg =
-        `рџ“ћ <b>Jangoo Tezkor Aloqa Markazi:</b>\n\n` +
-        `вЋпёЏ Yagona koll-markaz: +998 (71) 200-88-00\n` +
-        `рџ’¬ Telegram qo'llab-quvvatlash: @jangoo_support_bot\n` +
-        `вЏ± Ish vaqti: 24/7 uzluksiz`;
-      await sendTelegram(token, chatId, contactMsg, mainReplyKeyboard);
+      await sendTelegram(token, chatId, CONTACT_TEXT, {
+        inline_keyboard: [[{ text: '💬 Operatorga yozish', url: SUPPORT_URL }]],
+      });
       return new Response('OK');
     }
 
     if (text.startsWith('/yordam') || text.startsWith('/help')) {
       const helpMsg =
-        `в„№пёЏ <b>Jangoo Bot Buyruqlari:</b>\n\n` +
-        `/start вЂ” Bosh menyu va ilovani ochish\n` +
-        `/menu вЂ” Taomlar menyusi\n` +
-        `/status вЂ” Oxirgi buyurtmangiz holati\n` +
-        `/aloqa вЂ” Filiallar va koll-markaz\n` +
-        `/yordam вЂ” Qo'llanma va yordam\n\n` +
-        `Pastdagi <b>"рџЌ” Jangoo Delivery (Buyurtma berish)"</b> tugmasi orqali ilovani to'liq ochishingiz mumkin!`;
+        `ℹ️ <b>Buyruqlar</b>\n\n` +
+        `/start – Bosh menyu\n` +
+        `/menu – Taomlar menyusi\n` +
+        `/status – Oxirgi buyurtma holati\n` +
+        `/aloqa – Filiallar va aloqa\n` +
+        `/yordam – Yordam\n\n` +
+        `Buyurtma uchun pastdagi <b>"🍔 Buyurtma berish"</b> tugmasini bosing.`;
       await sendTelegram(token, chatId, helpMsg, mainReplyKeyboard);
       return new Response('OK');
     }
@@ -270,7 +269,9 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     await sendTelegram(
       token,
       chatId,
-      `Assalomu alaykum, <b>${firstName}</b>! рџ‘‹\n\nBuyurtma berish uchun pastdagi <b>"рџЌ” Jangoo Delivery (Buyurtma berish)"</b> tugmasini bosing! рџ‘‡`,
+      linkedUser
+        ? `Buyurtma uchun pastdagi <b>"🍔 Buyurtma berish"</b>ni bosing 👇`
+        : `Boshlash uchun raqamingizni ulashing, so'ng <b>"🍔 Buyurtma berish"</b>ni bosing 👇`,
       mainReplyKeyboard,
     );
     return new Response('OK');
@@ -294,21 +295,21 @@ async function sendOrderStatus(token: string | undefined, chatId: number, env: E
 
     if (order) {
       const text =
-        `рџ“¦ <b>Buyurtma holati:</b> #${escapeHtml(order.id)}\n\n` +
-        `рџ”„ <b>Holat:</b> ${STATUS_LABELS[order.status] || escapeHtml(order.status)}\n` +
-        `рџ’µ <b>Summa:</b> ${Number(order.total || 0).toLocaleString()} so'm\n` +
-        `рџ“Ќ <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
-        `вЏ± <b>Taxminiy yetkazish:</b> ${escapeHtml(order.eta || '25-35 daqiqa')}\n\n` +
+        `📦 <b>Buyurtma holati:</b> #${escapeHtml(order.id)}\n\n` +
+        `🔄 <b>Holat:</b> ${STATUS_LABELS[order.status] || escapeHtml(order.status)}\n` +
+        `💵 <b>Summa:</b> ${Number(order.total || 0).toLocaleString()} so'm\n` +
+        `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
+        `⏱ <b>Taxminiy yetkazish:</b> ${escapeHtml(order.eta || '30 daqiqa')}\n\n` +
         `<i>Jonli xarita va kuryer radarini ilovada ko'rishingiz mumkin:</i>`;
       await sendTelegram(token, chatId, text, {
-        inline_keyboard: [[{ text: 'рџ›µ Jonli kuzatuvni ochish', web_app: { url: `${webappUrl}?tab=orders` } }]],
+        inline_keyboard: [[{ text: '🛵 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders` } }]],
       });
     } else {
       const hint = dbUser?.phone
-        ? 'Hozircha sizda faol buyurtmalar mavjud emas. Yangi buyurtma berish uchun menyuni oching:'
-        : "Buyurtmalaringizni ko'rish uchun avval /start orqali telefon raqamingizni ulashing.";
+        ? "Hozircha buyurtmangiz yo'q. Yangi buyurtma berish uchun menyuni oching:"
+        : "Buyurtmalaringizni ko'rish uchun avval /start bosib, raqamingizni ulashing.";
       await sendTelegram(token, chatId, hint, {
-        inline_keyboard: [[{ text: 'рџЌ” Menyuni ochish', web_app: { url: webappUrl } }]],
+        inline_keyboard: [[{ text: '🍔 Menyuni ochish', web_app: { url: webappUrl } }]],
       });
     }
   } catch {
@@ -346,6 +347,78 @@ export const STAFF_STATUS_PERMISSIONS: Record<string, string[]> = {
   courier: ['delivering', 'completed', 'cancelled'],
 };
 
+function portalButtons(webappUrl: string) {
+  return {
+    restaurant: { text: '👨‍🍳 Oshxona', web_app: { url: `${webappUrl}?portal=restaurant` } },
+    courier: { text: '🛵 Kuryer', web_app: { url: `${webappUrl}?portal=courier` } },
+    admin: { text: '👑 Admin panel', web_app: { url: `${webappUrl}?portal=admin` } },
+  };
+}
+
+/** Portal buttons a role actually uses (admin sees all). */
+function portalRowFor(role: string, webappUrl: string) {
+  const p = portalButtons(webappUrl);
+  if (role === 'courier') return [p.courier];
+  if (role === 'restaurant') return [p.restaurant];
+  return [p.restaurant, p.courier];
+}
+
+/** Reply keyboard built per role: kitchen staff see Oshxona, couriers see Kuryer, admins see everything. */
+function staffKeyboard(role: string, webappUrl: string) {
+  const p = portalButtons(webappUrl);
+  const keyboard: any[][] =
+    role === 'admin'
+      ? [[p.restaurant, p.courier], [p.admin], [{ text: '📦 Faol buyurtmalar' }, { text: '📊 Statistika' }]]
+      : [[role === 'courier' ? p.courier : p.restaurant], [{ text: '📦 Faol buyurtmalar' }]];
+  return {
+    keyboard,
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: "Bo'limni tanlang",
+  };
+}
+
+const ORDER_FLOW = ['received', 'cooking', 'ready', 'delivering', 'completed'];
+
+const STAFF_STATUS_TEXT: Record<string, string> = {
+  received: '🆕 Yangi',
+  cooking: '🍳 Tayyorlanmoqda',
+  ready: '📦 Tayyor, kuryer kutilmoqda',
+  delivering: "🛵 Kuryer yo'lda",
+  completed: '✅ Yetkazildi',
+  cancelled: '❌ Bekor qilindi',
+};
+
+function parseItems(order: any): any[] {
+  if (Array.isArray(order?.items)) return order.items;
+  try {
+    const parsed = JSON.parse(order?.items_json || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** One order as an HTML card (all user data escaped). */
+function orderCardText(order: any): string {
+  const items = parseItems(order)
+    .map((i: any) => `• ${Number(i.quantity) || 1}x ${escapeHtml(i.product?.titleUz || i.title || 'Taom')}`)
+    .join('\n');
+  const status = String(order.status || 'received');
+  const title = status === 'received' ? `🚨 <b>YANGI BUYURTMA #${escapeHtml(order.id)}</b>` : `🔔 <b>Buyurtma #${escapeHtml(order.id)}</b>`;
+  return (
+    `${title}\n` +
+    `Holat: <b>${STAFF_STATUS_TEXT[status] || escapeHtml(status)}</b>\n\n` +
+    (items ? `${items}\n\n` : '') +
+    `👤 Mijoz: <b>${escapeHtml(order.customerName || 'Mijoz')}</b>\n` +
+    `📞 Tel: ${escapeHtml(order.customerPhone || order.phone || '-')}\n` +
+    `📍 Manzil: <b>${escapeHtml(order.address || 'Buvayda tumani')}</b>\n` +
+    `💳 To'lov: ${escapeHtml(String(order.paymentMethod || 'cash').toUpperCase())}\n` +
+    `💵 Jami: <b>${Number(order.total || 0).toLocaleString()} so'm</b>` +
+    (order.note ? `\n📝 Izoh: <i>${escapeHtml(order.note)}</i>` : '')
+  );
+}
+
 export async function handleStaffTelegramWebhook(request: Request, env: Env): Promise<Response> {
   if (!(await isTelegramRequestAuthentic(request, env))) {
     return new Response('Forbidden', { status: 403 });
@@ -356,21 +429,8 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
   try {
     const update = (await request.json()) as any;
 
-    const staffReplyKeyboard = {
-      keyboard: [
-        [
-          { text: 'рџ‘ЁвЂЌрџЌі Restoran (Oshxona)', web_app: { url: `${webappUrl}?portal=restaurant` } },
-          { text: 'рџ›µ Kuryer (Yetkazish)', web_app: { url: `${webappUrl}?portal=courier` } },
-        ],
-        [{ text: 'рџ‘‘ Super Admin', web_app: { url: `${webappUrl}?portal=admin` } }],
-        [{ text: 'рџ“¦ Faol Buyurtmalar' }, { text: 'рџ“Љ Bugungi Statistika' }],
-      ],
-      resize_keyboard: true,
-      is_persistent: true,
-      input_field_placeholder: 'Portalni tanlang: Oshxona, Kuryer yoki Admin рџ‘‡',
-    };
     const linkPrompt =
-      `рџ”ђ <b>Jangoo xodimlar boti</b>\n\n` +
+      `🔐 <b>Jangoo xodimlar boti</b>\n\n` +
       `Bu bot faqat ro'yxatdan o'tgan xodimlar uchun. Kirish uchun pastdagi tugma orqali telefon raqamingizni ulashing.\n` +
       `Raqam admin paneldagi xodim profilingizdagi raqam bilan mos kelishi kerak.`;
 
@@ -387,16 +447,17 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
       const link = await getStaffLink(env, chatId);
       if (!link) {
         await answerCallback(token, cb.id, "Ruxsat yo'q");
-        await sendTelegram(token, chatId, linkPrompt, contactKeyboard('рџ“± Raqamni ulashish'));
+        await sendTelegram(token, chatId, linkPrompt, contactKeyboard('📱 Raqamni ulashish'));
         return new Response('OK');
       }
       await answerCallback(token, cb.id);
+      const staffReplyKeyboard = staffKeyboard(link.role, webappUrl);
 
       if (data.startsWith('staff_status|')) {
         const [, orderId, nextStatus] = data.split('|');
         const allowed = STAFF_STATUS_PERMISSIONS[link.role] || [];
         if (!orderId || !allowed.includes(nextStatus)) {
-          await sendTelegram(token, chatId, "в›” Bu holatni o'zgartirishga ruxsatingiz yo'q.", staffReplyKeyboard);
+          await sendTelegram(token, chatId, "⛔ Bu holatni o'zgartirishga ruxsatingiz yo'q.", staffReplyKeyboard);
           return new Response('OK');
         }
         const order = await env.DB.prepare('SELECT branch_id FROM orders WHERE id = ?').bind(orderId).first<any>();
@@ -405,21 +466,14 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
           return new Response('OK');
         }
         if (link.role === 'restaurant' && link.branch_id && order.branch_id && order.branch_id !== link.branch_id) {
-          await sendTelegram(token, chatId, "в›” Bu buyurtma boshqa filialga tegishli.", staffReplyKeyboard);
+          await sendTelegram(token, chatId, "⛔ Bu buyurtma boshqa filialga tegishli.", staffReplyKeyboard);
           return new Response('OK');
         }
         await env.DB.prepare('UPDATE orders SET status = ? WHERE id = ?').bind(nextStatus, orderId).run();
-        const statusNames: Record<string, string> = {
-          cooking: 'рџЌі Oshxonada tayyorlanmoqda',
-          ready: 'рџ“¦ Tayyor вЂ” Kuryerga topshirildi',
-          delivering: "рџ›µ Kuryer yo'lda",
-          completed: 'вњ… Yetkazib berildi',
-          cancelled: 'вќЊ Bekor qilindi',
-        };
         await sendTelegram(
           token,
           chatId,
-          `рџ”„ Buyurtma <b>#${escapeHtml(orderId)}</b> holati yangilandi:\n<b>${statusNames[nextStatus] || escapeHtml(nextStatus)}</b>`,
+          `🔄 Buyurtma <b>#${escapeHtml(orderId)}</b>: <b>${STAFF_STATUS_TEXT[nextStatus] || escapeHtml(nextStatus)}</b>`,
           staffReplyKeyboard,
         );
         return new Response('OK');
@@ -436,12 +490,13 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
     const chatId: number = message.chat.id;
     const firstName = escapeHtml(message.from?.first_name || 'Xodim');
     const text = String(message.text || '').trim();
+    const lowerText = text.toLowerCase();
 
     // 2. Linking: staff shares their own phone number, matched against staff_accounts.phone
     if (message.contact) {
       const phone = ownContactPhone(message);
       if (!phone) {
-        await sendTelegram(token, chatId, "вљ пёЏ Faqat o'zingizning raqamingizni tugma orqali ulashing.", contactKeyboard('рџ“± Raqamni ulashish'));
+        await sendTelegram(token, chatId, "⚠️ Faqat o'zingizning raqamingizni tugma orqali ulashing.", contactKeyboard('📱 Raqamni ulashish'));
         return new Response('OK');
       }
       const { results } = await env.DB.prepare(
@@ -452,7 +507,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         await sendTelegram(
           token,
           chatId,
-          "в›” Bu raqam faol xodimlar ro'yxatida topilmadi. Admin sizning profilingizga shu raqamni kiritishi kerak.",
+          "⛔ Bu raqam faol xodimlar ro'yxatida topilmadi. Admin sizning profilingizga shu raqamni kiritishi kerak.",
         );
         return new Response('OK');
       }
@@ -464,70 +519,72 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
       await sendTelegram(
         token,
         chatId,
-        `вњ… <b>${escapeHtml(staff.name)}</b>, hisobingiz ulandi!\nEndi yangi buyurtmalar haqida bildirishnomalar shu yerga keladi.`,
-        staffReplyKeyboard,
+        `✅ <b>${escapeHtml(staff.name)}</b>, hisobingiz ulandi!\nYangi buyurtmalar shu yerga keladi.`,
+        staffKeyboard(staff.role, webappUrl),
       );
       return new Response('OK');
     }
 
     const link = await getStaffLink(env, chatId);
     if (!link) {
-      await sendTelegram(token, chatId, linkPrompt, contactKeyboard('рџ“± Raqamni ulashish'));
+      await sendTelegram(token, chatId, linkPrompt, contactKeyboard('📱 Raqamni ulashish'));
       return new Response('OK');
     }
+    const staffReplyKeyboard = staffKeyboard(link.role, webappUrl);
 
     if (text.startsWith('/start')) {
+      const roleLine: Record<string, string> = {
+        admin: '👑 Siz <b>admin</b> sifatida ulangansiz.',
+        restaurant: '👨‍🍳 Siz <b>oshxona</b> xodimi sifatida ulangansiz.',
+        courier: '🛵 Siz <b>kuryer</b> sifatida ulangansiz.',
+      };
       const welcome =
-        `рџ”ђ <b>Jangoo Boshqaruv va Xodimlar Botiga xush kelibsiz, ${firstName}!</b>\n\n` +
-        `Ushbu bot faqat <b>Buvayda tumani</b> jamoasi uchun:\n` +
-        `вЂў рџ‘ЁвЂЌрџЌі <b>Restoran (Oshxona KDS)</b> вЂ” taomlarni tayyorlash\n` +
-        `вЂў рџ›µ <b>Kuryer</b> вЂ” buyurtmalarni yetkazish\n` +
-        `вЂў рџ‘‘ <b>Super Admin</b> вЂ” tizim va ma'lumotlarni to'liq boshqarish\n\n` +
-        `Portal tugmalari pastda: рџ‘‡`;
+        `🔐 <b>Xush kelibsiz, ${firstName}!</b>\n` +
+        `${roleLine[link.role] || ''}\n` +
+        `Yangi buyurtmalar shu yerga keladi. Bo'limlar pastda 👇`;
       await sendTelegram(token, chatId, welcome, staffReplyKeyboard);
       return new Response('OK');
     }
 
     if (text.startsWith('/oshxona')) {
-      await sendTelegram(token, chatId, 'рџ‘ЁвЂЌрџЌі <b>Restoran Oshxona (KDS)</b> panelini ochish:', {
-        inline_keyboard: [[{ text: 'рџ‘ЁвЂЌрџЌі Oshxona KDS ni ochish', web_app: { url: `${webappUrl}?portal=restaurant` } }]],
+      await sendTelegram(token, chatId, '👨‍🍳 <b>Oshxona (KDS)</b> panelini ochish:', {
+        inline_keyboard: [[{ text: '👨‍🍳 Oshxonani ochish', web_app: { url: `${webappUrl}?portal=restaurant` } }]],
       });
       return new Response('OK');
     }
 
     if (text.startsWith('/kuryer')) {
-      await sendTelegram(token, chatId, 'рџ›µ <b>Kuryer Yetkazish</b> radarini ochish:', {
-        inline_keyboard: [[{ text: 'рџ›µ Kuryer panelini ochish', web_app: { url: `${webappUrl}?portal=courier` } }]],
+      await sendTelegram(token, chatId, '🛵 <b>Kuryer</b> panelini ochish:', {
+        inline_keyboard: [[{ text: '🛵 Kuryer panelini ochish', web_app: { url: `${webappUrl}?portal=courier` } }]],
       });
       return new Response('OK');
     }
 
     if (text.startsWith('/admin')) {
-      await sendTelegram(token, chatId, 'рџ‘‘ <b>Super Admin Panel</b>:', {
-        inline_keyboard: [[{ text: 'рџ‘‘ Admin Panelni ochish', web_app: { url: `${webappUrl}?portal=admin` } }]],
+      await sendTelegram(token, chatId, '👑 <b>Admin panel</b>:', {
+        inline_keyboard: [[{ text: '👑 Admin panelni ochish', web_app: { url: `${webappUrl}?portal=admin` } }]],
       });
       return new Response('OK');
     }
 
-    if (text.startsWith('/buyurtmalar') || text.includes('Faol Buyurtmalar')) {
+    if (text.startsWith('/buyurtmalar') || lowerText.includes('faol buyurtmalar')) {
       await sendActiveOrdersToStaff(token, chatId, env, webappUrl, link);
       return new Response('OK');
     }
 
-    if (text.startsWith('/statistika') || text.includes('Bugungi Statistika')) {
+    if (text.startsWith('/statistika') || lowerText.includes('statistika')) {
       if (link.role !== 'admin') {
-        await sendTelegram(token, chatId, 'в›” Statistika faqat admin uchun.', staffReplyKeyboard);
+        await sendTelegram(token, chatId, '⛔ Statistika faqat admin uchun.', staffReplyKeyboard);
         return new Response('OK');
       }
       const stats = await env.DB.prepare(
         "SELECT COUNT(*) as totalCount, SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) as revenue, SUM(CASE WHEN status IN ('received','cooking','ready','delivering') THEN 1 ELSE 0 END) as activeCount FROM orders",
       ).first<any>();
       const msg =
-        `рџ“Љ <b>Jangoo Buvayda вЂ” Tizim Statistikasi:</b>\n\n` +
-        `рџ“¦ Jami buyurtmalar: <b>${stats?.totalCount || 0} ta</b>\n` +
-        `рџ”Ґ Hozir faol jarayonda: <b>${stats?.activeCount || 0} ta</b>\n` +
-        `рџ’µ Umumiy tushum: <b>${Number(stats?.revenue || 0).toLocaleString()} so'm</b>\n` +
-        `рџ“Ќ Xizmat hududi: <b>Buvayda tumani</b>`;
+        `📊 <b>Jangoo Buvayda – statistika</b>\n\n` +
+        `📦 Jami buyurtmalar: <b>${stats?.totalCount || 0} ta</b>\n` +
+        `🔥 Hozir faol: <b>${stats?.activeCount || 0} ta</b>\n` +
+        `💵 Umumiy tushum: <b>${Number(stats?.revenue || 0).toLocaleString()} so'm</b>`;
       await sendTelegram(token, chatId, msg, staffReplyKeyboard);
       return new Response('OK');
     }
@@ -535,7 +592,9 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
     await sendTelegram(
       token,
       chatId,
-      `Kerakli boshqaruv bo'limini pastdagi menyudan tanlang рџ‘‡\nYoki /buyurtmalar va /statistika buyruqlaridan foydalaning.`,
+      link.role === 'admin'
+        ? `Bo'limni pastdagi menyudan tanlang 👇\nYoki /buyurtmalar va /statistika buyruqlaridan foydalaning.`
+        : `Bo'limni pastdagi menyudan tanlang 👇\nYoki /buyurtmalar buyrug'idan foydalaning.`,
       staffReplyKeyboard,
     );
     return new Response('OK');
@@ -545,59 +604,82 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
   }
 }
 
-function statusButtonsFor(role: string, orderId: string) {
+/**
+ * Status buttons a role may press for an order, only for steps after the current status.
+ * Final authorization is still done by STAFF_STATUS_PERMISSIONS when the button is pressed.
+ */
+function statusButtonsFor(role: string, orderId: string, currentStatus = 'received') {
   const id = orderId;
   const all: Record<string, { text: string; callback_data: string }> = {
-    cooking: { text: 'рџЌі Tayyorlash', callback_data: `staff_status|${id}|cooking` },
-    ready: { text: 'рџ“¦ Tayyor', callback_data: `staff_status|${id}|ready` },
-    delivering: { text: "рџ›µ Yo'lda", callback_data: `staff_status|${id}|delivering` },
-    completed: { text: 'вњ… Yetkazildi', callback_data: `staff_status|${id}|completed` },
+    cooking: { text: '🍳 Tayyorlash', callback_data: `staff_status|${id}|cooking` },
+    ready: { text: '📦 Tayyor', callback_data: `staff_status|${id}|ready` },
+    delivering: { text: "🛵 Yo'lda", callback_data: `staff_status|${id}|delivering` },
+    completed: { text: '✅ Yetkazildi', callback_data: `staff_status|${id}|completed` },
   };
-  const allowed = (STAFF_STATUS_PERMISSIONS[role] || []).filter(s => all[s]);
-  const buttons = allowed.map(s => all[s]);
-  const rows: { text: string; callback_data: string }[][] = [];
+  const currentIndex = ORDER_FLOW.indexOf(currentStatus);
+  if (currentIndex === -1) return [];
+  return (STAFF_STATUS_PERMISSIONS[role] || [])
+    .filter(s => all[s] && ORDER_FLOW.indexOf(s) > currentIndex)
+    .map(s => all[s]);
+}
+
+function orderCardKeyboard(role: string, order: any, webappUrl: string) {
+  const buttons = statusButtonsFor(role, String(order.id), String(order.status || 'received'));
+  const rows: any[][] = [];
   for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+  rows.push(portalRowFor(role, webappUrl));
   return rows;
 }
 
-async function sendActiveOrdersToStaff(token: string | undefined, chatId: number, env: Env, webappUrl: string, link: StaffLink) {
+/** All active orders in ONE message; each order gets its own row of status buttons. */
+async function sendActiveOrdersToStaff(
+  token: string | undefined,
+  chatId: number,
+  env: Env,
+  webappUrl: string,
+  link: StaffLink,
+) {
   const branchFilter = link.role === 'restaurant' && link.branch_id;
   const stmt = branchFilter
     ? env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 5",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
       ).bind(link.branch_id)
     : env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 5",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 8",
       );
   const { results } = await stmt.all<any>();
+  const orders = results || [];
 
-  if (!results || results.length === 0) {
-    await sendTelegram(token, chatId, "вњ… Hozircha navbatda faol buyurtmalar yo'q!", {
-      inline_keyboard: [[{ text: 'рџ”„ Yangilash', callback_data: 'staff_refresh_orders' }]],
-    });
-    return;
+  const refreshRow = [{ text: '🔄 Yangilash', callback_data: 'staff_refresh_orders' }];
+  let text: string;
+  const inline_keyboard: any[][] = [];
+
+  if (orders.length === 0) {
+    text = "✅ Hozircha faol buyurtmalar yo'q.";
+    inline_keyboard.push(refreshRow);
+  } else {
+    text =
+      `📋 <b>Faol buyurtmalar (${orders.length})</b>\n\n` +
+      orders
+        .map(
+          (o: any) =>
+            `<b>#${escapeHtml(o.id)}</b> · ${STAFF_STATUS_TEXT[o.status] || escapeHtml(o.status)}\n` +
+            `👤 ${escapeHtml(o.customerName || 'Mijoz')} · ${escapeHtml(o.customerPhone || '-')}\n` +
+            `📍 ${escapeHtml(o.address || 'Buvayda tumani')}\n` +
+            `💵 ${Number(o.total || 0).toLocaleString()} so'm`,
+        )
+        .join('\n\n');
+    for (const o of orders) {
+      const buttons = statusButtonsFor(link.role, String(o.id), String(o.status)).map(b => ({
+        ...b,
+        text: `#${String(o.id).slice(-4)} ${b.text}`,
+      }));
+      if (buttons.length) inline_keyboard.push(buttons);
+    }
+    inline_keyboard.push([...refreshRow, ...portalRowFor(link.role, webappUrl)]);
   }
 
-  const statusText: Record<string, string> = {
-    received: 'рџ†• Yangi (Qabul qilindi)',
-    cooking: 'рџЌі Pishirilmoqda',
-    ready: 'рџ“¦ Tayyor (Kuryer kutilmoqda)',
-    delivering: "рџ›µ Kuryer yo'lda",
-  };
-  for (const o of results) {
-    const msg =
-      `рџ”” <b>Buyurtma #${escapeHtml(o.id)}</b>\n` +
-      `рџ”„ Holat: <b>${statusText[o.status] || escapeHtml(o.status)}</b>\n` +
-      `рџ‘¤ Mijoz: ${escapeHtml(o.customerName || 'Mijoz')} (${escapeHtml(o.customerPhone || '-')})\n` +
-      `рџ“Ќ Manzil: ${escapeHtml(o.address || 'Buvayda tumani')}\n` +
-      `рџ’µ Summa: <b>${Number(o.total || 0).toLocaleString()} so'm</b>`;
-    await sendTelegram(token, chatId, msg, {
-      inline_keyboard: [
-        ...statusButtonsFor(link.role, String(o.id)),
-        [{ text: "рџ‘ЁвЂЌрџЌі Oshxonada ko'rish", web_app: { url: `${webappUrl}?portal=restaurant` } }],
-      ],
-    });
-  }
+  await sendTelegram(token, chatId, text, { inline_keyboard });
 }
 
 export async function notifyStaffBotNewOrder(env: Env, order: any) {
@@ -612,33 +694,14 @@ export async function notifyStaffBotNewOrder(env: Env, order: any) {
   ).all<any>();
   if (!results || results.length === 0) return;
 
-  const itemsSummary = Array.isArray(order.items)
-    ? order.items
-        .map((i: any) => `вЂў ${Number(i.quantity) || 1}x ${escapeHtml(i.product?.titleUz || i.title || 'Taom')}`)
-        .join('\n')
-    : '';
-
-  const alertMsg =
-    `рџљЁ <b>YANGI BUYURTMA! #${escapeHtml(order.id)}</b>\n\n` +
-    (itemsSummary ? `${itemsSummary}\n\n` : '') +
-    `рџ‘¤ Mijoz: <b>${escapeHtml(order.customerName || 'Mijoz')}</b>\n` +
-    `рџ“ћ Tel: ${escapeHtml(order.customerPhone || order.phone || '-')}\n` +
-    `рџ“Ќ Manzil: <b>${escapeHtml(order.address || 'Buvayda tumani')}</b>\n` +
-    `рџ’і To'lov: ${escapeHtml(String(order.paymentMethod || 'cash').toUpperCase())}\n` +
-    `рџ’µ Jami: <b>${Number(order.total || 0).toLocaleString()} so'm</b>` +
-    (order.note ? `\nрџ“ќ Izoh: <i>${escapeHtml(order.note)}</i>` : '');
+  const card = { ...order, status: 'received' };
+  const alertMsg = orderCardText(card);
 
   for (const row of results) {
     // Restaurant staff only get orders of their own branch
     if (row.role === 'restaurant' && row.branch_id && order.branchId && row.branch_id !== order.branchId) continue;
     await sendTelegram(token, Number(row.chat_id), alertMsg, {
-      inline_keyboard: [
-        ...statusButtonsFor(row.role, String(order.id)),
-        [
-          { text: 'рџ‘ЁвЂЌрџЌі Restoran', web_app: { url: `${webappUrl}?portal=restaurant` } },
-          { text: 'рџ›µ Kuryer', web_app: { url: `${webappUrl}?portal=courier` } },
-        ],
-      ],
+      inline_keyboard: orderCardKeyboard(row.role, card, webappUrl),
     });
   }
 }
@@ -649,6 +712,6 @@ export async function notifyCustomer(env: Env, phone: string, text: string) {
   const dbUser = await env.DB.prepare('SELECT telegram_id FROM users WHERE phone = ?').bind(normalizePhone(phone)).first<any>();
   if (!dbUser?.telegram_id) return;
   await sendTelegram(token, Number(dbUser.telegram_id), text, {
-    inline_keyboard: [[{ text: 'рџ“¦ Buyurtmani jonli kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders` } }]],
+    inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders` } }]],
   });
 }

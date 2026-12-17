@@ -31,8 +31,8 @@ const LiveVisualEditor = React.lazy(() => import('./components/admin/LiveVisualE
 
 const PortalLoader: React.FC = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-3">
-    <div className="w-9 h-9 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-    <span className="text-xs font-bold text-gray-500 dark:text-slate-400">Jangoo yuklanmoqda...</span>
+    <div className="w-9 h-9 border-3 border-brand-500 border-t-transparent rounded-full animate-spin" />
+    <span className="text-xs font-bold text-gray-500 dark:text-app-muted">Jangoo yuklanmoqda...</span>
   </div>
 );
 
@@ -65,7 +65,7 @@ const AppContent: React.FC = () => {
           <Header />
 
           {/* Main Tab Views */}
-          <main className="flex-1 bg-gray-50 dark:bg-[#18191A] text-gray-900 dark:text-[#E4E6EA] transition-colors">
+          <main className="flex-1 pb-[env(safe-area-inset-bottom)] bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors">
             {activeTab === 'menu' && <MenuTab />}
             {activeTab === 'orders' && <OrdersTab />}
             {activeTab === 'cart' && <CartTab />}

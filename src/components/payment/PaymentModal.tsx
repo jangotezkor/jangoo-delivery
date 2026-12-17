@@ -227,10 +227,10 @@ export const PaymentModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-white rounded-3xl shadow-2xl overflow-hidden border border-gray-100 dark:border-slate-800 animate-in zoom-in-95 duration-200 transition-colors">
+      <div className="relative w-full max-w-sm bg-white dark:bg-app-surface text-gray-900 dark:text-white rounded-3xl shadow-2xl overflow-hidden border border-gray-100 dark:border-app-border animate-in zoom-in-95 duration-200 transition-colors">
         
         {/* Header Ribbon */}
-        <div className="bg-gradient-to-r from-emerald-800 via-teal-900 to-slate-950 p-5 text-white relative">
+        <div className="bg-gradient-to-r from-brand-800 via-teal-900 to-slate-950 p-5 text-white relative">
           <button
             onClick={handleClose}
             className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
@@ -238,8 +238,8 @@ export const PaymentModal: React.FC = () => {
             <X className="w-4 h-4 text-white" />
           </button>
 
-          <div className="flex items-center space-x-2 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-1">
-            <Lock className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="flex items-center space-x-2 text-brand-300 text-xs font-bold uppercase tracking-wider mb-1">
+            <Lock className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
             <span>{lang === 'uz' ? 'Xavfsiz To\'lov Shlyuzi' : 'Безопасная Оплата'}</span>
           </div>
 
@@ -247,18 +247,18 @@ export const PaymentModal: React.FC = () => {
             <h3 className="text-xl font-black text-white">
               {orderId}
             </h3>
-            <span className="text-lg font-black text-amber-400">
+            <span className="text-lg font-black text-amber-700 dark:text-amber-400">
               {orderAmount.toLocaleString()} {lang === 'uz' ? 'so\'m' : 'сум'}
             </span>
           </div>
 
-          <p className="text-[11px] text-emerald-200 mt-0.5">
+          <p className="text-xs text-brand-200 mt-0.5">
             Jangoo Tezkor • Onlayn To'lov Tizimi
           </p>
         </div>
 
         {/* Payment Providers Selector Tabs */}
-        <div className="p-2.5 bg-gray-50 dark:bg-slate-800/80 border-b border-gray-100 dark:border-slate-800 flex space-x-1.5 overflow-x-auto no-scrollbar">
+        <div className="p-2.5 bg-gray-50 dark:bg-app-raised/80 border-b border-gray-100 dark:border-app-border flex space-x-1.5 overflow-x-auto no-scrollbar">
           {[
             { id: 'gpay' as const, name: 'Google Pay' },
             { id: 'click' as const, name: 'Click Up' },
@@ -271,8 +271,8 @@ export const PaymentModal: React.FC = () => {
               onClick={() => handleMethodSwitch(p.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                 selectedMethod === p.id
-                  ? 'bg-slate-900 dark:bg-emerald-600 text-white shadow-xs ring-2 ring-slate-800 dark:ring-emerald-500'
-                  : 'bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700'
+                  ? 'bg-slate-900 dark:bg-brand-600 text-white shadow-xs ring-2 ring-slate-800 dark:ring-brand-500'
+                  : 'bg-white dark:bg-app-raised text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-app-border hover:bg-gray-100 dark:hover:bg-app-hover'
               }`}
             >
               {p.name}
@@ -292,16 +292,16 @@ export const PaymentModal: React.FC = () => {
           {/* PAYMENT SUCCESS SCREEN */}
           {paymentSuccess ? (
             <div className="py-6 text-center space-y-3 animate-in zoom-in-95">
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 animate-bounce" />
+              <div className="w-16 h-16 mx-auto rounded-full bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400 flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8 text-brand-700 dark:text-brand-400" />
               </div>
               <h4 className="text-base font-black text-gray-900 dark:text-white">
                 {successProvider} orqali to'lov qabul qilindi! 🎉
               </h4>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+              <p className="text-xs text-brand-700 dark:text-brand-400 font-semibold">
                 Oshxona buyurtmangizni tayyorlashni boshladi.
               </p>
-              <div className="pt-2 text-[11px] text-gray-400">
+              <div className="pt-2 text-xs text-gray-400">
                 Buyurtmalar sahifasiga o'tilmoqda...
               </div>
             </div>
@@ -323,20 +323,20 @@ export const PaymentModal: React.FC = () => {
                           <span className="ml-1.5 text-white font-bold">Pay</span>
                         </span>
                       </div>
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold">
+                      <span className="text-xs bg-brand-500/20 text-brand-700 dark:text-brand-400 border border-brand-500/30 px-2.5 py-0.5 rounded-full font-bold">
                         Tayyor ✓
                       </span>
                     </div>
 
                     <div className="pt-1 flex items-center justify-between text-xs text-gray-300">
                       <div className="flex items-center space-x-2">
-                        <CreditCard className="w-4 h-4 text-emerald-400" />
+                        <CreditCard className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                         <span className="font-mono">•••• 8820 (Ulangan karta)</span>
                       </div>
-                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                      <ShieldCheck className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                     </div>
 
-                    <div className="text-[11px] text-gray-400 pt-1 border-t border-gray-800">
+                    <div className="text-xs text-gray-400 pt-1 border-t border-gray-800">
                       Karta ma'lumotlari Google Pay shifrlash orqali to'liq himoyalangan.
                     </div>
                   </div>
@@ -345,19 +345,19 @@ export const PaymentModal: React.FC = () => {
                     type="button"
                     onClick={() => handleDirectPay('gpay')}
                     disabled={loading}
-                    className="w-full py-4 rounded-2xl bg-black hover:bg-gray-900 active:scale-98 transition-all text-white font-black text-sm shadow-xl flex items-center justify-center space-x-2.5 border border-gray-800 disabled:opacity-60"
+                    className="w-full py-4 rounded-2xl bg-black hover:bg-gray-900 active:scale-98 transition-all text-white font-bold text-sm shadow-xl flex items-center justify-center space-x-2.5 border border-gray-800 disabled:opacity-60"
                   >
                     {loading ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
                     ) : (
                       <>
-                        <Zap className="w-4 h-4 text-amber-400 fill-amber-400" />
+                        <Zap className="w-4 h-4 text-amber-700 dark:text-amber-400 fill-amber-400" />
                         <span>Google Pay bilan to'lash ({orderAmount.toLocaleString()} so'm)</span>
                       </>
                     )}
                   </button>
 
-                  <p className="text-[11px] text-center text-gray-500 dark:text-gray-400">
+                  <p className="text-xs text-center text-gray-500 dark:text-gray-400">
                     Tugmani bosish bilan to'lov 1 soniyada yechiladi
                   </p>
                 </div>
@@ -390,14 +390,14 @@ export const PaymentModal: React.FC = () => {
                       <circle cx="50" cy="50" r="10" fill="#2563eb" />
                     </svg>
                   </div>
-                  <span className="text-[10px] text-gray-400 block font-semibold">Click ilovasi orqali skaner qiling</span>
+                  <span className="text-xs text-gray-400 block font-semibold">Click ilovasi orqali skaner qiling</span>
 
                   <div className="space-y-2 pt-1">
                     <button
                       type="button"
                       onClick={() => handleDirectPay('click')}
                       disabled={loading}
-                      className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-blue-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-blue-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
                     >
                       {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -413,7 +413,7 @@ export const PaymentModal: React.FC = () => {
                       href={deepLink || checkoutUrl || `https://my.click.uz`}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-center space-x-1.5 transition-colors"
+                      className="w-full py-2.5 rounded-xl border border-gray-200 dark:border-app-border text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-app-raised flex items-center justify-center space-x-1.5 transition-colors"
                     >
                       <span>Click ilovasini ochish</span>
                       <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
@@ -449,14 +449,14 @@ export const PaymentModal: React.FC = () => {
                       <circle cx="50" cy="50" r="10" fill="#14b8a6" />
                     </svg>
                   </div>
-                  <span className="text-[10px] text-gray-400 block font-semibold">Payme kamerasi orqali skaner qiling</span>
+                  <span className="text-xs text-gray-400 block font-semibold">Payme kamerasi orqali skaner qiling</span>
 
                   <div className="space-y-2 pt-1">
                     <button
                       type="button"
                       onClick={() => handleDirectPay('payme')}
                       disabled={loading}
-                      className="w-full py-3.5 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-teal-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-teal-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
                     >
                       {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -472,7 +472,7 @@ export const PaymentModal: React.FC = () => {
                       href={deepLink || checkoutUrl || `https://checkout.paycom.uz`}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-center space-x-1.5 transition-colors"
+                      className="w-full py-2.5 rounded-xl border border-gray-200 dark:border-app-border text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-app-raised flex items-center justify-center space-x-1.5 transition-colors"
                     >
                       <span>Payme ilovasini ochish</span>
                       <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
@@ -495,7 +495,7 @@ export const PaymentModal: React.FC = () => {
                   </div>
 
                   <div className="p-3 bg-purple-50 dark:bg-purple-950/40 rounded-2xl border border-purple-200 dark:border-purple-900 text-center">
-                    <span className="text-[10px] text-purple-600 uppercase font-bold tracking-wider">To'lov kodi (ID)</span>
+                    <span className="text-xs text-purple-600 uppercase font-bold tracking-wider">To'lov kodi (ID)</span>
                     <p className="text-lg font-mono font-black text-purple-950 dark:text-purple-300 mt-0.5">{orderId}</p>
                   </div>
 
@@ -504,7 +504,7 @@ export const PaymentModal: React.FC = () => {
                       type="button"
                       onClick={() => handleDirectPay('paynet')}
                       disabled={loading}
-                      className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-purple-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
+                      className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-purple-600/30 flex items-center justify-center space-x-2 disabled:opacity-60"
                     >
                       {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -527,8 +527,8 @@ export const PaymentModal: React.FC = () => {
                       {/* Visual Card Mock */}
                       <div className="p-4 bg-gradient-to-tr from-slate-900 to-gray-800 text-white rounded-2xl shadow-md space-y-3 border border-slate-700">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Jangoo Card Pay</span>
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${cardBrand.color}`}>
+                          <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">Jangoo Card Pay</span>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${cardBrand.color}`}>
                             {cardBrand.name}
                           </span>
                         </div>
@@ -537,16 +537,16 @@ export const PaymentModal: React.FC = () => {
                           {cardNumber || '•••• •••• •••• ••••'}
                         </div>
 
-                        <div className="flex items-center justify-between text-[11px] text-gray-300">
+                        <div className="flex items-center justify-between text-xs text-gray-300">
                           <span>MUDDAT: {expireDate || 'MM/YY'}</span>
-                          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                          <ShieldCheck className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                         </div>
                       </div>
 
                       {/* Card Inputs */}
                       <div className="space-y-2.5">
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
                             Karta raqami (16 ta raqam)
                           </label>
                           <input
@@ -555,13 +555,13 @@ export const PaymentModal: React.FC = () => {
                             onChange={(e) => handleCardNumberChange(e.target.value)}
                             placeholder="8600 0000 0000 0000"
                             maxLength={19}
-                            className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                            className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-app-border bg-white dark:bg-app-raised text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-hidden focus:border-brand-500"
                             required
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                          <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
                             Amal qilish muddati (MM/YY)
                           </label>
                           <input
@@ -570,7 +570,7 @@ export const PaymentModal: React.FC = () => {
                             onChange={(e) => handleExpireChange(e.target.value)}
                             placeholder="12/28"
                             maxLength={5}
-                            className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-hidden focus:border-emerald-500"
+                            className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-app-border bg-white dark:bg-app-raised text-xs font-mono font-bold text-gray-900 dark:text-white focus:outline-hidden focus:border-brand-500"
                             required
                           />
                         </div>
@@ -580,7 +580,7 @@ export const PaymentModal: React.FC = () => {
                           onClick={handleFillTestCard}
                           className="w-full py-1.5 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 flex items-center justify-center space-x-1"
                         >
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                           <span>Test kartani to'ldirish (8600 •••• 9012)</span>
                         </button>
                       </div>
@@ -588,7 +588,7 @@ export const PaymentModal: React.FC = () => {
                       <button
                         type="submit"
                         disabled={loading}
-                        className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-emerald-700/20 flex items-center justify-center space-x-2 disabled:opacity-60"
+                        className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-brand-700/20 flex items-center justify-center space-x-2 disabled:opacity-60"
                       >
                         {loading ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -604,9 +604,9 @@ export const PaymentModal: React.FC = () => {
 
                   {cardStep === 'sms_input' && (
                     <form onSubmit={handleVerifySms} className="space-y-4">
-                      <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-2xl text-center space-y-1">
-                        <span className="text-[11px] text-gray-500">Karta: {maskedCardPan}</span>
-                        <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                      <div className="p-3 bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 rounded-2xl text-center space-y-1">
+                        <span className="text-xs text-gray-500">Karta: {maskedCardPan}</span>
+                        <p className="text-xs font-bold text-brand-900 dark:text-brand-200">
                           Telefoningizga SMS tasdiqlash kodi yuborildi
                         </p>
                       </div>
@@ -622,7 +622,7 @@ export const PaymentModal: React.FC = () => {
                           onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, ''))}
                           placeholder="• • • •"
                           autoFocus
-                          className="w-full text-center py-2.5 text-2xl font-black tracking-widest rounded-2xl border-2 border-emerald-500 bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 focus:outline-hidden"
+                          className="w-full text-center py-2.5 text-2xl font-black tracking-widest rounded-2xl border-2 border-brand-500 bg-white dark:bg-app-raised text-brand-900 dark:text-brand-200 focus:outline-hidden"
                         />
 
                         {demoSms && (
@@ -640,14 +640,14 @@ export const PaymentModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setCardStep('card_input')}
-                          className="flex-1 py-3 rounded-2xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-gray-300 font-bold text-xs"
+                          className="flex-1 py-3 rounded-2xl border border-gray-200 dark:border-app-border text-gray-700 dark:text-gray-300 font-bold text-xs"
                         >
                           Orqaga
                         </button>
                         <button
                           type="submit"
                           disabled={loading || smsCode.length < 4}
-                          className="flex-2 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 transition-all text-white font-black text-xs shadow-lg shadow-emerald-700/20 flex items-center justify-center space-x-2 disabled:opacity-50"
+                          className="flex-2 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-bold text-xs shadow-lg shadow-brand-700/20 flex items-center justify-center space-x-2 disabled:opacity-50"
                         >
                           {loading ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -667,7 +667,7 @@ export const PaymentModal: React.FC = () => {
           )}
 
           {/* Security footnote */}
-          <div className="mt-4 pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-center space-x-1.5 text-[10px] text-gray-400">
+          <div className="mt-4 pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-center space-x-1.5 text-xs text-gray-400">
             <Lock className="w-3.5 h-3.5" />
             <span>256-bit SSL Shifrlash • PCI DSS Standart</span>
           </div>

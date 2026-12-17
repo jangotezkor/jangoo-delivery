@@ -317,16 +317,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       const saved = localStorage.getItem('jangoo_theme');
-      if (saved === 'dark') return 'dark';
-      return 'light';
+      if (saved === 'dark' || saved === 'light') return saved;
     } catch {}
-    return 'light';
+    // No saved choice: index.html already applied Telegram's colour scheme
+    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem('jangoo_theme', theme);
-    } catch {}
     if (typeof document !== 'undefined') {
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
@@ -340,7 +337,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const toggleTheme = () => {
     hapticImpact('light');
-    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
+    setTheme(prev => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      // Only an explicit choice is saved; otherwise the app follows Telegram's theme
+      try {
+        localStorage.setItem('jangoo_theme', next);
+      } catch {}
+      return next;
+    });
   };
 
   // Staff & Admin Auth State

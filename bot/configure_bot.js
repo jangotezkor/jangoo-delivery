@@ -29,7 +29,7 @@ async function configureBot() {
   const menuRes = await apiCall('setChatMenuButton', {
     menu_button: {
       type: 'web_app',
-      text: '🍔 Jangoo Delivery',
+      text: '🍔 Buyurtma',
       web_app: { url: WEBAPP_URL }
     }
   });
@@ -42,7 +42,7 @@ async function configureBot() {
     `🌯 Mazali Lavashlar, Chizzi Burgerlar, Shaurma va Shirinliklar\n` +
     `🎁 Har bir xariddan 5% J-Coins keshbek to'plang\n` +
     `🛵 Kuryerlarimiz tezkor va issiq holatda yetkazadi\n\n` +
-    `Buyurtma berish uchun pastdagi "🍔 Jangoo Delivery" tugmasini bosing!`;
+    `Buyurtma berish uchun pastdagi "🍔 Buyurtma berish" tugmasini bosing.`;
 
   const descRes = await apiCall('setMyDescription', { description: descText });
   console.log('2. Bot Description (Batafsil ma\'lumot):', descRes.ok ? '✅ O\'rnatildi' : `❌ ${descRes.description}`);
@@ -55,13 +55,14 @@ async function configureBot() {
   // 4. Set Bot Commands
   const cmdRes = await apiCall('setMyCommands', {
     commands: [
-      { command: 'start', description: '🍔 Jangoo ilovasini ochish' },
-      { command: 'menu', description: 'Taomlar menyusi va buyurtma' },
-      { command: 'status', description: 'Buyurtma holatini kuzatish' },
-      { command: 'aloqa', description: 'Koll-markaz va filiallar' }
+      { command: 'start', description: 'Bosh menyu' },
+      { command: 'menu', description: 'Taomlar menyusi' },
+      { command: 'status', description: 'Oxirgi buyurtma holati' },
+      { command: 'aloqa', description: 'Filiallar va aloqa' },
+      { command: 'yordam', description: 'Yordam' }
     ]
   });
-  console.log('4. Bot buyruqlari (/start, /menu, /status, /aloqa):', cmdRes.ok ? '✅ O\'rnatildi' : `❌ ${cmdRes.description}`);
+  console.log('4. Bot buyruqlari (/start, /menu, /status, /aloqa, /yordam):', cmdRes.ok ? '✅ O\'rnatildi' : `❌ ${cmdRes.description}`);
 
   // 5. Webhooks with secret_token (the Worker rejects updates without it)
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;

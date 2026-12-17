@@ -124,12 +124,12 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   }, [branch, customerAddress, courierName, orderStatus]);
 
   return (
-    <div className="relative w-full h-44 sm:h-52 rounded-2xl overflow-hidden border border-emerald-200/80 dark:border-slate-800 shadow-inner">
+    <div className="relative w-full h-44 sm:h-52 rounded-2xl overflow-hidden border border-brand-200/80 dark:border-app-border shadow-inner">
       <div ref={mapContainerRef} className="w-full h-full z-0" />
       
       {/* Overlay status pill */}
-      <div className="absolute bottom-2.5 left-2.5 z-10 px-3 py-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-gray-200 dark:border-slate-700 shadow-md flex items-center space-x-1.5 text-[11px] font-black text-gray-800 dark:text-slate-200">
-        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+      <div className="absolute bottom-2.5 left-2.5 z-10 px-3 py-1 bg-white/90 dark:bg-app-surface/90 backdrop-blur-md rounded-xl border border-gray-200 dark:border-app-border shadow-md flex items-center space-x-1.5 text-xs font-bold text-gray-800 dark:text-app-text">
+        <span className="w-2 h-2 rounded-full bg-brand-500" />
         <span>Jonli Buvayda GPS Radari</span>
       </div>
     </div>

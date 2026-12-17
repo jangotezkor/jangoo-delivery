@@ -81,7 +81,7 @@ export const CategoryBar: React.FC = () => {
 
   return (
     <>
-      <div className="sticky top-[108px] z-20 bg-white/95 dark:bg-[#18191A]/95 backdrop-blur-md border-b border-gray-100 dark:border-[#3A3B3C] py-2.5 px-4 shadow-2xs transition-colors">
+      <div className="sticky top-[108px] z-20 bg-white/95 dark:bg-app-bg/95 backdrop-blur-md border-b border-gray-100 dark:border-app-border py-2.5 px-4 shadow-2xs transition-colors">
         <div className="flex space-x-2.5 overflow-x-auto no-scrollbar scroll-smooth items-center">
           {categories.map((cat) => {
             const isSelected = selectedCategory === cat.id;
@@ -91,8 +91,8 @@ export const CategoryBar: React.FC = () => {
                   onClick={() => handleSelect(cat.id)}
                   className={`flex flex-col items-center justify-between min-w-[78px] px-2 py-2 h-[82px] rounded-2xl border transition-all active:scale-95 ${
                     isSelected
-                      ? 'bg-gradient-to-b from-emerald-50 to-emerald-100/60 dark:from-emerald-950/60 dark:to-emerald-900/40 border-[#7AC943] shadow-sm shadow-[#7AC943]/20 ring-1 ring-[#7AC943]'
-                      : 'bg-white dark:bg-[#242526] border-gray-200/90 dark:border-[#3A3B3C] hover:bg-gray-50 dark:hover:bg-[#2c2d2e]'
+                      ? 'bg-gradient-to-b from-brand-50 to-brand-100/60 dark:from-brand-950/60 dark:to-brand-900/40 border-brand-500 shadow-sm shadow-brand-500/20 ring-1 ring-brand-500'
+                      : 'bg-white dark:bg-app-surface border-gray-200/90 dark:border-app-border hover:bg-gray-50 dark:hover:bg-app-raised'
                   }`}
                 >
                   {/* Category Icon / Badge */}
@@ -101,7 +101,7 @@ export const CategoryBar: React.FC = () => {
                     {cat.badge && (
                       <span className={`absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full leading-tight text-white shadow-xs ${
                         cat.id === 'aksiyalar' ? 'bg-red-500' :
-                        cat.id === 'yangiliklar' ? 'bg-emerald-500' :
+                        cat.id === 'yangiliklar' ? 'bg-brand-500' :
                         'bg-amber-500'
                       }`}>
                         {cat.badge}
@@ -110,8 +110,8 @@ export const CategoryBar: React.FC = () => {
                   </div>
 
                   {/* Category Name */}
-                  <span className={`text-[11px] font-extrabold text-center leading-tight line-clamp-2 max-w-[80px] break-words ${
-                    isSelected ? 'text-emerald-800 dark:text-[#7AC943]' : 'text-gray-700 dark:text-[#E4E6EA]'
+                  <span className={`text-xs font-extrabold text-center leading-tight line-clamp-2 max-w-[80px] break-words ${
+                    isSelected ? 'text-brand-800 dark:text-brand-400' : 'text-gray-700 dark:text-app-text'
                   }`}>
                     {lang === 'uz' ? cat.nameUz : cat.nameRu}
                   </span>
@@ -122,7 +122,7 @@ export const CategoryBar: React.FC = () => {
                   <button
                     type="button"
                     onClick={(e) => openEdit(cat, e)}
-                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-md text-[10px] z-10 active:scale-90 transition-transform"
+                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-md text-xs z-10 active:scale-90 transition-transform"
                     title="Kategoriyani tahrirlash / o'chirish"
                   >
                     <Edit2 className="w-2.5 h-2.5" />
@@ -143,7 +143,7 @@ export const CategoryBar: React.FC = () => {
               <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/50 flex items-center justify-center">
                 <Plus className="w-4 h-4 text-purple-600 dark:text-purple-300" />
               </div>
-              <span className="text-[10px] font-black text-center">+ Kategoriya</span>
+              <span className="text-xs font-bold text-center">+ Kategoriya</span>
             </button>
           )}
         </div>
@@ -152,16 +152,16 @@ export const CategoryBar: React.FC = () => {
       {/* Edit Category Modal */}
       {editingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+          <div className="relative w-full max-w-sm bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Layers className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">🏷️ Kategoriyani Tahrirlash</h3>
+                <h3 className="font-bold text-sm">🏷️ Kategoriyani Tahrirlash</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setEditingCategory(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -169,45 +169,45 @@ export const CategoryBar: React.FC = () => {
 
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Nomi (O'zbekcha):
                 </label>
                 <input
                   type="text"
                   value={draftNameUz}
                   onChange={(e) => setDraftNameUz(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Nomi (Ruscha):
                 </label>
                 <input
                   type="text"
                   value={draftNameRu}
                   onChange={(e) => setDraftNameRu(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Ikonka / Emoji:
                   </label>
                   <input
                     type="text"
                     value={draftIcon}
                     onChange={(e) => setDraftIcon(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold text-center text-lg"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold text-center text-lg"
                     required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Badge (Aksiya):
                   </label>
                   <input
@@ -215,12 +215,12 @@ export const CategoryBar: React.FC = () => {
                     value={draftBadge}
                     onChange={(e) => setDraftBadge(e.target.value)}
                     placeholder="Masalan: %"
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => {
@@ -239,13 +239,13 @@ export const CategoryBar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingCategory(null)}
-                    className="px-3 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                    className="px-3 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                   >
                     Bekor qilish
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Saqlash</span>
@@ -260,16 +260,16 @@ export const CategoryBar: React.FC = () => {
       {/* Add Category Modal */}
       {isAddingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+          <div className="relative w-full max-w-sm bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Plus className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">➕ Yangi Kategoriya Qo'shish</h3>
+                <h3 className="font-bold text-sm">➕ Yangi Kategoriya Qo'shish</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsAddingCategory(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -277,7 +277,7 @@ export const CategoryBar: React.FC = () => {
 
             <form onSubmit={handleSaveNew} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Kategoriya ID (lotincha kichik harflarda):
                 </label>
                 <input
@@ -285,13 +285,13 @@ export const CategoryBar: React.FC = () => {
                   value={newCatId}
                   onChange={(e) => setNewCatId(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
                   placeholder="masalan: somsa"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Nomi (O'zbekcha):
                 </label>
                 <input
@@ -299,14 +299,14 @@ export const CategoryBar: React.FC = () => {
                   value={newNameUz}
                   onChange={(e) => setNewNameUz(e.target.value)}
                   placeholder="Masalan: Tandir Somsa"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Nomi (Ruscha):
                   </label>
                   <input
@@ -314,34 +314,34 @@ export const CategoryBar: React.FC = () => {
                     value={newNameRu}
                     onChange={(e) => setNewNameRu(e.target.value)}
                     placeholder="Самса"
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Ikonka / Emoji:
                   </label>
                   <input
                     type="text"
                     value={newIcon}
                     onChange={(e) => setNewIcon(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold text-center text-lg"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold text-center text-lg"
                     required
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end space-x-2">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsAddingCategory(false)}
-                  className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                  className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
                   Bekor qilish
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Qo'shish</span>

@@ -1,3 +1,7 @@
+// ESKI (LEGACY) BOT: long-polling/Express versiyasi, production'da ishlatilmaydi.
+// Jonli bot Cloudflare Worker ichida: worker/telegram.ts. Bot matnlarini o'sha yerda o'zgartiring.
+// LEGACY: the live bot is worker/telegram.ts (Cloudflare Worker); this file is kept for local experiments only.
+
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -152,28 +156,14 @@ async function handleTelegramUpdate(update) {
     keyboard: [
       [
         {
-          text: '🍔 Jangoo Delivery (Buyurtma berish)',
+          text: '🍔 Buyurtma berish',
           web_app: { url: WEBAPP_URL }
-        }
-      ],
-      [
-        {
-          text: '👨‍🍳 Restoran',
-          web_app: { url: `${WEBAPP_URL}?portal=restaurant` }
-        },
-        {
-          text: '🛵 Kuryer',
-          web_app: { url: `${WEBAPP_URL}?portal=courier` }
-        },
-        {
-          text: '👑 Admin',
-          web_app: { url: `${WEBAPP_URL}?portal=admin` }
         }
       ]
     ],
     resize_keyboard: true,
     is_persistent: true,
-    input_field_placeholder: 'Taom buyurtma qilish uchun "Jangoo Delivery"ni bosing 👆'
+    input_field_placeholder: 'Pastdagi tugmadan taom tanlang'
   };
 
   // Intercept and reject any music, audio, voice, files, videos, photos, stickers

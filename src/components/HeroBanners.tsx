@@ -78,7 +78,7 @@ export const HeroBanners: React.FC = () => {
   if (banners.length === 0) return null;
 
   return (
-    <div className="py-2.5 px-4 bg-white dark:bg-[#18191A] transition-colors">
+    <div className="py-2.5 px-4 bg-white dark:bg-app-bg transition-colors">
       {/* Banner Card Container */}
       <div className={`relative overflow-hidden rounded-3xl shadow-sm transition-all ${
         isAdminLoggedIn && isLiveEditMode ? 'ring-2 ring-purple-500/40' : ''
@@ -91,7 +91,7 @@ export const HeroBanners: React.FC = () => {
             <div
               key={banner.id}
               onClick={() => handleBannerClick(banner)}
-              className="w-full shrink-0 relative h-36 sm:h-52 md:h-64 bg-gradient-to-r from-emerald-600 via-teal-700 to-green-800 cursor-pointer overflow-hidden flex items-center"
+              className="w-full shrink-0 relative h-36 sm:h-52 md:h-64 bg-gradient-to-r from-brand-600 via-teal-700 to-green-800 cursor-pointer overflow-hidden flex items-center"
             >
               {/* Background food image with right alignment */}
               <div className="absolute right-0 top-0 bottom-0 w-1/2 sm:w-1/2 md:w-2/5 overflow-hidden">
@@ -100,12 +100,12 @@ export const HeroBanners: React.FC = () => {
                   alt={banner.titleUz}
                   className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 sm:from-teal-700 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-r from-brand-600 sm:from-teal-700 via-transparent to-transparent" />
               </div>
 
               {/* Text content on left */}
               <div className="relative z-10 w-3/5 sm:w-3/5 p-4 sm:p-6 text-white flex flex-col justify-center">
-                <span className="inline-block px-2.5 py-0.5 mb-1.5 text-[10px] sm:text-xs font-black uppercase tracking-wider rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
+                <span className="inline-block px-2.5 py-0.5 mb-1.5 text-xs sm:text-xs font-bold uppercase tracking-wider rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
                   {lang === 'uz' ? banner.badgeUz : banner.badgeRu}
                 </span>
                 <h3 className="text-base sm:text-xl md:text-2xl font-black leading-tight line-clamp-2">
@@ -115,7 +115,7 @@ export const HeroBanners: React.FC = () => {
                   {lang === 'uz' ? banner.subtitleUz : banner.subtitleRu}
                 </p>
                 <div className="mt-2.5 sm:mt-4">
-                  <span className="inline-flex items-center text-xs sm:text-sm font-black text-white bg-white/25 hover:bg-white/35 px-3.5 py-1.5 rounded-full transition-colors shadow-xs">
+                  <span className="inline-flex items-center text-xs sm:text-sm font-bold text-white bg-white/25 hover:bg-white/35 px-3.5 py-1.5 rounded-full transition-colors shadow-xs">
                     {lang === 'uz' ? banner.buttonTextUz : banner.buttonTextRu} &rarr;
                   </span>
                 </div>
@@ -127,7 +127,7 @@ export const HeroBanners: React.FC = () => {
                   <button
                     type="button"
                     onClick={(e) => openEdit(banner, e)}
-                    className="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-xl text-xs font-black flex items-center space-x-1 active:scale-95 transition-all"
+                    className="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-xl text-xs font-bold flex items-center space-x-1 active:scale-95 transition-all"
                     title="Bannerni tahrirlash / o'chirish"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -139,7 +139,7 @@ export const HeroBanners: React.FC = () => {
                       e.stopPropagation();
                       setIsAddingBanner(true);
                     }}
-                    className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xl text-xs font-black flex items-center space-x-1 active:scale-95 transition-all"
+                    className="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl shadow-xl text-xs font-bold flex items-center space-x-1 active:scale-95 transition-all"
                     title="Yangi banner qo'shish"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -160,8 +160,8 @@ export const HeroBanners: React.FC = () => {
             onClick={() => setActiveIndex(idx)}
             className={`transition-all duration-300 rounded-full h-1.5 ${
               idx === activeIndex 
-                ? 'w-6 bg-emerald-600' 
-                : 'w-1.5 bg-gray-200 dark:bg-slate-700 hover:bg-gray-300'
+                ? 'w-6 bg-brand-600' 
+                : 'w-1.5 bg-gray-200 dark:bg-app-hover hover:bg-gray-300'
             }`}
             aria-label={`Slide ${idx + 1}`}
           />
@@ -174,17 +174,17 @@ export const HeroBanners: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
+          <div className="relative w-full max-w-md bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
             
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Sparkles className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">✏️ Aksiya Bannerini Tahrirlash</h3>
+                <h3 className="font-bold text-sm">✏️ Aksiya Bannerini Tahrirlash</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setEditingBanner(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -192,68 +192,68 @@ export const HeroBanners: React.FC = () => {
 
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Bosh Sarlavha:
                 </label>
                 <input
                   type="text"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Qisqa Tavsif:
                 </label>
                 <input
                   type="text"
                   value={draftSubtitle}
                   onChange={(e) => setDraftSubtitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Belgi (Badge):
                   </label>
                   <input
                     type="text"
                     value={draftBadge}
                     onChange={(e) => setDraftBadge(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Tugma matni:
                   </label>
                   <input
                     type="text"
                     value={draftBtnText}
                     onChange={(e) => setDraftBtnText(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Rasm URL manzili:
                 </label>
                 <input
                   type="text"
                   value={draftImage}
                   onChange={(e) => setDraftImage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => {
@@ -272,13 +272,13 @@ export const HeroBanners: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingBanner(null)}
-                    className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                    className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                   >
                     Bekor qilish
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Saqlash</span>
@@ -296,16 +296,16 @@ export const HeroBanners: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+          <div className="relative w-full max-w-md bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Plus className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">➕ Yangi Aksiya Banneri Qo'shish</h3>
+                <h3 className="font-bold text-sm">➕ Yangi Aksiya Banneri Qo'shish</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsAddingBanner(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -335,7 +335,7 @@ export const HeroBanners: React.FC = () => {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Bosh Sarlavha (O'zbekcha):
                 </label>
                 <input
@@ -343,13 +343,13 @@ export const HeroBanners: React.FC = () => {
                   value={newTitleUz}
                   onChange={(e) => setNewTitleUz(e.target.value)}
                   placeholder="Masalan: Jangoo Kombo Set"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Qisqa Tavsif:
                 </label>
                 <input
@@ -357,59 +357,59 @@ export const HeroBanners: React.FC = () => {
                   value={newSubtitleUz}
                   onChange={(e) => setNewSubtitleUz(e.target.value)}
                   placeholder="Masalan: 2 ta lavash + Coca Cola 1L sovga"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Belgi (Badge):
                   </label>
                   <input
                     type="text"
                     value={newBadgeUz}
                     onChange={(e) => setNewBadgeUz(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Tugma matni:
                   </label>
                   <input
                     type="text"
                     value={newBtnTextUz}
                     onChange={(e) => setNewBtnTextUz(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Rasm URL manzili:
                 </label>
                 <input
                   type="text"
                   value={newImage}
                   onChange={(e) => setNewImage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   required
                 />
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end space-x-2">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsAddingBanner(false)}
-                  className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                  className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
                   Bekor qilish
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Qo'shish</span>

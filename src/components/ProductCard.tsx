@@ -79,15 +79,15 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
     <>
       <div 
         onClick={handleCardClick}
-        className={`bg-white dark:bg-[#242526] rounded-3xl p-3 border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between cursor-pointer group relative ${
+        className={`bg-white dark:bg-app-surface rounded-3xl p-3 border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between cursor-pointer group relative ${
           isAdminLoggedIn && isLiveEditMode 
             ? 'border-purple-400 dark:border-purple-600 shadow-md ring-2 ring-purple-500/20' 
-            : 'border-gray-100/90 dark:border-[#3A3B3C] shadow-2xs hover:shadow-lg hover:border-[#7AC943] dark:hover:border-[#7AC943]'
+            : 'border-gray-100/90 dark:border-app-border shadow-2xs hover:shadow-lg hover:border-brand-500 dark:hover:border-brand-500'
         }`}
       >
         <div>
           {/* Product Image Container */}
-          <div className="relative w-full aspect-4/3 rounded-2xl overflow-hidden bg-gray-50 dark:bg-[#18191A] mb-2.5">
+          <div className="relative w-full aspect-4/3 rounded-2xl overflow-hidden bg-gray-50 dark:bg-app-bg mb-2.5">
             <img
               src={product.image}
               alt={lang === 'uz' ? product.titleUz : product.titleRu}
@@ -104,7 +104,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
                     e.stopPropagation();
                     setIsEditing(true);
                   }}
-                  className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-lg text-[10px] font-black flex items-center space-x-1 active:scale-95 transition-all"
+                  className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-lg text-xs font-bold flex items-center space-x-1 active:scale-95 transition-all"
                   title="Taomni tahrirlash"
                 >
                   <Edit3 className="w-3 h-3" />
@@ -131,17 +131,17 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
                   e.stopPropagation();
                   toggleFavoriteProduct(product.id);
                 }}
-                className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md shadow-sm flex items-center justify-center active:scale-90 transition-transform"
+                className="absolute top-1.5 right-1.5 z-20 w-9 h-9 rounded-full before:absolute before:-inset-1 before:content-[''] bg-white/85 dark:bg-app-surface/85 backdrop-blur-md shadow-sm flex items-center justify-center active:scale-90 transition-transform"
                 title={isFavorite ? "Sevimlilardan o'chirish" : "Sevimlilarga qo'shish"}
               >
-                <Heart className={`w-3.5 h-3.5 transition-colors ${isFavorite ? 'text-rose-500 fill-rose-500' : 'text-gray-600 dark:text-gray-300'}`} />
+                <Heart className={`w-4 h-4 transition-colors ${isFavorite ? 'text-rose-500 fill-rose-500' : 'text-gray-600 dark:text-gray-300'}`} />
               </button>
             )}
 
             {/* Out of Stock Overlay */}
             {isOutOfStock && (
               <div className="absolute inset-0 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-2 z-10">
-                <span className="px-2.5 py-1 rounded-xl bg-red-600/90 text-white text-[11px] font-black uppercase tracking-wider shadow-md">
+                <span className="px-2.5 py-1 rounded-xl bg-red-600/90 text-white text-xs font-bold uppercase tracking-wider shadow-md">
                   Tugagan
                 </span>
               </div>
@@ -149,13 +149,13 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
 
             {/* Halal / Fresh indicator + Badge */}
             <div className="absolute top-2 left-2 z-10 flex items-center space-x-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#242526] shadow-sm inline-block" title="100% Halol" />
+              <span className="w-2.5 h-2.5 rounded-full bg-brand-500 ring-2 ring-white dark:ring-app-surface shadow-sm inline-block" title="100% Halol" />
               {product.badge && (
-                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-sm text-white ${
+                <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow-sm text-white ${
                   product.badge === 'discount' ? 'bg-gradient-to-r from-red-500 to-rose-600' :
                   product.badge === 'chizzi' ? 'bg-gradient-to-r from-amber-500 to-orange-500' :
-                  product.badge === 'new' ? 'bg-gradient-to-r from-emerald-600 to-green-600' :
-                  'bg-emerald-600'
+                  product.badge === 'new' ? 'bg-gradient-to-r from-brand-600 to-green-600' :
+                  'bg-brand-600'
                 }`}>
                   {lang === 'uz' ? product.badgeTextUz : product.badgeTextRu}
                 </span>
@@ -165,7 +165,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
             {/* Weight / Calories if available */}
             {product.weight && (
               <div className="absolute bottom-1.5 right-1.5">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-md">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-md">
                   {product.weight}
                 </span>
               </div>
@@ -173,27 +173,27 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           </div>
 
           {/* Title & Description */}
-          <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white leading-snug line-clamp-1 group-hover:text-[#7AC943] dark:group-hover:text-[#7AC943] transition-colors">
+          <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white leading-snug line-clamp-1 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
             {lang === 'uz' ? product.titleUz : product.titleRu}
           </h3>
-          <p className="text-xs text-gray-500 dark:text-[#B1B3B7] line-clamp-2 mt-1 leading-relaxed">
+          <p className="text-sm text-gray-500 dark:text-app-muted line-clamp-2 mt-1 leading-relaxed">
             {lang === 'uz' ? product.descriptionUz : product.descriptionRu}
           </p>
         </div>
 
         {/* Bottom Price & Counter / Add Button */}
-        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-[#3A3B3C] flex items-center justify-between">
+        <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
           <div>
             <div className="flex items-baseline space-x-1">
-              <span className="text-sm sm:text-base font-black text-gray-900 dark:text-white">
+              <span className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
                 {product.price.toLocaleString()}
               </span>
-              <span className="text-[11px] font-bold text-gray-500 dark:text-[#B1B3B7]">
+              <span className="text-xs font-bold text-gray-500 dark:text-app-muted">
                 {lang === 'uz' ? "so'm" : 'сум'}
               </span>
             </div>
             {product.oldPrice && (
-              <span className="text-[10px] text-gray-400 line-through block">
+              <span className="text-xs text-gray-400 line-through block">
                 {product.oldPrice.toLocaleString()} {lang === 'uz' ? "so'm" : 'сум'}
               </span>
             )}
@@ -201,34 +201,34 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
 
           {/* Action Button or Quantity Stepper */}
           {isOutOfStock ? (
-            <span className="px-3 py-1.5 rounded-2xl bg-gray-100 dark:bg-[#18191A] text-gray-400 dark:text-[#B1B3B7] font-extrabold text-xs cursor-not-allowed">
+            <span className="px-3 py-1.5 rounded-2xl bg-gray-100 dark:bg-app-bg text-gray-400 dark:text-app-muted font-extrabold text-xs cursor-not-allowed">
               Tugagan
             </span>
           ) : totalCount > 0 ? (
             <div 
               onClick={(e) => e.stopPropagation()} 
-              className="flex items-center space-x-1 bg-emerald-50 dark:bg-[#18191A] border border-emerald-300 dark:border-[#3A3B3C] rounded-2xl p-1 shadow-2xs"
+              className="flex items-center space-x-1 bg-brand-50 dark:bg-app-bg border border-brand-300 dark:border-app-border rounded-2xl p-1 shadow-2xs"
             >
               <button
                 onClick={handleMinus}
-                className="w-7 h-7 rounded-xl bg-white dark:bg-[#242526] text-emerald-700 dark:text-[#7AC943] shadow-2xs flex items-center justify-center hover:bg-emerald-100 dark:hover:bg-[#3A3B3C] active:scale-90 transition-all font-bold"
+                className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-xl bg-white dark:bg-app-surface text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center hover:bg-brand-100 dark:hover:bg-app-raised active:scale-90 transition-all font-bold"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-4 h-4" />
               </button>
-              <span className="text-xs font-black text-emerald-950 dark:text-[#7AC943] w-5 text-center">
+              <span className="text-sm font-bold text-brand-950 dark:text-brand-400 w-5 text-center">
                 {totalCount}
               </span>
               <button
                 onClick={handlePlus}
-                className="w-7 h-7 rounded-xl bg-[#7AC943] text-white shadow-2xs flex items-center justify-center hover:bg-emerald-600 active:scale-90 transition-all font-bold"
+                className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-xl bg-brand-500 text-white shadow-2xs flex items-center justify-center hover:bg-brand-600 active:scale-90 transition-all font-bold"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <button
               onClick={handlePlus}
-              className="px-3 py-1.5 rounded-2xl bg-[#7AC943]/15 hover:bg-[#7AC943] dark:hover:bg-[#7AC943] text-emerald-800 dark:text-[#7AC943] hover:text-white dark:hover:text-white border border-[#7AC943]/40 font-extrabold text-xs active:scale-95 transition-all shadow-2xs flex items-center space-x-1"
+              className="px-3 min-h-10 py-2 rounded-2xl bg-brand-500/15 hover:bg-brand-500 dark:hover:bg-brand-500 text-brand-800 dark:text-brand-400 hover:text-white dark:hover:text-white border border-brand-500/40 font-extrabold text-xs active:scale-95 transition-all shadow-2xs flex items-center space-x-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{lang === 'uz' ? "Qo'shish" : 'В корзину'}</span>
@@ -245,17 +245,17 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
+          <div className="relative w-full max-w-md bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
             
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Edit3 className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">✏️ Taomni Jonli Tahrirlash</h3>
+                <h3 className="font-bold text-sm">✏️ Taomni Jonli Tahrirlash</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsEditing(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -263,76 +263,76 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
 
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Taom Nomi (Uzbek):
                 </label>
                 <input
                   type="text"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Narxi (so'm):
                   </label>
                   <input
                     type="number"
                     value={draftPrice}
                     onChange={(e) => setDraftPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Eski narxi (so'm):
                   </label>
                   <input
                     type="number"
                     value={draftOldPrice}
                     onChange={(e) => setDraftOldPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Tavsifi / Masalliqlar:
                 </label>
                 <textarea
                   rows={2}
                   value={draftDesc}
                   onChange={(e) => setDraftDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Rasm URL manzili:
                 </label>
                 <input
                   type="text"
                   value={draftImage}
                   onChange={(e) => setDraftImage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
-              <div className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700">
-                <span className="font-bold text-gray-700 dark:text-slate-300">Sotuvda mavjudligi:</span>
+              <div className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-app-raised rounded-xl border border-gray-200 dark:border-app-border">
+                <span className="font-bold text-gray-700 dark:text-app-muted">Sotuvda mavjudligi:</span>
                 <button
                   type="button"
                   onClick={() => setDraftInStock(!draftInStock)}
-                  className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                     draftInStock 
-                      ? 'bg-emerald-600 text-white' 
+                      ? 'bg-brand-600 text-white' 
                       : 'bg-red-600 text-white'
                   }`}
                 >
@@ -340,7 +340,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
                 </button>
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => {
@@ -353,20 +353,20 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
                   title="O'chirish"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span className="text-[11px] font-bold">O'chirish</span>
+                  <span className="text-xs font-bold">O'chirish</span>
                 </button>
 
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
                     onClick={() => setIsEditing(false)}
-                    className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                    className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                   >
                     Bekor qilish
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                    className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Saqlash</span>

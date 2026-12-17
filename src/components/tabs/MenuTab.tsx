@@ -85,7 +85,7 @@ export const MenuTab: React.FC = () => {
   // In-place restaurant header edit state
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [draftSlogan, setDraftSlogan] = useState(appSettings.restaurantSloganUz || "Sersuv lavashlar, qarsildoq tovuq va nozik burgerlar");
-  const [draftNotice, setDraftNotice] = useState(appSettings.deliveryNoticeUz || "25-35 daqiqa");
+  const [draftNotice, setDraftNotice] = useState(appSettings.deliveryNoticeUz || "30 daqiqa");
   const [draftThreshold, setDraftThreshold] = useState(appSettings.freeDeliveryThreshold || 120000);
   const [draftFee, setDraftFee] = useState(appSettings.defaultDeliveryFee || 15000);
 
@@ -160,22 +160,22 @@ export const MenuTab: React.FC = () => {
   }, [branches]);
 
   return (
-    <div ref={topAnchorRef} className="pb-36 bg-[#EFF0F0] dark:bg-[#18191A] text-gray-900 dark:text-[#E4E6EA] transition-colors w-full">
+    <div ref={topAnchorRef} className="pb-36 bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
 
       {/* 0. UberEatsClone Time-of-Day Dynamic Hero + Floating Search & Filter */}
       <div className="relative overflow-hidden">
         <div className={`px-4 pt-5 pb-10 text-white relative ${
           timeOfDay === 'morning'
-            ? 'bg-gradient-to-br from-emerald-600 via-[#7AC943] to-teal-700'
+            ? 'bg-gradient-to-br from-brand-600 via-brand-500 to-teal-700'
             : timeOfDay === 'afternoon'
-            ? 'bg-gradient-to-br from-emerald-700 via-green-600 to-[#7AC943]'
-            : 'bg-gradient-to-br from-slate-900 via-emerald-950 to-[#18191A]'
+            ? 'bg-gradient-to-br from-brand-700 via-green-600 to-brand-500'
+            : 'bg-gradient-to-br from-slate-900 via-brand-950 to-[#18191A]'
         }`}>
           <div className="flex items-start justify-between relative z-10">
             <div className="space-y-1">
               <div
                 onClick={() => setIsAddressModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-[10px] font-black uppercase tracking-wider cursor-pointer hover:bg-white/25 transition-colors"
+                className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/25 transition-colors"
               >
                 <MapPin className="w-3 h-3 text-amber-300" />
                 <span className="truncate max-w-[230px]">Buvayda • {selectedAddress.replace('Buvayda tumani, ', '')}</span>
@@ -200,9 +200,9 @@ export const MenuTab: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsSearchOpen(true)}
-            className="flex-1 bg-white dark:bg-[#242526] border border-gray-200/80 dark:border-[#3A3B3C] rounded-2xl px-4 py-3 shadow-md flex items-center space-x-2.5 text-left text-xs font-semibold text-gray-500 dark:text-[#B1B3B7] hover:border-[#7AC943] transition-colors"
+            className="flex-1 bg-white dark:bg-app-surface border border-gray-200/80 dark:border-app-border rounded-2xl px-4 py-3 shadow-md flex items-center space-x-2.5 text-left text-xs font-semibold text-gray-500 dark:text-app-muted hover:border-brand-500 transition-colors"
           >
-            <Search className="w-4 h-4 text-[#7AC943]" />
+            <Search className="w-4 h-4 text-brand-700 dark:text-brand-400" />
             <span>{lang === 'uz' ? 'Taom yoki filial qidirish...' : 'Поиск блюд или филиала...'}</span>
           </button>
 
@@ -211,8 +211,8 @@ export const MenuTab: React.FC = () => {
             onClick={() => setIsFilterModalOpen(true)}
             className={`w-11 h-11 rounded-2xl border shadow-md flex items-center justify-center relative transition-all active:scale-95 ${
               hasAdvancedFilter
-                ? 'bg-[#7AC943] border-[#7AC943] text-white'
-                : 'bg-white dark:bg-[#242526] border-gray-200/80 dark:border-[#3A3B3C] text-gray-700 dark:text-[#E4E6EA] hover:border-[#7AC943]'
+                ? 'bg-brand-500 border-brand-500 text-white'
+                : 'bg-white dark:bg-app-surface border-gray-200/80 dark:border-app-border text-gray-700 dark:text-app-text hover:border-brand-500'
             }`}
             title={lang === 'uz' ? 'Filtrni sozlash' : 'Настроить фильтр'}
           >
@@ -226,186 +226,11 @@ export const MenuTab: React.FC = () => {
         </div>
       </div>
 
-      {/* 1. Yandex Eats & Uzum Tezkor Restaurant Brand Profile Banner */}
-      <div className="px-4 pt-3 pb-1">
-        <div className={`p-4 rounded-3xl bg-white dark:bg-[#242526] border shadow-xs space-y-2.5 relative transition-all ${
-          isAdminLoggedIn && isLiveEditMode ? 'border-purple-400 dark:border-purple-600 ring-2 ring-purple-500/20' : 'border-gray-100 dark:border-[#3A3B3C]'
-        }`}>
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                <h1 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight">
-                  Jangoo Fast Food &bull; {selectedBranch ? (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu) : 'Buvayda markaz'}
-                </h1>
-                <span className="px-2 py-0.5 rounded-full bg-[#7AC943]/15 text-emerald-800 dark:text-[#7AC943] text-[10px] font-black border border-[#7AC943]/40">
-                  Ochiq ✓
-                </span>
-
-                {/* Admin Live In-Place Edit Trigger */}
-                {isAdminLoggedIn && isLiveEditMode && (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingHeader(true)}
-                    className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-black flex items-center space-x-1 active:scale-95 transition-all shadow-xs"
-                    title="Shior va yetkazish ma'lumotlarini tahrirlash"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                    <span>Tahrirlash</span>
-                  </button>
-                )}
-              </div>
-              <p className="text-xs sm:text-sm text-gray-500 dark:text-[#B1B3B7]">
-                {sloganText}
-              </p>
-            </div>
-            
-            {/* Rating pill */}
-            <div className="flex flex-col items-end shrink-0 ml-2">
-              <div className="flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-300 shadow-2xs">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                <span className="text-xs font-black">4.9</span>
-              </div>
-              <span className="text-[10px] text-gray-400 mt-0.5">1 240+ sharh</span>
-            </div>
-          </div>
-
-          {/* Quick Metrics Bar */}
-          <div className="pt-2.5 border-t border-gray-100 dark:border-[#3A3B3C] flex items-center justify-between text-xs text-gray-600 dark:text-slate-300">
-            <div className="flex items-center space-x-1.5 font-bold text-[#2680eb] dark:text-blue-400">
-              <Clock className="w-3.5 h-3.5" />
-              <span>{appSettings.deliveryNoticeUz || '25-35 daqiqa'}</span>
-            </div>
-            <span className="text-gray-300 dark:text-slate-700">&bull;</span>
-            <div className="flex items-center space-x-1 font-semibold text-gray-700 dark:text-slate-300">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#7AC943]" />
-              <span>100% Halol</span>
-            </div>
-            <span className="text-gray-300 dark:text-slate-700">&bull;</span>
-            <div className="font-semibold text-gray-700 dark:text-slate-300">
-              <span>Yetkazish: {appSettings.freeDeliveryThreshold ? `Bepul (> ${(appSettings.freeDeliveryThreshold / 1000)} ming)` : `${appSettings.defaultDeliveryFee?.toLocaleString() || 15000} so'm`}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* 2. Stories Row */}
       <StoriesCarousel />
 
       {/* 3. Hero Promotional Carousel */}
       <HeroBanners />
-
-      {/* 4. Loyalty / E-Coins Bar */}
-      <LoyaltyCard />
-
-      {/* 4.5. UberEatsClone Style 2x4 (Mobile) / 1x8 (Desktop) Category Tiles */}
-      <div className="px-4 pt-3 pb-1">
-        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-          {categories.slice(0, 8).map(cat => {
-            const isActive = advancedFilter.categories.includes(cat.id);
-            return (
-              <button
-                key={`tile_${cat.id}`}
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById(`section-${cat.id}`);
-                  if (el) {
-                    el.scrollIntoView({ behavior: 'smooth' });
-                  } else {
-                    setAdvancedFilter(prev => ({ ...prev, categories: [cat.id] }));
-                  }
-                }}
-                className="flex flex-col items-center space-y-1 group active:scale-95 transition-transform"
-              >
-                <div className={`w-full aspect-square max-w-[56px] rounded-2xl flex items-center justify-center text-2xl shadow-2xs border transition-colors ${
-                  isActive
-                    ? 'bg-[#7AC943] border-[#7AC943] text-white'
-                    : 'bg-white dark:bg-[#242526] border-gray-200/70 dark:border-[#3A3B3C] group-hover:border-[#7AC943]'
-                }`}>
-                  <span>{cat.icon}</span>
-                </div>
-                <span className="text-[10px] font-extrabold text-gray-700 dark:text-[#E4E6EA] truncate w-full text-center">
-                  {lang === 'uz' ? cat.nameUz : cat.nameRu}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4.6. UberEatsClone Restaurant / Branch Cards Carousel ("Buvayda Filiallari — Ommabop") */}
-      <div className="px-4 pt-4 pb-2 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-black text-gray-900 dark:text-white tracking-tight">
-            🔥 {lang === 'uz' ? 'Buvayda Filiallari (Yaqiningizda)' : 'Филиалы Бувайды (Рядом)'}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setActiveBranchModal(activeBranches[0])}
-            className="text-[11px] font-black text-[#2680eb] dark:text-blue-400 uppercase flex items-center space-x-0.5 hover:underline"
-          >
-            <span>{lang === 'uz' ? 'Barchasi' : 'Все'}</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="flex space-x-3 overflow-x-auto no-scrollbar pb-1">
-          {activeBranches.map(branch => {
-            const isFav = favoriteBranchIds.includes(branch.id);
-            const cover = BRANCH_COVERS[branch.id] || BRANCH_COVERS['b-buv-markaz'];
-            return (
-              <div
-                key={branch.id}
-                onClick={() => setActiveBranchModal(branch)}
-                className="w-64 sm:w-72 shrink-0 bg-white dark:bg-[#242526] rounded-3xl overflow-hidden border border-gray-200/70 dark:border-[#3A3B3C] shadow-xs hover:shadow-lg transition-all cursor-pointer group"
-              >
-                <div className="relative h-32">
-                  <img
-                    src={cover}
-                    alt={branch.nameUz}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFavoriteBranch(branch.id);
-                    }}
-                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/85 dark:bg-[#242526]/85 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-90 transition-transform"
-                  >
-                    <Heart className={`w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-white'}`} />
-                  </button>
-                  <div className="absolute bottom-2.5 left-3 right-3 text-white">
-                    <h3 className="font-black text-sm truncate">
-                      {lang === 'uz' ? branch.nameUz : branch.nameRu}
-                    </h3>
-                    <p className="text-[10px] text-gray-200 truncate">
-                      {lang === 'uz' ? branch.addressUz : branch.addressRu}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Cobalt-Blue Metric Strip (UberEatsClone RestaurantPreview style) */}
-                <div className="px-3 py-2 flex items-center justify-between text-[11px] font-bold text-[#2680eb] dark:text-blue-400">
-                  <span className="flex items-center space-x-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>25-35 min</span>
-                  </span>
-                  <span className="flex items-center space-x-1">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>{branch.rating}/5</span>
-                  </span>
-                  <span className="flex items-center space-x-1">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>{branch.distance}</span>
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       {/* 5. Sticky Category Bar */}
       <CategoryBar />
@@ -416,7 +241,7 @@ export const MenuTab: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAddingProduct(true)}
-            className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-green-700 hover:from-emerald-700 hover:to-green-800 text-white font-black text-xs shadow-md active:scale-98 transition-all flex items-center justify-center space-x-2 border border-emerald-400/40"
+            className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-brand-600 via-teal-600 to-green-700 hover:from-brand-700 hover:to-green-800 text-white font-bold text-xs shadow-md active:scale-98 transition-all flex items-center justify-center space-x-2 border border-brand-400/40"
           >
             <Plus className="w-4 h-4" />
             <span>➕ Yangi Taom Qo'shish (Admin)</span>
@@ -435,10 +260,10 @@ export const MenuTab: React.FC = () => {
                 setAdvancedFilter({ categories: [], sortBy: 'default' });
                 setQuickFilter(chip.id);
               }}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-black shrink-0 whitespace-nowrap transition-all active:scale-95 flex items-center space-x-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap transition-all active:scale-95 flex items-center space-x-1.5 ${
                 isSelected
-                  ? 'bg-[#7AC943] text-white shadow-md shadow-[#7AC943]/25'
-                  : 'bg-white dark:bg-[#242526] text-gray-700 dark:text-[#E4E6EA] border border-gray-200/80 dark:border-[#3A3B3C] hover:bg-gray-100 dark:hover:bg-[#2c2d2e]'
+                  ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25'
+                  : 'bg-white dark:bg-app-surface text-gray-700 dark:text-app-text border border-gray-200/80 dark:border-app-border hover:bg-gray-100 dark:hover:bg-app-raised'
               }`}
             >
               <span>{lang === 'uz' ? chip.labelUz : chip.labelRu}</span>
@@ -465,7 +290,7 @@ export const MenuTab: React.FC = () => {
                   setQuickFilter('all');
                   setAdvancedFilter({ categories: [], sortBy: 'default' });
                 }}
-                className="text-xs font-bold text-[#7AC943] hover:underline"
+                className="text-xs font-bold text-brand-700 dark:text-brand-400 hover:underline"
               >
                 {lang === 'uz' ? 'Barchasini ko\'rish' : 'Сбросить'}
               </button>
@@ -518,11 +343,187 @@ export const MenuTab: React.FC = () => {
           <button
             type="button"
             onClick={() => topAnchorRef.current?.scrollIntoView({ behavior: 'smooth' })}
-            className="px-6 py-2.5 rounded-full bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#3A3B3C] text-xs font-black uppercase tracking-wider text-gray-700 dark:text-[#E4E6EA] shadow-sm hover:border-[#7AC943] hover:text-[#7AC943] flex items-center space-x-2 active:scale-95 transition-all"
+            className="px-6 py-2.5 rounded-full bg-white dark:bg-app-surface border border-gray-200 dark:border-app-border text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-app-text shadow-sm hover:border-brand-500 hover:text-brand-700 flex items-center space-x-2 active:scale-95 transition-all"
           >
             <ArrowUp className="w-4 h-4" />
             <span>{lang === 'uz' ? 'Tepaga qaytish' : 'Наверх'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Secondary blocks, kept below the products so food is reached first */}
+      {/* 4.6. UberEatsClone Restaurant / Branch Cards Carousel ("Buvayda Filiallari — Ommabop") */}
+      <div className="px-4 pt-4 pb-2 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base sm:text-lg font-black text-gray-900 dark:text-white tracking-tight">
+            🔥 {lang === 'uz' ? 'Buvayda Filiallari (Yaqiningizda)' : 'Филиалы Бувайды (Рядом)'}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setActiveBranchModal(activeBranches[0])}
+            className="text-xs font-bold text-[#2680eb] dark:text-blue-400 uppercase flex items-center space-x-0.5 hover:underline"
+          >
+            <span>{lang === 'uz' ? 'Barchasi' : 'Все'}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="flex space-x-3 overflow-x-auto no-scrollbar pb-1">
+          {activeBranches.map(branch => {
+            const isFav = favoriteBranchIds.includes(branch.id);
+            const cover = BRANCH_COVERS[branch.id] || BRANCH_COVERS['b-buv-markaz'];
+            return (
+              <div
+                key={branch.id}
+                onClick={() => setActiveBranchModal(branch)}
+                className="w-64 sm:w-72 shrink-0 bg-white dark:bg-app-surface rounded-3xl overflow-hidden border border-gray-200/70 dark:border-app-border shadow-xs hover:shadow-lg transition-all cursor-pointer group"
+              >
+                <div className="relative h-32">
+                  <img
+                    src={cover}
+                    alt={branch.nameUz}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFavoriteBranch(branch.id);
+                    }}
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/85 dark:bg-app-surface/85 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-90 transition-transform"
+                  >
+                    <Heart className={`w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-700 dark:text-white'}`} />
+                  </button>
+                  <div className="absolute bottom-2.5 left-3 right-3 text-white">
+                    <h3 className="font-bold text-sm truncate">
+                      {lang === 'uz' ? branch.nameUz : branch.nameRu}
+                    </h3>
+                    <p className="text-xs text-gray-200 truncate">
+                      {lang === 'uz' ? branch.addressUz : branch.addressRu}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Cobalt-Blue Metric Strip (UberEatsClone RestaurantPreview style) */}
+                <div className="px-3 py-2 flex items-center justify-between text-xs font-bold text-[#2680eb] dark:text-blue-400">
+                  <span className="flex items-center space-x-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>30 min</span>
+                  </span>
+                  <span className="flex items-center space-x-1">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
+                    <span>{branch.rating}/5</span>
+                  </span>
+                  <span className="flex items-center space-x-1">
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>{branch.distance}</span>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Loyalty / E-Coins Bar */}
+      <LoyaltyCard />
+
+      {/* 1. Yandex Eats & Uzum Tezkor Restaurant Brand Profile Banner */}
+      <div className="px-4 pt-3 pb-1">
+        <div className={`p-4 rounded-3xl bg-white dark:bg-app-surface border shadow-xs space-y-2.5 relative transition-all ${
+          isAdminLoggedIn && isLiveEditMode ? 'border-purple-400 dark:border-purple-600 ring-2 ring-purple-500/20' : 'border-gray-100 dark:border-app-border'
+        }`}>
+          <div className="flex items-start justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                <h1 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight">
+                  Jangoo Fast Food &bull; {selectedBranch ? (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu) : 'Buvayda markaz'}
+                </h1>
+                <span className="px-2 py-0.5 rounded-full bg-brand-500/15 text-brand-800 dark:text-brand-400 text-xs font-bold border border-brand-500/40">
+                  Ochiq ✓
+                </span>
+
+                {/* Admin Live In-Place Edit Trigger */}
+                {isAdminLoggedIn && isLiveEditMode && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingHeader(true)}
+                    className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1 active:scale-95 transition-all shadow-xs"
+                    title="Shior va yetkazish ma'lumotlarini tahrirlash"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>Tahrirlash</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-app-muted">
+                {sloganText}
+              </p>
+            </div>
+            
+            {/* Rating pill */}
+            <div className="flex flex-col items-end shrink-0 ml-2">
+              <div className="flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-300 shadow-2xs">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
+                <span className="text-xs font-bold">4.9</span>
+              </div>
+              <span className="text-xs text-gray-400 mt-0.5">1 240+ sharh</span>
+            </div>
+          </div>
+
+          {/* Quick Metrics Bar */}
+          <div className="pt-2.5 border-t border-gray-100 dark:border-app-border flex items-center justify-between text-xs text-gray-600 dark:text-app-muted">
+            <div className="flex items-center space-x-1.5 font-bold text-[#2680eb] dark:text-blue-400">
+              <Clock className="w-3.5 h-3.5" />
+              <span>{appSettings.deliveryNoticeUz || '30 daqiqa'}</span>
+            </div>
+            <span className="text-gray-300 dark:text-gray-500">&bull;</span>
+            <div className="flex items-center space-x-1 font-semibold text-gray-700 dark:text-app-muted">
+              <ShieldCheck className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
+              <span>100% Halol</span>
+            </div>
+            <span className="text-gray-300 dark:text-gray-500">&bull;</span>
+            <div className="font-semibold text-gray-700 dark:text-app-muted">
+              <span>Yetkazish: {appSettings.freeDeliveryThreshold ? `Bepul (> ${(appSettings.freeDeliveryThreshold / 1000)} ming)` : `${appSettings.defaultDeliveryFee?.toLocaleString() || 15000} so'm`}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4.5. UberEatsClone Style 2x4 (Mobile) / 1x8 (Desktop) Category Tiles */}
+      <div className="px-4 pt-3 pb-1">
+        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+          {categories.slice(0, 8).map(cat => {
+            const isActive = advancedFilter.categories.includes(cat.id);
+            return (
+              <button
+                key={`tile_${cat.id}`}
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById(`section-${cat.id}`);
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth' });
+                  } else {
+                    setAdvancedFilter(prev => ({ ...prev, categories: [cat.id] }));
+                  }
+                }}
+                className="flex flex-col items-center space-y-1 group active:scale-95 transition-transform"
+              >
+                <div className={`w-full aspect-square max-w-[56px] rounded-2xl flex items-center justify-center text-2xl shadow-2xs border transition-colors ${
+                  isActive
+                    ? 'bg-brand-500 border-brand-500 text-white'
+                    : 'bg-white dark:bg-app-surface border-gray-200/70 dark:border-app-border group-hover:border-brand-500'
+                }`}>
+                  <span>{cat.icon}</span>
+                </div>
+                <span className="text-xs font-extrabold text-gray-700 dark:text-app-text truncate w-full text-center">
+                  {lang === 'uz' ? cat.nameUz : cat.nameRu}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -532,17 +533,17 @@ export const MenuTab: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
+          <div className="relative w-full max-w-md bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-purple-300 dark:border-purple-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
             
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Edit3 className="w-4 h-4 text-purple-600" />
-                <h3 className="font-black text-sm">✏️ Restoran & Shiorni Tahrirlash</h3>
+                <h3 className="font-bold text-sm">✏️ Restoran & Shiorni Tahrirlash</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsEditingHeader(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -550,69 +551,69 @@ export const MenuTab: React.FC = () => {
 
             <form onSubmit={handleSaveHeader} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Restoran Shiori (Slogan):
                 </label>
                 <textarea
                   rows={2}
                   value={draftSlogan}
                   onChange={(e) => setDraftSlogan(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Yetkazish Vaqti (Notice / ETA):
                 </label>
                 <input
                   type="text"
                   value={draftNotice}
                   onChange={(e) => setDraftNotice(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Standart yetkazish (so'm):
                   </label>
                   <input
                     type="number"
                     value={draftFee}
                     onChange={(e) => setDraftFee(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Bepul yetkazish chegarasi:
                   </label>
                   <input
                     type="number"
                     value={draftThreshold}
                     onChange={(e) => setDraftThreshold(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end space-x-2">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsEditingHeader(false)}
-                  className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                  className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
                   Bekor qilish
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Saqlash</span>
@@ -629,16 +630,16 @@ export const MenuTab: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-emerald-300 dark:border-emerald-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+          <div className="relative w-full max-w-md bg-white dark:bg-app-surface rounded-3xl shadow-2xl border border-brand-300 dark:border-brand-800 p-5 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
-                <Plus className="w-4 h-4 text-emerald-600" />
-                <h3 className="font-black text-sm">➕ Yangi Taom Qo'shish</h3>
+                <Plus className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+                <h3 className="font-bold text-sm">➕ Yangi Taom Qo'shish</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsAddingProduct(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-500"
+                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -669,7 +670,7 @@ export const MenuTab: React.FC = () => {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Taom Nomi (O'zbekcha):
                 </label>
                 <input
@@ -677,26 +678,26 @@ export const MenuTab: React.FC = () => {
                   value={newTitleUz}
                   onChange={(e) => setNewTitleUz(e.target.value)}
                   placeholder="Masalan: Maxsus Shaurma"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-brand-500"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Narxi (so'm):
                   </label>
                   <input
                     type="number"
                     value={newPrice}
                     onChange={(e) => setNewPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                  <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                     Eski narxi (so'm):
                   </label>
                   <input
@@ -704,19 +705,19 @@ export const MenuTab: React.FC = () => {
                     value={newOldPrice}
                     onChange={(e) => setNewOldPrice(Number(e.target.value))}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Kategoriya:
                 </label>
                 <select
                   value={newCategoryId}
                   onChange={(e) => setNewCategoryId(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 >
                   {categories.map(c => (
                     <option key={c.id} value={c.id}>{c.icon} {c.nameUz}</option>
@@ -725,7 +726,7 @@ export const MenuTab: React.FC = () => {
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Tavsifi / Tarkibi:
                 </label>
                 <textarea
@@ -733,34 +734,34 @@ export const MenuTab: React.FC = () => {
                   value={newDescUz}
                   onChange={(e) => setNewDescUz(e.target.value)}
                   placeholder="Tovuq go'shti, pomidor, bodring, sous..."
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
+                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Rasm URL manzili:
                 </label>
                 <input
                   type="text"
                   value={newImage}
                   onChange={(e) => setNewImage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   required
                 />
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end space-x-2">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsAddingProduct(false)}
-                  className="px-3.5 py-2 bg-gray-100 dark:bg-slate-800 rounded-xl font-bold text-xs"
+                  className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
                   Bekor qilish
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
+                  className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Qo'shish</span>
