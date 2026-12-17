@@ -57,11 +57,12 @@ export async function sendTelegram(
       res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          html
-            ? { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: replyMarkup }
-            : { chat_id: chatId, text: text.replace(/<[^>]*>/g, ''), reply_markup: replyMarkup },
-        ),
+        body: JSON.stringify({
+          chat_id: chatId,
+          ...(html ? { text, parse_mode: 'HTML' } : { text: text.replace(/<[^>]*>/g, '') }),
+          // Telegram rejects reply_markup: null with 400 "object expected as reply markup"
+          ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+        }),
       });
     } catch (e) {
       console.error('sendTelegram network error:', e);
