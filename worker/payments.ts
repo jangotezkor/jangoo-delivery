@@ -5,7 +5,7 @@
 
 import type { Env } from './index';
 import { HttpError, json, readJson } from './http';
-import { clientIp, md5Hex, randomDigits, rateLimit, safeEqual, sha256Hex, str } from './security';
+import { IP_FLOOD_LIMIT, clientIp, md5Hex, randomDigits, rateLimit, safeEqual, sha256Hex, str } from './security';
 import { webappUrlOf } from './telegram';
 
 const ORDER_ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
@@ -33,7 +33,7 @@ async function markOrderPaid(env: Env, orderId: string) {
 export async function handlePaymentRoutes(request: Request, env: Env, path: string, method: string): Promise<Response | null> {
   // Checkout link for Click / Payme (amount always comes from the DB order)
   if (path === '/api/payment/checkout-url' && method === 'POST') {
-    if (!(await rateLimit(env.DB, `checkout:${clientIp(request)}`, 20, 10 * 60_000))) {
+    if (!(await rateLimit(env.DB, `checkout:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
       throw new HttpError(429, "Juda ko'p so'rov. Birozdan keyin urinib ko'ring");
     }
     const body = await readJson(request);
@@ -41,6 +41,9 @@ export async function handlePaymentRoutes(request: Request, env: Env, path: stri
     const order = await loadOrder(env, body.orderId);
     if (!order) throw new HttpError(404, 'Buyurtma topilmadi');
     if (order.status === 'cancelled') throw new HttpError(409, 'Buyurtma bekor qilingan');
+    if (!(await rateLimit(env.DB, `checkout-order:${String(body.orderId)}`, 20, 10 * 60_000))) {
+      throw new HttpError(429, "Juda ko'p so'rov. Birozdan keyin urinib ko'ring");
+    }
 
     let checkoutUrl = '';
     let deepLink = '';
@@ -75,7 +78,7 @@ export async function handlePaymentRoutes(request: Request, env: Env, path: stri
     if (!testMode(env)) {
       throw new HttpError(503, "Ilova ichida to'g'ridan-to'g'ri to'lov hali ulanmagan. Iltimos, Click/Payme yoki naqd to'lovni tanlang.");
     }
-    if (!(await rateLimit(env.DB, `paysim:${clientIp(request)}`, 20, 10 * 60_000))) {
+    if (!(await rateLimit(env.DB, `paysim:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
       throw new HttpError(429, "Juda ko'p so'rov");
     }
     const body = await readJson(request);

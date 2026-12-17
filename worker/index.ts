@@ -7,6 +7,7 @@ import { handlePaymentRoutes } from './payments';
 import {
   type Role,
   type Session,
+  IP_FLOOD_LIMIT,
   clientIp,
   createSession,
   deleteSession,
@@ -30,10 +31,13 @@ import {
 } from './security';
 import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, ensureOrderColumns } from './orderStatus';
 import {
+  type TelegramJob,
+  deliverTelegram,
   handleStaffTelegramWebhook,
   handleTelegramWebhook,
   notifyCustomer,
   notifyStaffBotNewOrder,
+  runTelegramJob,
   webappUrlOf,
 } from './telegram';
 
@@ -48,7 +52,7 @@ export interface OrderEvent {
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
-  ORDER_QUEUE?: Queue<OrderEvent>;
+  ORDER_QUEUE?: Queue<OrderEvent | TelegramJob>;
   WEBAPP_URL?: string;
   /** Comma-separated extra origins allowed for CORS (e.g. http://localhost:5173 for local dev). */
   ALLOWED_ORIGINS?: string;
@@ -170,10 +174,17 @@ export default {
   },
 
   // Cloudflare Queues consumer: async audit logging of order events
-  async queue(batch: MessageBatch<OrderEvent>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<OrderEvent | TelegramJob>, env: Env): Promise<void> {
     for (const msg of batch.messages) {
       try {
-        const payload = msg.body;
+        // Telegram messages that hit flood control (429) on the request path
+        if (msg.body?.type === 'TG_SEND') {
+          const { retryAfterS } = await runTelegramJob(env, msg.body as TelegramJob);
+          if (retryAfterS && msg.attempts < 6) msg.retry({ delaySeconds: retryAfterS });
+          else msg.ack();
+          continue;
+        }
+        const payload = msg.body as OrderEvent;
         if (payload?.orderId) {
           await env.DB.prepare(
             'INSERT INTO audit_logs (id, timestamp, role, actor_name, action, details, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -254,7 +265,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   // shared this phone number with the bot (verified by Telegram).
   if (path === '/api/auth/send-otp' && method === 'POST') {
     const ip = clientIp(request);
-    if (!(await rateLimit(db, `otp-ip:${ip}`, 5, 10 * 60_000))) {
+    if (!(await rateLimit(db, `otp-ip:${ip}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
       throw new HttpError(429, "Juda ko'p so'rov yuborildi. Iltimos, 10 daqiqadan keyin urinib ko'ring.");
     }
     const body = await readJson(request, 10_000);
@@ -287,16 +298,16 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 
     let sentViaTelegram = false;
     if (telegramId && env.BOT_TOKEN) {
-      const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: telegramId,
-          text: `🔐 <b>Jangoo Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
-          parse_mode: 'HTML',
-        }),
-      }).catch(() => null);
-      sentViaTelegram = Boolean(res && res.ok);
+      const result = await deliverTelegram(
+        env,
+        'customer',
+        telegramId,
+        `🔐 <b>Jangoo Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
+        null,
+        { maxWaitS: 3 },
+      );
+      // 'queued' counts as sent: the code arrives a few seconds later and stays valid for 5 minutes
+      sentViaTelegram = result !== 'failed';
     }
     if (!sentViaTelegram && !devMode) {
       throw new HttpError(502, "Kodni Telegram orqali yuborib bo'lmadi. Keyinroq urinib ko'ring.");
@@ -311,7 +322,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   }
 
   if (path === '/api/auth/verify-otp' && method === 'POST') {
-    if (!(await rateLimit(db, `otpv-ip:${clientIp(request)}`, 20, 10 * 60_000))) {
+    if (!(await rateLimit(db, `otpv-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
       throw new HttpError(429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.");
     }
     const body = await readJson(request, 10_000);
@@ -1472,11 +1483,14 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
 
 async function createOrder(request: Request, env: Env, session: Session | null, ctx: ExecutionContext): Promise<Response> {
   const db = env.DB;
-  if (!(await rateLimit(db, `order:${clientIp(request)}`, 10, 10 * 60_000))) {
-    throw new HttpError(429, "Juda ko'p buyurtma yuborildi. Birozdan keyin urinib ko'ring.");
-  }
   // Orders need a verified phone: a customer session (OTP via Telegram) or a staff session.
   if (!session) throw new HttpError(401, 'Buyurtma berish uchun avval telefon raqamingizni tasdiqlang (Kirish).');
+  if (
+    !(await rateLimit(db, `order-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
+    !(await rateLimit(db, `order:${session.subjectId}`, 10, 10 * 60_000))
+  ) {
+    throw new HttpError(429, "Juda ko'p buyurtma yuborildi. Birozdan keyin urinib ko'ring.");
+  }
   const body = await readJson(request, 200_000);
 
   const phone = normalizePhone(session.kind === 'user' && session.phone ? session.phone : body.customerPhone || body.phone);
@@ -1708,7 +1722,12 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     }
   } else {
     // Customers may only cancel their own order before the kitchen starts cooking.
-    if (!(await rateLimit(db, `order-patch:${clientIp(request)}`, 10, 10 * 60_000))) throw new HttpError(429, "Juda ko'p so'rov");
+    if (
+      !(await rateLimit(db, `order-patch-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
+      !(await rateLimit(db, `order-patch:${session?.subjectId || id}`, 10, 10 * 60_000))
+    ) {
+      throw new HttpError(429, "Juda ko'p so'rov");
+    }
     const ownsBySession = session?.kind === 'user' && session.phone && [order.phone, order.customer_phone].map(normalizePhone).includes(session.phone);
     const ownsById = NEW_ORDER_ID_RE.test(id); // holder of an unguessable order id
     if (!ownsBySession && !ownsById) throw new HttpError(403, "Bu amal uchun ruxsat yo'q");

@@ -31,14 +31,15 @@ interface Fetcher {
 }
 
 interface Queue<T = unknown> {
-  send(body: T): Promise<void>;
+  send(body: T, options?: { delaySeconds?: number }): Promise<void>;
 }
 
 interface QueueMessage<T = unknown> {
   readonly id: string;
   readonly body: T;
+  readonly attempts: number;
   ack(): void;
-  retry(): void;
+  retry(options?: { delaySeconds?: number }): void;
 }
 
 interface MessageBatch<T = unknown> {

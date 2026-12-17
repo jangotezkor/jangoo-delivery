@@ -310,6 +310,9 @@ export async function deleteSessionsForSubject(db: D1Database, subjectId: string
 
 // ---------------------------------------------------------------- rate limiting
 
+/** Per-IP cap per 10 minutes. Mobile operators in Uzbekistan put many subscribers behind one shared IP (CGNAT), so this is only a flood guard; real limits are per phone/account. */
+export const IP_FLOOD_LIMIT = 1000;
+
 /**
  * Fixed-window rate limiter backed by D1 (shared by all isolates).
  * Returns true when the request is allowed.

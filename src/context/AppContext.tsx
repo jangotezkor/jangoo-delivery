@@ -548,8 +548,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let lastOrdersEtag = '';
     const isStaffRole = currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier';
 
-    const syncOrders = () => {
+    let syncedOnce = false;
+    const syncOrders = (force = false) => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      // Customers only need updates while an order is in progress
+      if (!force && syncedOnce && !isStaffRole && !getStaffToken()) {
+        const hasActive = ordersRef.current.some(o => !['completed', 'cancelled'].includes(String(o.status)));
+        if (!hasActive) return;
+      }
+      syncedOnce = true;
 
       let url = '/api/orders';
       if (!getStaffToken() && !localStorage.getItem('jangoo_user_token')) {
@@ -597,10 +604,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .catch(() => {});
     };
 
-    syncOrders();
-    const timer = setInterval(syncOrders, isStaffRole ? 8000 : 25000);
+    syncOrders(true);
+    const timer = setInterval(() => syncOrders(), isStaffRole ? 8000 : 60000);
     const handleVisibilityChange = () => {
-      if (!document.hidden) syncOrders();
+      if (!document.hidden) syncOrders(true);
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
