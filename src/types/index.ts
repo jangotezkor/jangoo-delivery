@@ -160,15 +160,6 @@ export interface Order {
   isDelayed?: boolean;
 }
 
-export interface SavedCard {
-  id: string;
-  number: string;
-  expire: string;
-  brand: string;
-  holder?: string;
-  isDefault?: boolean;
-}
-
 export type FilterSortBy = 'default' | 'fast_delivery' | 'near_you' | 'trending' | 'popular';
 
 export interface AdvancedFilterState {

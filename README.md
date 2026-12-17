@@ -49,25 +49,20 @@ Ushbu tizimda **3 xil foydalanuvchi roli (RBAC)** to'liq joriy qilingan:
 
 ---
 
-## 🌐 Jonli HTTPS Manzili
-Dastur hozirda quyidagi jonli HTTPS manzilida internetga ulangan:
-👉 **`https://b544f2e5d95465.app.lhr.life`**
+## 🌐 Jonli Manzil
+👉 **`https://jangoo-delivery.jangotezkor.workers.dev`** (Cloudflare Worker + D1 + Telegram webhook)
 
 ---
 
 ## 🚀 Ishga Tushirish va Test Qilish
 
 ```powershell
-cd C:\Users\user\.gemini\antigravity\scratch\jangoo-delivery
-
-# Frontend Dev Server
-npm run dev
-
-# Production Build
-npm run build
-
-# Telegram Bot va API Server
-npm run bot
+npm run dev        # Frontend dev server (Vite)
+npm run typecheck  # TypeScript tekshiruvi (frontend + worker)
+npm run lint       # oxlint
+npm run build      # Production build (dist/)
+npx wrangler deploy  # Cloudflare'ga deploy (bot webhook ham Worker ichida)
+node bot/configure_bot.js  # Bot menyu tugmasi va webhook sozlamalari
 ```
 
 ### Rolni almashtirish:

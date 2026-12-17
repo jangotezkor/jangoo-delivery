@@ -307,6 +307,19 @@ export const MenuTab: React.FC = () => {
               ))}
             </div>
           </div>
+        ) : products.length === 0 ? (
+          // First visit: the menu is still loading from the server
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-4 lg:gap-5" aria-busy="true">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="rounded-2xl bg-white dark:bg-app-surface border border-gray-100 dark:border-app-border overflow-hidden animate-pulse">
+                <div className="aspect-square bg-gray-200 dark:bg-app-raised" />
+                <div className="p-3 space-y-2">
+                  <div className="h-3 rounded bg-gray-200 dark:bg-app-raised w-3/4" />
+                  <div className="h-3 rounded bg-gray-200 dark:bg-app-raised w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           categories.map((category) => {
             const categoryProducts = products.filter((p) => p.categoryId === category.id);

@@ -17,6 +17,7 @@ import {
   BookmarkPlus
 } from 'lucide-react';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
 import { Branch } from '../types';

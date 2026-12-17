@@ -9,5 +9,19 @@ export default defineConfig({
     port: 5173,
     host: true,
     allowedHosts: true,
-  }
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Rarely changes: stays cached in the Telegram WebView between deploys
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
+            // One small icons chunk instead of dozens of tiny per-icon requests
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
 })

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DesktopContainer } from './components/DesktopContainer';
@@ -6,22 +6,106 @@ import { Header } from './components/Header';
 import { BottomNavigation } from './components/BottomNavigation';
 import { FloatingCartBar } from './components/FloatingCartBar';
 import { MenuTab } from './components/tabs/MenuTab';
-import { CartTab } from './components/tabs/CartTab';
-import { OrdersTab } from './components/tabs/OrdersTab';
-import { PromosTab } from './components/tabs/PromosTab';
-import { ProfileTab } from './components/tabs/ProfileTab';
-import { StoryViewerModal } from './components/StoryViewerModal';
 import { ProductDetailModal } from './components/ProductDetailModal';
-import { AddressSelectorModal } from './components/AddressSelectorModal';
-import { SearchModal } from './components/SearchModal';
-import { NotificationsModal } from './components/NotificationsModal';
-import { FilterModal } from './components/FilterModal';
-import { FavoritesModal } from './components/FavoritesModal';
-import { RestaurantDetailModal } from './components/RestaurantDetailModal';
 import { OnboardingModal } from './components/OnboardingModal';
-import { StaffLoginModal } from './components/auth/StaffLoginModal';
-import { UserAuthModal } from './components/auth/UserAuthModal';
-import { PaymentModal } from './components/payment/PaymentModal';
+
+// Code splitting: the menu (first screen) is in the main bundle; other tabs and modals
+// are separate chunks, fetched in the background after the first paint (see prefetch below)
+// so opening them stays instant. The map library (Leaflet) is only in those chunks.
+const loadCartTab = () => import('./components/tabs/CartTab');
+const loadOrdersTab = () => import('./components/tabs/OrdersTab');
+const loadPromosTab = () => import('./components/tabs/PromosTab');
+const loadProfileTab = () => import('./components/tabs/ProfileTab');
+const loadAddressModal = () => import('./components/AddressSelectorModal');
+const loadPaymentModal = () => import('./components/payment/PaymentModal');
+const loadUserAuthModal = () => import('./components/auth/UserAuthModal');
+const loadStaffLoginModal = () => import('./components/auth/StaffLoginModal');
+const loadStoryViewerModal = () => import('./components/StoryViewerModal');
+const loadSearchModal = () => import('./components/SearchModal');
+const loadNotificationsModal = () => import('./components/NotificationsModal');
+const loadFilterModal = () => import('./components/FilterModal');
+const loadFavoritesModal = () => import('./components/FavoritesModal');
+const loadRestaurantDetailModal = () => import('./components/RestaurantDetailModal');
+
+const CartTab = React.lazy(() => loadCartTab().then(m => ({ default: m.CartTab })));
+const OrdersTab = React.lazy(() => loadOrdersTab().then(m => ({ default: m.OrdersTab })));
+const PromosTab = React.lazy(() => loadPromosTab().then(m => ({ default: m.PromosTab })));
+const ProfileTab = React.lazy(() => loadProfileTab().then(m => ({ default: m.ProfileTab })));
+const AddressSelectorModal = React.lazy(() => loadAddressModal().then(m => ({ default: m.AddressSelectorModal })));
+const PaymentModal = React.lazy(() => loadPaymentModal().then(m => ({ default: m.PaymentModal })));
+const UserAuthModal = React.lazy(() => loadUserAuthModal().then(m => ({ default: m.UserAuthModal })));
+const StaffLoginModal = React.lazy(() => loadStaffLoginModal().then(m => ({ default: m.StaffLoginModal })));
+const StoryViewerModal = React.lazy(() => loadStoryViewerModal().then(m => ({ default: m.StoryViewerModal })));
+const SearchModal = React.lazy(() => loadSearchModal().then(m => ({ default: m.SearchModal })));
+const NotificationsModal = React.lazy(() => loadNotificationsModal().then(m => ({ default: m.NotificationsModal })));
+const FilterModal = React.lazy(() => loadFilterModal().then(m => ({ default: m.FilterModal })));
+const FavoritesModal = React.lazy(() => loadFavoritesModal().then(m => ({ default: m.FavoritesModal })));
+const RestaurantDetailModal = React.lazy(() => loadRestaurantDetailModal().then(m => ({ default: m.RestaurantDetailModal })));
+
+const CUSTOMER_CHUNKS = [
+  loadCartTab, loadOrdersTab, loadProfileTab, loadPromosTab, loadAddressModal, loadUserAuthModal,
+  loadPaymentModal, loadStoryViewerModal, loadSearchModal, loadNotificationsModal, loadFilterModal,
+  loadFavoritesModal, loadRestaurantDetailModal, loadStaffLoginModal,
+];
+
+/** Fetch the customer chunks once the first screen is shown and the main thread is idle. */
+function usePrefetchCustomerChunks(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    const run = () => CUSTOMER_CHUNKS.forEach(load => load().catch(() => {}));
+    if (typeof w.requestIdleCallback === 'function') {
+      const t = setTimeout(() => w.requestIdleCallback!(run, { timeout: 3000 }), 800);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(run, 1500);
+    return () => clearTimeout(t);
+  }, [enabled]);
+}
+
+/** True from the first time `open` is true; the modal then stays mounted, as before. */
+function useOpenedOnce(open: boolean): boolean {
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  return opened || open;
+}
+
+const TabLoader: React.FC = () => (
+  <div className="flex justify-center py-16">
+    <div className="w-8 h-8 border-3 border-brand-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
+/** Lazy modals: each is mounted the first time it is opened, then behaves exactly as before. */
+const LazyModals: React.FC = () => {
+  const app = useApp();
+  const staffLogin = useOpenedOnce(app.isStaffLoginModalOpen);
+  const userAuth = useOpenedOnce(app.isAuthModalOpen);
+  const payment = useOpenedOnce(app.isPaymentModalOpen);
+  const story = useOpenedOnce(Boolean(app.activeStory));
+  const address = useOpenedOnce(app.isAddressModalOpen);
+  const search = useOpenedOnce(app.isSearchOpen);
+  const notifications = useOpenedOnce(app.isNotificationsOpen);
+  const filter = useOpenedOnce(app.isFilterModalOpen);
+  const favorites = useOpenedOnce(app.isFavoritesOpen);
+  const branch = useOpenedOnce(Boolean(app.activeBranchModal));
+  return (
+    <>
+      {staffLogin && <React.Suspense fallback={null}><StaffLoginModal /></React.Suspense>}
+      {userAuth && <React.Suspense fallback={null}><UserAuthModal /></React.Suspense>}
+      {payment && <React.Suspense fallback={null}><PaymentModal /></React.Suspense>}
+      {story && <React.Suspense fallback={null}><StoryViewerModal /></React.Suspense>}
+      <ProductDetailModal />
+      {address && <React.Suspense fallback={null}><AddressSelectorModal /></React.Suspense>}
+      {search && <React.Suspense fallback={null}><SearchModal /></React.Suspense>}
+      {notifications && <React.Suspense fallback={null}><NotificationsModal /></React.Suspense>}
+      {filter && <React.Suspense fallback={null}><FilterModal /></React.Suspense>}
+      {favorites && <React.Suspense fallback={null}><FavoritesModal /></React.Suspense>}
+      {branch && <React.Suspense fallback={null}><RestaurantDetailModal /></React.Suspense>}
+      <OnboardingModal />
+    </>
+  );
+};
 
 // Code Splitting (React.lazy) - Heavy Admin, Restaurant, and Courier portals are loaded on-demand
 const RestaurantPortal = React.lazy(() => import('./components/restaurant/RestaurantPortal').then(m => ({ default: m.RestaurantPortal })));
@@ -38,6 +122,7 @@ const PortalLoader: React.FC = () => (
 
 const AppContent: React.FC = () => {
   const { activeTab, currentRole, isAdminLoggedIn } = useApp();
+  usePrefetchCustomerChunks(currentRole === 'customer');
 
   return (
     <DesktopContainer>
@@ -67,10 +152,12 @@ const AppContent: React.FC = () => {
           {/* Main Tab Views */}
           <main className="flex-1 pb-[env(safe-area-inset-bottom)] bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors">
             {activeTab === 'menu' && <MenuTab />}
-            {activeTab === 'orders' && <OrdersTab />}
-            {activeTab === 'cart' && <CartTab />}
-            {activeTab === 'promos' && <PromosTab />}
-            {activeTab === 'profile' && <ProfileTab />}
+            <React.Suspense fallback={<TabLoader />}>
+              {activeTab === 'orders' && <OrdersTab />}
+              {activeTab === 'cart' && <CartTab />}
+              {activeTab === 'promos' && <PromosTab />}
+              {activeTab === 'profile' && <ProfileTab />}
+            </React.Suspense>
           </main>
 
           {/* Floating Cart Indicator when on menu */}
@@ -89,18 +176,7 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Global Interactive Modals */}
-      <StaffLoginModal />
-      <UserAuthModal />
-      <PaymentModal />
-      <StoryViewerModal />
-      <ProductDetailModal />
-      <AddressSelectorModal />
-      <SearchModal />
-      <NotificationsModal />
-      <FilterModal />
-      <FavoritesModal />
-      <RestaurantDetailModal />
-      <OnboardingModal />
+      <LazyModals />
     </DesktopContainer>
   );
 };

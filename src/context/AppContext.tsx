@@ -20,16 +20,9 @@ import {
   PromoCode,
   AuditLog,
   ProfitForecast,
-  SavedCard,
   AdvancedFilterState
 } from '../types';
-import { 
-  CATEGORIES, 
-  BRANCHES, 
-  PRODUCTS, 
-  PROMO_BANNERS, 
-  STORIES
-} from '../data/mockData';
+import { BRANCHES } from '../data/branches';
 import { useTelegram } from '../hooks/useTelegram';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
 
@@ -166,7 +159,6 @@ interface AppContextType {
   updateQuantity: (cartItemId: string, delta: number) => void;
   removeFromCart: (cartItemId: string) => void;
   clearCart: () => void;
-  getItemQuantity: (productId: string) => number;
   cartCount: number;
   cartSubtotal: number;
   discountAmount: number;
@@ -217,7 +209,6 @@ interface AppContextType {
   currentBranch: Branch;
   approveBranch: (branchId: string) => void;
   blockBranch: (branchId: string) => void;
-  updateBranchHours: (branchId: string, hours: string, isOpen: boolean) => void;
   addBranch: (branch: Partial<Branch>) => void;
   updateBranch: (branch: Branch) => void;
   deleteBranch: (branchId: string) => void;
@@ -271,8 +262,6 @@ interface AppContextType {
   setIsAddressModalOpen: (open: boolean) => void;
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
-  searchQuery: string;
-  setSearchQuery: (q: string) => void;
   isNotificationsOpen: boolean;
   setIsNotificationsOpen: (open: boolean) => void;
 
@@ -309,7 +298,6 @@ interface AppContextType {
   // Promos CMS & Generator
   promoCodes: PromoCode[];
   addPromoCode: (promo: PromoCode) => void;
-  updatePromoCode: (promo: PromoCode) => void;
   deletePromoCode: (id: string) => void;
   togglePromoCodeStatus: (id: string) => void;
   generatePromoCode: (type: 'percentage' | 'fixed', value: number, customPrefix?: string) => PromoCode;
@@ -353,9 +341,6 @@ interface AppContextType {
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (open: boolean) => void;
 
-  savedCards: SavedCard[];
-  addSavedCard: (card: Omit<SavedCard, 'id'>) => void;
-  deleteSavedCard: (id: string) => void;
 
   addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; isDefault?: boolean }) => void;
   deleteSavedAddress: (id: string) => void;
@@ -677,9 +662,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [categories, setCategories] = useState<Category[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_categories');
-      return saved ? JSON.parse(saved) : CATEGORIES;
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return CATEGORIES;
+      return [];
     }
   });
 
@@ -882,9 +867,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [products, setProducts] = useState<Product[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_products');
-      return saved ? JSON.parse(saved) : PRODUCTS.map(p => ({ ...p, inStock: true }));
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return PRODUCTS.map(p => ({ ...p, inStock: true }));
+      return [];
     }
   });
 
@@ -892,9 +877,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [banners, setBanners] = useState<PromoBanner[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_banners');
-      return saved ? JSON.parse(saved) : PROMO_BANNERS;
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return PROMO_BANNERS;
+      return [];
     }
   });
 
@@ -902,9 +887,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [stories, setStories] = useState<Story[]>(() => {
     try {
       const saved = localStorage.getItem('jangoo_stories');
-      return saved ? JSON.parse(saved) : STORIES;
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return STORIES;
+      return [];
     }
   });
 
@@ -1045,7 +1030,6 @@ const INITIAL_LOGS: AuditLog[] = [];
   const [activeProductModal, setActiveProductModal] = useState<Product | null>(null);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState<boolean>(false);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isNotificationsOpen, setIsNotificationsOpen] = useState<boolean>(false);
 
   // UberEatsClone States: Favorites, Filter, Branch Detail View, Cards, Onboarding
@@ -1075,14 +1059,6 @@ const INITIAL_LOGS: AuditLog[] = [];
   const [activeBranchModal, setActiveBranchModal] = useState<Branch | null>(null);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(false);
 
-  const [savedCards, setSavedCards] = useState<SavedCard[]>(() => {
-    try {
-      const saved = localStorage.getItem('jangoo_saved_cards');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
 
   useEffect(() => {
     try { localStorage.setItem('jangoo_fav_products', JSON.stringify(favoriteProductIds)); } catch {}
@@ -1092,9 +1068,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     try { localStorage.setItem('jangoo_fav_branches', JSON.stringify(favoriteBranchIds)); } catch {}
   }, [favoriteBranchIds]);
 
-  useEffect(() => {
-    try { localStorage.setItem('jangoo_saved_cards', JSON.stringify(savedCards)); } catch {}
-  }, [savedCards]);
 
   const toggleFavoriteProduct = (productId: string) => {
     hapticImpact('light');
@@ -1110,15 +1083,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     );
   };
 
-  const addSavedCard = (card: Omit<SavedCard, 'id'>) => {
-    hapticImpact('medium');
-    setSavedCards(prev => [...prev, { ...card, id: `card-${Date.now()}` }]);
-  };
-
-  const deleteSavedCard = (id: string) => {
-    hapticImpact('light');
-    setSavedCards(prev => prev.filter(c => c.id !== id));
-  };
 
   const [user, setUser] = useState<UserProfile>(() => {
     let savedAddrs: UserProfile['savedAddresses'] = [];
@@ -1589,16 +1553,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     }).catch(console.error);
   };
 
-  const updateBranchHours = (branchId: string, hours: string, isOpen: boolean) => {
-    setBranches(prev => prev.map(b => 
-      b.id === branchId ? { ...b, workHours: hours, isOpen } : b
-    ));
-    fetch(`/api/branches/${branchId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workHours: hours, isOpen }),
-    }).catch(console.error);
-  };
 
   const addBranch = (newBranchData: Partial<Branch>) => {
     hapticImpact('medium');
@@ -1797,11 +1751,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     setAppliedPromo(null);
   };
 
-  const getItemQuantity = (productId: string) => {
-    return cart
-      .filter(item => item.product.id === productId)
-      .reduce((sum, item) => sum + item.quantity, 0);
-  };
 
   const cartCount = useMemo(() => {
     return cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -1863,16 +1812,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     }).catch(console.error);
   };
 
-  const updatePromoCode = (promo: PromoCode) => {
-    hapticImpact('light');
-    setPromoCodes(prev => prev.map(p => p.id === promo.id ? promo : p));
-    logAction('admin', 'Super Admin', 'Promokod yangilandi', `${promo.code} promokodi o'zgartirildi`, 'info');
-    fetch(`/api/promos/${promo.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(promo),
-    }).catch(console.error);
-  };
 
   const deletePromoCode = (id: string) => {
     hapticImpact('heavy');
@@ -2333,7 +2272,6 @@ const INITIAL_LOGS: AuditLog[] = [];
         updateQuantity,
         removeFromCart,
         clearCart,
-        getItemQuantity,
         cartCount,
         cartSubtotal,
         discountAmount,
@@ -2370,7 +2308,6 @@ const INITIAL_LOGS: AuditLog[] = [];
         currentBranch,
         approveBranch,
         blockBranch,
-        updateBranchHours,
         addBranch,
         updateBranch,
         deleteBranch,
@@ -2412,8 +2349,6 @@ const INITIAL_LOGS: AuditLog[] = [];
         setIsAddressModalOpen,
         isSearchOpen,
         setIsSearchOpen,
-        searchQuery,
-        setSearchQuery,
         isNotificationsOpen,
         setIsNotificationsOpen,
         adminStats,
@@ -2425,7 +2360,6 @@ const INITIAL_LOGS: AuditLog[] = [];
         deliverOrderAsCourier,
         promoCodes,
         addPromoCode,
-        updatePromoCode,
         deletePromoCode,
         togglePromoCodeStatus,
         generatePromoCode,
@@ -2451,9 +2385,6 @@ const INITIAL_LOGS: AuditLog[] = [];
         setActiveBranchModal,
         isOnboardingOpen,
         setIsOnboardingOpen,
-        savedCards,
-        addSavedCard,
-        deleteSavedCard,
         addSavedAddress,
         deleteSavedAddress,
         setDefaultAddress,
