@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "codeburn": {
+      "source": { "source": "github", "repo": "getagentseal/codeburn" }
+    }
+  },
+  "enabledPlugins": {
+    "codeburn@codeburn": true
+  }
+}
