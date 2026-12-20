@@ -160,7 +160,7 @@ export const MenuTab: React.FC = () => {
   }, [branches]);
 
   return (
-    <div ref={topAnchorRef} className="pb-[calc(11rem+env(safe-area-inset-bottom))] bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
+    <div ref={topAnchorRef} style={{ paddingBottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + var(--cart-bar-h, 0px) + 1rem)' }} className="bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
 
       {/* 0. UberEatsClone Time-of-Day Dynamic Hero + Floating Search & Filter */}
       <div className="relative overflow-hidden">

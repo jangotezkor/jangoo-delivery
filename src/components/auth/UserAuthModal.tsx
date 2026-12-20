@@ -19,7 +19,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { useTelegram } from '../../hooks/useTelegram';
+import { useTelegram, setClosingGuard } from '../../hooks/useTelegram';
 
 export const UserAuthModal: React.FC = () => {
   const { 
@@ -51,6 +51,12 @@ export const UserAuthModal: React.FC = () => {
   const [demoCodeHint, setDemoCodeHint] = useState<string>('');
   const [sentViaTelegram, setSentViaTelegram] = useState<boolean>(false);
   const [countdown, setCountdown] = useState<number>(60);
+
+  // Guard accidental close while the OTP code is being entered
+  useEffect(() => {
+    setClosingGuard('otp', isAuthModalOpen && step === 'otp');
+    return () => setClosingGuard('otp', false);
+  }, [step, isAuthModalOpen]);
 
   // Countdown timer for OTP
   useEffect(() => {

@@ -237,13 +237,12 @@ async function branchesText(env: Env, s: SupportInfo, estimatedMinutes = 30): Pr
 }
 
 /** Customer reply keyboard. The share-phone button is shown only until the account is linked. */
-function customerKeyboard(webappUrl: string, linked: boolean) {
+function customerKeyboard(linked: boolean) {
+  // Plain text buttons: web_app reply-keyboard launches arrive with empty initData, so the app
+  // is opened through inline web_app buttons instead (see the text handlers in the webhook).
   const keyboard: any[][] = [
-    [{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }],
-    [
-      { text: '📦 Buyurtmalarim', web_app: { url: `${webappUrl}?tab=orders` } },
-      { text: '🎁 Aksiyalar', web_app: { url: `${webappUrl}?tab=promos` } },
-    ],
+    [{ text: '🍔 Buyurtma berish' }],
+    [{ text: '📦 Buyurtmalarim' }, { text: '🎁 Aksiyalar' }],
   ];
   if (!linked) keyboard.push([{ text: '📱 Telefon raqamni ulashish', request_contact: true }]);
   return {
@@ -260,7 +259,7 @@ function customerKeyboard(webappUrl: string, linked: boolean) {
 
 // Bot names, descriptions and command menus. Bump the version to push new texts to Telegram;
 // the marker row lives in telegram_updates (bot='profile') with a far-future created_at so pruning skips it.
-const BOT_PROFILE_VERSION = 20261220;
+const BOT_PROFILE_VERSION = 20261221;
 
 async function syncBotProfiles(env: Env): Promise<void> {
   try {
@@ -350,7 +349,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
 
     // Users whose Telegram account is already linked to a phone don't need the "share phone" button.
     const linkedUser = await env.DB.prepare('SELECT 1 AS ok FROM users WHERE telegram_id = ? LIMIT 1').bind(chatId).first<any>();
-    const mainReplyKeyboard = customerKeyboard(webappUrl, Boolean(linkedUser));
+    const mainReplyKeyboard = customerKeyboard(Boolean(linkedUser));
 
     // 2. Phone number shared via request_contact: links Telegram account <-> phone.
     //    Only the user's OWN contact is accepted (Telegram guarantees contact.user_id).
@@ -377,7 +376,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         'customer',
         chatId,
         `✅ Tayyor! Raqamingiz ulandi: <b>${escapeHtml(phone)}</b>\n\nEndi <b>"🍔 Buyurtma berish"</b>ni bosing. Ilovaga kirish kodi shu chatga keladi.`,
-        customerKeyboard(webappUrl, true),
+        customerKeyboard(true),
       );
       await deliverTelegram(env, 'customer', chatId, '👇 Menyuni ochish uchun bosing:', { inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] });
       return new Response('OK');
@@ -461,6 +460,31 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         `/yordam – Yordam\n\n` +
         `Buyurtma uchun pastdagi <b>"🍔 Buyurtma berish"</b> tugmasini bosing.`;
       await deliverTelegram(env, 'customer', chatId, helpMsg, mainReplyKeyboard);
+      return new Response('OK');
+    }
+
+    // Reply-keyboard buttons (plain text) -> open the app through an inline web_app button
+    const btnText = text.trim();
+    if (btnText === '🍔 Buyurtma berish' || btnText === 'Buyurtma berish') {
+      await deliverTelegram(
+        env,
+        'customer',
+        chatId,
+        linkedUser
+          ? '👇 Menyuni ochish uchun bosing:'
+          : "Menyuni ochish uchun bosing 👇\nBuyurtma berish uchun avval pastdagi \"📱 Telefon raqamni ulashish\" tugmasi orqali raqamingizni ulang.",
+        { inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] },
+      );
+      return new Response('OK');
+    }
+    if (btnText === '📦 Buyurtmalarim') {
+      await sendOrderStatus(token, chatId, env, webappUrl);
+      return new Response('OK');
+    }
+    if (btnText === '🎁 Aksiyalar') {
+      await deliverTelegram(env, 'customer', chatId, '🎁 Aksiya va chegirmalar ilovada 👇', {
+        inline_keyboard: [[{ text: '🎁 Aksiyalarni ko\'rish', web_app: { url: webappUrl } }]],
+      });
       return new Response('OK');
     }
 

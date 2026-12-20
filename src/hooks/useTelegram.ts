@@ -10,6 +10,11 @@ declare global {
         initData?: string;
         disableVerticalSwipes?: () => void;
         isVersionAtLeast?: (v: string) => boolean;
+        CloudStorage?: {
+          setItem(k: string, v: string, cb?: (err: unknown, ok?: boolean) => void): void;
+          getItem(k: string, cb: (err: unknown, v?: string) => void): void;
+          removeItem(k: string, cb?: (err: unknown, ok?: boolean) => void): void;
+        };
         MainButton: {
           text: string;
           color: string;
@@ -82,6 +87,21 @@ function supports(tg: any, version: string): boolean {
   }
 }
 
+let initialized = false;
+const closingReasons = new Set<string>();
+
+/** Toggle Telegram's "Changes may not be saved" confirmation only while a guarded flow is active. */
+export function setClosingGuard(reason: string, on: boolean): void {
+  if (on) closingReasons.add(reason);
+  else closingReasons.delete(reason);
+  try {
+    const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
+    if (!tg || !supports(tg, '6.2')) return;
+    if (closingReasons.size > 0) (tg as any).enableClosingConfirmation?.();
+    else (tg as any).disableClosingConfirmation?.();
+  } catch {}
+}
+
 export function useTelegram() {
   const [tg] = useState(() => (typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined));
   const isInsideTelegram = Boolean(tg?.initDataUnsafe?.user || tg?.ready);
@@ -89,11 +109,13 @@ export function useTelegram() {
   useEffect(() => {
     if (tg) {
       try {
-        tg.ready();
-        tg.expand();
-        // Enable closing confirmation to avoid accidental close when placing order
-        if (supports(tg, '6.2')) (tg as any).enableClosingConfirmation?.();
-        if (supports(tg, '7.7')) tg.disableVerticalSwipes?.();
+        if (!initialized) {
+          initialized = true;
+          tg.ready();
+          tg.expand();
+          setClosingGuard('__init', false);
+          if (supports(tg, '7.7')) tg.disableVerticalSwipes?.();
+        }
 
         // Apply native Telegram Theme CSS variables if provided
         const params = tg.themeParams;

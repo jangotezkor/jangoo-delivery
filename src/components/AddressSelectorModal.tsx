@@ -248,9 +248,11 @@ export const AddressSelectorModal: React.FC = () => {
       });
 
       const esc = (str: string) => str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+      const branchPoints: [number, number][] = [];
       branches.filter(b => !b.status || b.status === 'active').forEach(b => {
         const coords = branchLatLng(b);
         if (!coords) return;
+        branchPoints.push(coords);
         L.marker(coords, { icon: branchPinIcon, zIndexOffset: -100 })
           .addTo(map)
           .bindTooltip(`<b>${esc(b.nameUz)}</b><br/><span style="color:${b.isOpen ? '#059669' : '#dc2626'}">● ${b.isOpen ? 'Ochiq' : 'Yopiq'}</span>`, {
@@ -258,6 +260,18 @@ export const AddressSelectorModal: React.FC = () => {
             offset: [0, -43],
           });
       });
+
+      // No own position yet (default point): show all restaurants instead of a lone zoom-16 view
+      // Container may have changed size while the modal animated in: resync before fitting
+      map.invalidateSize();
+      const isDefaultPos = Math.abs(initialLat - 40.5847) < 1e-6 && Math.abs(initialLng - 71.0425) < 1e-6;
+      if (isDefaultPos && branchPoints.length > 0) {
+        const bounds = L.latLngBounds([...branchPoints, [initialLat, initialLng]]);
+        const fit = () => map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+        fit();
+        map.once('resize', fit);
+        setTimeout(() => { if (mapInstanceRef.current === map) map.invalidateSize(); }, 300);
+      }
 
       markerRef.current = marker;
       mapInstanceRef.current = map;
@@ -280,9 +294,6 @@ export const AddressSelectorModal: React.FC = () => {
         reverseGeocode(lat, lng);
         hapticImpact('light');
       });
-
-      // Invalidate size to ensure tiles render properly
-      map.invalidateSize();
     }, 150);
 
     return () => {

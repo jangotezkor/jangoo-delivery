@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import {
   Plus,
   Minus,
@@ -56,6 +56,11 @@ export const CartTab: React.FC = () => {
     addToCart,
     setActiveTab,
     isUserAuthenticated,
+    isAuthResolving,
+    isAddressModalOpen,
+    isPaymentModalOpen,
+    isAuthModalOpen,
+    activeProductModal,
     setIsAuthModalOpen,
     setIsPaymentModalOpen,
     setActiveOrderForPayment,
@@ -68,6 +73,7 @@ export const CartTab: React.FC = () => {
   const { tg, hapticImpact, hapticNotification } = useTelegram();
   // Inside Telegram the native MainButton is the checkout button; the in-page one is only for browsers.
   const usesMainButton = Boolean(tg?.MainButton && (tg as any).initData);
+  const anyModalOpen = Boolean(isAddressModalOpen || isPaymentModalOpen || isAuthModalOpen || activeProductModal);
   const uz = lang === 'uz';
   const som = uz ? "so'm" : 'сум';
 
@@ -186,32 +192,58 @@ export const CartTab: React.FC = () => {
   ]);
 
   // Synchronize Telegram native MainButton
+  const checkoutRef = useRef(handleCheckout);
+  checkoutRef.current = handleCheckout;
+  const onMain = useCallback(() => checkoutRef.current(), []);
+  const showMainButton = cart.length > 0 && !lastCreatedOrder && !anyModalOpen;
+
+  // Keep the label/price in step without re-creating the button
+  useEffect(() => {
+    if (!tg?.MainButton || !usesMainButton || !showMainButton) return;
+    try {
+      tg.MainButton.setText(
+        uz
+          ? `BUYURTMA BERISH — ${formatSum(adjustedTotal)} SO'M`
+          : `ОФОРМИТЬ ЗАКАЗ — ${formatSum(adjustedTotal)} СУМ`,
+      );
+    } catch {}
+  }, [tg, usesMainButton, showMainButton, adjustedTotal, uz]);
+
   useEffect(() => {
     if (!tg?.MainButton || !usesMainButton) return;
-
-    if (cart.length === 0 || lastCreatedOrder) {
+    if (!showMainButton) {
       try { tg.MainButton.hide(); } catch {}
       return;
     }
-
     try {
-      const buttonText = uz
-        ? `BUYURTMA BERISH — ${formatSum(adjustedTotal)} SO'M`
-        : `ОФОРМИТЬ ЗАКАЗ — ${formatSum(adjustedTotal)} СУМ`;
-
-      tg.MainButton.setText(buttonText);
       (tg.MainButton as any).setParams?.({ color: APP_COLORS.primaryStrong, text_color: '#ffffff' });
       tg.MainButton.show();
-      tg.MainButton.onClick(handleCheckout);
-
-      return () => {
-        try {
-          tg.MainButton.offClick(handleCheckout);
-          tg.MainButton.hide();
-        } catch {}
-      };
+      tg.MainButton.onClick(onMain);
     } catch {}
-  }, [tg, usesMainButton, cart.length, adjustedTotal, uz, lastCreatedOrder, handleCheckout]);
+    return () => {
+      try {
+        tg.MainButton.offClick(onMain);
+        tg.MainButton.hide();
+      } catch {}
+    };
+  }, [tg, usesMainButton, showMainButton, onMain]);
+
+  // Publish the in-page checkout bar height so the page padding can clear it
+  const checkoutBarRef = useRef<HTMLDivElement>(null);
+  const checkoutBarVisible = cart.length > 0 && !usesMainButton && !anyModalOpen;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const el = checkoutBarRef.current;
+    if (!checkoutBarVisible || !el) return;
+    const update = () => root.style.setProperty('--cart-bar-h', `${el.offsetHeight + 8}px`);
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.setProperty('--cart-bar-h', '0px');
+    };
+  }, [checkoutBarVisible]);
 
   if (cart.length === 0) {
     return (
@@ -245,7 +277,7 @@ export const CartTab: React.FC = () => {
   }
 
   return (
-    <div className="pb-[calc(11rem+env(safe-area-inset-bottom))] p-4 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
+    <div style={{ paddingBottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + var(--cart-bar-h, 0px) + 1rem)' }} className="p-4 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-gray-900 dark:text-white">
           {uz ? 'Savat' : 'Корзина'}
@@ -296,7 +328,7 @@ export const CartTab: React.FC = () => {
       )}
 
       {/* Sign-in banner */}
-      {!isUserAuthenticated && (
+      {!isUserAuthenticated && !isAuthResolving && (
         <div
           onClick={() => setIsAuthModalOpen(true)}
           className="p-3 bg-gradient-to-r from-brand-600 to-green-700 text-white rounded-2xl flex items-center justify-between cursor-pointer shadow-sm hover:opacity-95 transition-all"
@@ -714,8 +746,8 @@ export const CartTab: React.FC = () => {
       </div>
 
       {/* Browser checkout button (inside Telegram the native MainButton is used) */}
-      {!usesMainButton && (
-        <div style={{ bottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + 0.5rem)' }} className="fixed left-0 right-0 z-30 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
+      {!usesMainButton && !anyModalOpen && (
+        <div ref={checkoutBarRef} style={{ bottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + 0.5rem)' }} className="fixed left-0 right-0 z-30 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
           <button
             onClick={handleCheckout}
             disabled={isPlacingOrder}

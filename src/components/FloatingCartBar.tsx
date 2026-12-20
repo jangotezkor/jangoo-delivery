@@ -1,14 +1,32 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { ShoppingBag, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const FloatingCartBar: React.FC = () => {
   const { cartCount, cartTotal, activeTab, setActiveTab, lang } = useApp();
 
-  if (cartCount === 0 || activeTab === 'cart') return null;
+  const barRef = useRef<HTMLDivElement>(null);
+  const visible = cartCount > 0 && activeTab !== 'cart';
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const el = barRef.current;
+    if (!visible || !el) return;
+    const update = () => root.style.setProperty('--cart-bar-h', `${el.offsetHeight + 8}px`);
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.setProperty('--cart-bar-h', '0px');
+    };
+  }, [visible]);
+
+  if (!visible) return null;
 
   return (
     <div
+      ref={barRef}
       className="fixed left-0 right-0 z-30 px-4 max-w-lg mx-auto pointer-events-none"
       style={{ bottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + 0.5rem)' }}
     >

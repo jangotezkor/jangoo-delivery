@@ -23,7 +23,8 @@ import {
   AdvancedFilterState
 } from '../types';
 import { BRANCHES } from '../data/branches';
-import { useTelegram } from '../hooks/useTelegram';
+import { useTelegram, setClosingGuard } from '../hooks/useTelegram';
+import { clearUserToken, getLocalUserToken, restoreUserTokenFromCloud, saveUserToken } from '../utils/userTokenStore';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
 import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
 
@@ -237,6 +238,7 @@ interface AppContextType {
   isUserAuthenticated: boolean;
   currentUserToken: string | null;
   isAuthModalOpen: boolean;
+  isAuthResolving: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   sendOtp: (phone: string) => Promise<{ success: boolean; demoCode?: string; sentViaTelegram?: boolean; error?: string }>;
   verifyOtp: (phone: string, code: string, name?: string) => Promise<{ success: boolean; user?: any; error?: string }>;
@@ -1181,6 +1183,27 @@ const INITIAL_LOGS: AuditLog[] = [];
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
   const [activeOrderForPayment, setActiveOrderForPayment] = useState<Order | null>(null);
 
+  // Silent login for Telegram Mini App users who already linked their account (kept in a ref: effects call the latest copy)
+  const silentTelegramLogin = async () => {
+    try {
+      if (sessionStorage.getItem('jangoo_logged_out')) return;
+    } catch {}
+    let initData = '';
+    try { initData = window.Telegram?.WebApp?.initData || ''; } catch {}
+    if (!initData) return;
+    const r = await fetch('/api/auth/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ initData }),
+    });
+    const data = r.ok ? await r.json() : null;
+    if (!data || !data.success || !data.user?.token) return;
+    applyUserSession(data.user);
+  };
+  const silentLoginRef = useRef(silentTelegramLogin);
+  silentLoginRef.current = silentTelegramLogin;
+  const silentRetryRef = useRef(false);
+
   // Sync user profile on mount if token exists
   useEffect(() => {
     if (currentUserToken) {
@@ -1197,10 +1220,16 @@ const INITIAL_LOGS: AuditLog[] = [];
           if (!data) return;
           if ('unauthorized' in data) {
             // Token expired or invalid: back to guest (no phone, no coins)
-            try { localStorage.removeItem('jangoo_user_token'); } catch {}
-            setCurrentUserToken(null);
-            setIsUserAuthenticated(false);
-            setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+            clearUserToken(currentUserToken);
+            setCurrentUserToken(prev => (prev === currentUserToken ? null : prev));
+            if (getLocalUserToken() === null) {
+              setIsUserAuthenticated(false);
+              setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+              if (!silentRetryRef.current) {
+                silentRetryRef.current = true;
+                silentLoginRef.current().catch(() => {});
+              }
+            }
             return;
           }
           if (data && data.success && data.user) {
@@ -1211,6 +1240,7 @@ const INITIAL_LOGS: AuditLog[] = [];
               coins: data.user.coins ?? prev.coins,
             }));
             setIsUserAuthenticated(true);
+            saveUserToken(currentUserToken);
           }
         })
         .catch(() => {});
@@ -1221,10 +1251,8 @@ const INITIAL_LOGS: AuditLog[] = [];
   const applyUserSession = (receivedUser: { token: string; phone?: string; name?: string; coins?: number }) => {
     setCurrentUserToken(receivedUser.token);
     setIsUserAuthenticated(true);
-    try {
-      localStorage.setItem('jangoo_user_token', receivedUser.token);
-      sessionStorage.removeItem('jangoo_logged_out');
-    } catch {}
+    saveUserToken(receivedUser.token);
+    try { sessionStorage.removeItem('jangoo_logged_out'); } catch {}
     setUser(prev => ({
       ...prev,
       phone: receivedUser.phone || prev.phone,
@@ -1233,27 +1261,31 @@ const INITIAL_LOGS: AuditLog[] = [];
     }));
   };
 
-  // Silent login for Telegram Mini App users who already linked their account
+  // Boot: restore token from CloudStorage, else silent Telegram login
+  const [isAuthResolving, setIsAuthResolving] = useState<boolean>(() => !getLocalUserToken());
   useEffect(() => {
-    let initData = '';
-    try {
-      initData = window.Telegram?.WebApp?.initData || '';
-      if (currentUserToken || !initData || sessionStorage.getItem('jangoo_logged_out')) return;
-    } catch {
-      return;
-    }
     let cancelled = false;
-    fetch('/api/auth/telegram', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ initData }),
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (cancelled || !data || !data.success || !data.user?.token) return;
-        applyUserSession(data.user);
-      })
-      .catch(() => {});
+    const boot = async () => {
+      try {
+        if (currentUserToken) return;
+        try {
+          if (sessionStorage.getItem('jangoo_logged_out')) return;
+        } catch {}
+        const restored = await restoreUserTokenFromCloud();
+        if (cancelled) return;
+        if (restored) {
+          setCurrentUserToken(restored);
+          setIsUserAuthenticated(true);
+          return;
+        }
+        await silentLoginRef.current();
+      } catch {
+        // ignore
+      } finally {
+        if (!cancelled) setIsAuthResolving(false);
+      }
+    };
+    boot();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1315,10 +1347,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         headers: { 'Authorization': `Bearer ${currentUserToken}` }
       }).catch(() => {});
     }
-    try {
-      localStorage.removeItem('jangoo_user_token');
-      sessionStorage.setItem('jangoo_logged_out', '1');
-    } catch {}
+    clearUserToken();
+    try { sessionStorage.setItem('jangoo_logged_out', '1'); } catch {}
     setCurrentUserToken(null);
     setIsUserAuthenticated(false);
     setUser(prev => ({ ...prev, phone: '', coins: 0 }));
@@ -2026,6 +2056,10 @@ const INITIAL_LOGS: AuditLog[] = [];
   // returns the same order instead of creating another one. Changing the cart starts a new attempt.
   const placingRef = useRef(false);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  useEffect(() => {
+    setClosingGuard('checkout', isPlacingOrder || isPaymentModalOpen);
+    return () => setClosingGuard('checkout', false);
+  }, [isPlacingOrder, isPaymentModalOpen]);
 
   const createOrder = async (
     paymentMethod: Order['paymentMethod'],
@@ -2097,9 +2131,9 @@ const INITIAL_LOGS: AuditLog[] = [];
         if (res.status === 401) {
           // Only drop the session if the customer token was the one that was rejected
           if (sentUserToken) {
-            try { localStorage.removeItem('jangoo_user_token'); } catch {}
-            setCurrentUserToken(null);
-            setIsUserAuthenticated(false);
+            clearUserToken(sentUserToken);
+            setCurrentUserToken(prev => (prev === sentUserToken ? null : prev));
+            if (getLocalUserToken() === null) setIsUserAuthenticated(false);
           }
           setIsAuthModalOpen(true);
           return { ok: false, error: lang === 'uz' ? "Sessiya muddati tugadi. Iltimos, qayta kiring." : 'Сессия истекла. Войдите снова.' };
@@ -2390,6 +2424,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         isUserAuthenticated,
         currentUserToken,
         isAuthModalOpen,
+        isAuthResolving,
         setIsAuthModalOpen,
         sendOtp,
         verifyOtp,

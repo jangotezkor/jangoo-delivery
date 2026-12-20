@@ -41,6 +41,7 @@ export const ProfileTab: React.FC = () => {
     toggleTheme,
     setIsAddressModalOpen, 
     isUserAuthenticated,
+    isAuthResolving,
     setIsAuthModalOpen,
     appSettings,
     logoutUser,
@@ -69,7 +70,7 @@ export const ProfileTab: React.FC = () => {
   const favBranchesCount = favoriteBranchIds.filter(id => branches.some(b => b.id === id)).length;
   const supportPhone = appSettings.supportPhone || appSettings.phone || '+998 (71) 200-88-00';
   const supportTg = (appSettings.supportTelegram || '@Jangoo_Tezkor_bot').replace(/^@?/, '@');
-  const displayName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || (uz ? 'Mehmon' : 'Гость');
+  const displayName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || (isAuthResolving ? '' : uz ? 'Mehmon' : 'Гость');
 
   return (
     <div className="p-4 pb-28 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
@@ -78,7 +79,7 @@ export const ProfileTab: React.FC = () => {
       </h2>
 
       {/* Auth Banner if not authenticated */}
-      {!isUserAuthenticated && (
+      {!isUserAuthenticated && !isAuthResolving && (
         <div className="p-4 bg-gradient-to-r from-brand-600 to-green-700 text-white rounded-3xl shadow-lg relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div className="space-y-1">
@@ -137,7 +138,7 @@ export const ProfileTab: React.FC = () => {
               <span className="text-xs font-bold text-brand-700 dark:text-brand-400 bg-brand-50 px-2 py-0.5 rounded-full inline-block mt-0.5">
                 {lang === 'uz' ? 'Tasdiqlangan mijoz' : 'Верифицированный клиент'}
               </span>
-            ) : (
+            ) : isAuthResolving ? null : (
               <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full inline-block mt-0.5">
                 {lang === 'uz' ? 'Mehmon' : 'Гость'}
               </span>
