@@ -17,7 +17,11 @@ import {
   Moon,
   Ban,
   PackageCheck,
-  Menu,
+  UtensilsCrossed,
+  Wallet,
+  Settings as SettingsIcon,
+  Ellipsis,
+  Users,
   Bike,
   Lock,
   User,
@@ -186,7 +190,7 @@ const RestaurantDashboard: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'kds' | 'menu' | 'stats' | 'staff' | 'settings'>('kds');
   const [orderFilter, setOrderFilter] = useState<'all' | 'received' | 'cooking' | 'ready' | 'delivering' | 'completed'>('all');
-  const [isCornerMenuOpen, setIsCornerMenuOpen] = useState(false);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
   
   // Restaurant Cancellation State
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
@@ -329,23 +333,23 @@ const RestaurantDashboard: React.FC = () => {
   });
 
   return (
-    <div className="pb-28 min-h-screen bg-slate-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+    <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] min-h-screen bg-slate-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
       
       {/* 1. KITCHEN TOP HEADER BAR */}
       <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-gray-100 dark:border-slate-800 p-4 sticky top-0 z-30 shadow-xs">
         <div className="flex items-center justify-between">
           
           {/* Branch & Staff Info */}
-          <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center font-black shadow-md shadow-orange-500/20">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center font-black shadow-md shadow-orange-500/20">
               <ChefHat className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="font-black text-sm text-gray-900 dark:text-white tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center space-x-2 min-w-0">
+                <h2 className="min-w-0 truncate font-black text-sm text-gray-900 dark:text-white tracking-tight">
                   {currentBranch.nameUz}
                 </h2>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                <span className={`shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full ${
                   isApproved 
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800' 
                     : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
@@ -353,37 +357,14 @@ const RestaurantDashboard: React.FC = () => {
                   {isApproved ? 'Faol ✅' : 'Kutilmoqda ⏳'}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-slate-400 font-medium mt-0.5">
+              <p className="truncate text-[11px] text-gray-500 dark:text-slate-400 font-medium mt-0.5">
                 {authenticatedStaff ? authenticatedStaff.name : "Oshpaz & Oshxona KDS Terminali"}
               </p>
             </div>
           </div>
 
           {/* Quick Actions & Logout */}
-          <div className="flex items-center space-x-1.5">
-            {/* Burchakdagi Bo'limlar Menyu Tugmasi (Corner Menu Button) */}
-            <button
-              type="button"
-              onClick={() => setIsCornerMenuOpen(true)}
-              className="px-3 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-black flex items-center space-x-1.5 shadow-md shadow-orange-500/25 active:scale-95 transition-all"
-              title="Burchakdagi Bo'limlar Menyusi"
-            >
-              <Menu className="w-4 h-4" />
-              <span>Bo'limlar</span>
-            </button>
-
-            {/* Admin Back Button (Faqat Super Admin kirganda ko'rinadi) */}
-            {isAdminLoggedIn && (
-              <button
-                type="button"
-                onClick={() => setCurrentRole('admin')}
-                className="px-2.5 sm:px-3 py-2 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black flex items-center space-x-1 transition-all active:scale-95 shadow-2xs"
-                title="Admin portaliga qaytish"
-              >
-                <span>👑 Admin</span>
-              </button>
-            )}
-
+          <div className="flex items-center space-x-1.5 shrink-0">
             {/* Theme Toggle (Kun / Tun) */}
             <button
               type="button"
@@ -426,12 +407,12 @@ const RestaurantDashboard: React.FC = () => {
 
         {/* Branch Selector Bar */}
         <div className="mt-3 flex items-center justify-between text-xs pt-2.5 border-t border-gray-100 dark:border-slate-800">
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 min-w-0">
             <span className="text-gray-500 dark:text-slate-400 font-semibold">Filial:</span>
             <select
               value={activeBranchId}
               onChange={(e) => setActiveBranchId(e.target.value)}
-              className="bg-gray-50 dark:bg-slate-800 text-xs font-bold text-gray-900 dark:text-white border border-gray-200 dark:border-slate-700 rounded-xl px-2.5 py-1 focus:outline-hidden"
+              className="max-w-[55vw] truncate bg-gray-50 dark:bg-slate-800 text-xs font-bold text-gray-900 dark:text-white border border-gray-200 dark:border-slate-700 rounded-xl px-2.5 py-1 focus:outline-hidden"
             >
               {branches.filter(b => b.id !== 'b-chil' && !b.nameUz?.includes('Chilonzor')).map(b => (
                 <option key={b.id} value={b.id}>
@@ -441,7 +422,7 @@ const RestaurantDashboard: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center space-x-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-xl">
+          <div className="shrink-0 flex items-center space-x-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-xl">
             <Clock className="w-3.5 h-3.5" />
             <span>{currentBranch.workHours}</span>
           </div>
@@ -498,30 +479,6 @@ const RestaurantDashboard: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* 2. ACTIVE SECTION INDICATOR & QUICK MENU TRIGGER (Gorizontal tablar o'ng tarafdagi menyuga ko'chirildi) */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-gray-100 dark:border-slate-800 sticky top-0 sm:top-[115px] z-20">
-        <div className="flex items-center space-x-2">
-          <span className="text-[11px] text-gray-400 dark:text-slate-500 font-bold uppercase tracking-wider">Hozirgi bo'lim:</span>
-          <span className="px-3 py-1 rounded-xl text-xs font-black bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 flex items-center space-x-1.5 shadow-2xs">
-            <span>
-              {activeTab === 'kds' && `🍳 KDS Oshxona (${branchOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled').length})`}
-              {activeTab === 'menu' && `📋 Menyu & Stop-List (${products.length})`}
-              {activeTab === 'stats' && `📊 Kassa & Tushum`}
-              {activeTab === 'staff' && `👨‍🍳 Xodimlar & Smena`}
-              {activeTab === 'settings' && `⚙️ Filial Sozlamalari`}
-            </span>
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsCornerMenuOpen(true)}
-          className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-extrabold flex items-center space-x-1.5 transition-all active:scale-95"
-        >
-          <Menu className="w-3.5 h-3.5" />
-          <span>Bo'limlar</span>
-        </button>
-      </div>
 
       {/* 3. TAB 1: KITCHEN DISPLAY SYSTEM (KDS) */}
       {activeTab === 'kds' && (
@@ -1261,83 +1218,118 @@ const RestaurantDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* 8. CORNER SLIDE-OVER DRAWER (BURCHAKDA CHIQADIGAN TARTIBLI MENYU) */}
-      {isCornerMenuOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fadeIn">
-          <div className="absolute inset-0" onClick={() => setIsCornerMenuOpen(false)} />
-          
-          <div className="relative z-10 w-full max-w-xs bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 h-full shadow-2xl border-l border-gray-100 dark:border-slate-800 flex flex-col animate-slideLeft">
-            {/* Drawer Header */}
-            <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-500 text-white">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center font-black">
-                  <ChefHat className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h3 className="font-black text-sm tracking-tight">{currentBranch.nameUz}</h3>
-                  <p className="text-[11px] text-amber-100 font-semibold">Oshxona Bo'limlari Menyusi</p>
-                </div>
-              </div>
+      {/* 8. "YANA" SHEET */}
+      {isMoreOpen && (
+        <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setIsMoreOpen(false)}>
+          <div
+            className="absolute inset-x-0 mx-auto max-w-2xl rounded-t-3xl bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 shadow-2xl p-3 space-y-1.5"
+            style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreOpen(false);
+                setActiveTab('menu');
+                openAddProduct();
+              }}
+              className="w-full p-3 rounded-2xl flex items-center space-x-3 text-left hover:bg-gray-50 dark:hover:bg-slate-800/80 text-gray-900 dark:text-white"
+            >
+              <Plus className="w-5 h-5 text-orange-600 dark:text-amber-400 shrink-0" />
+              <span className="text-sm font-extrabold">Yangi taom qo'shish</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreOpen(false);
+                setActiveTab('staff');
+              }}
+              className="w-full p-3 rounded-2xl flex items-center space-x-3 text-left hover:bg-gray-50 dark:hover:bg-slate-800/80 text-gray-900 dark:text-white"
+            >
+              <Users className="w-5 h-5 text-orange-600 dark:text-amber-400 shrink-0" />
+              <span className="text-sm font-extrabold">Xodimlar</span>
+            </button>
+            {isAdminLoggedIn && (
               <button
-                onClick={() => setIsCornerMenuOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Menu Items */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-              {[
-                { id: 'kds', title: "1. KDS Oshxona Navbati", desc: "Buyurtmalar chiptalari va statuslar", icon: "📋" },
-                { id: 'menu', title: "2. Menyu & Stop-List", desc: "Taomlar mavjudligi va narxlari", icon: "🍔" },
-                { id: 'add_dish', title: "3. Yangi Taom Qo'shish", desc: "Menyuga yangi taom kiritish", icon: "➕" },
-                { id: 'stats', title: "4. Kassa va Kunlik Tushum", desc: "Tushum va savdo aylanmasi", icon: "💰" },
-                { id: 'staff', title: "5. Oshxona Xodimlari", desc: "Oshpazlar va kuryerlar aloqasi", icon: "👨‍🍳" },
-                { id: 'settings', title: "6. Filial Sozlamalari", desc: "Ish vaqti, holat va telefon", icon: "⚙️" },
-              ].map(item => (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setIsCornerMenuOpen(false);
-                    if (item.id === 'add_dish') {
-                      setActiveTab('menu');
-                      openAddProduct();
-                    } else {
-                      setActiveTab(item.id as any);
-                    }
-                  }}
-                  className={`w-full p-3 rounded-2xl text-left transition-all flex items-start space-x-3 ${
-                    activeTab === item.id
-                      ? 'bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 shadow-2xs'
-                      : 'hover:bg-gray-50 dark:hover:bg-slate-800/80 border border-transparent'
-                  }`}
-                >
-                  <span className="text-xl shrink-0 p-1.5 rounded-xl bg-gray-100 dark:bg-slate-800">{item.icon}</span>
-                  <div>
-                    <h4 className="font-extrabold text-xs text-gray-900 dark:text-white">{item.title}</h4>
-                    <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">{item.desc}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Drawer Footer */}
-            <div className="p-3 border-t border-gray-100 dark:border-slate-800 space-y-2">
-              <button
+                type="button"
                 onClick={() => {
-                  setIsCornerMenuOpen(false);
-                  logoutToCustomer();
+                  setIsMoreOpen(false);
+                  setCurrentRole('admin');
                 }}
-                className="w-full py-2.5 rounded-2xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors"
+                className="w-full p-3 rounded-2xl flex items-center space-x-3 text-left bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300"
+                title="Admin portaliga qaytish"
               >
-                <LogOut className="w-4 h-4" />
-                <span>Oshxonadan Chiqish</span>
+                <span className="text-sm font-extrabold">👑 Admin paneli</span>
               </button>
-            </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* 9. BOTTOM TAB BAR */}
+      <nav
+        className="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-100 dark:border-slate-800"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="grid grid-cols-5 max-w-2xl mx-auto">
+          {([
+            { id: 'kds', label: 'KDS', Icon: ChefHat },
+            { id: 'menu', label: 'Menyu', Icon: UtensilsCrossed },
+            { id: 'stats', label: 'Kassa', Icon: Wallet },
+            { id: 'settings', label: 'Sozlamalar', Icon: SettingsIcon },
+          ] as const).map(({ id, label, Icon }) => {
+            const active = activeTab === id && !isMoreOpen;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setActiveTab(id);
+                  setIsMoreOpen(false);
+                  hapticImpact('light');
+                }}
+                className={`h-16 min-w-0 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  active ? 'text-orange-600 dark:text-amber-400' : 'text-gray-500 dark:text-slate-400'
+                }`}
+              >
+                <span className={`relative px-4 py-1 rounded-2xl ${active ? 'bg-amber-100 dark:bg-amber-950/60' : ''}`}>
+                  <Icon className="w-5 h-5" />
+                  {id === 'kds' && pendingOrdersCount > 0 && (
+                    <span className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-black flex items-center justify-center ${
+                      receivedOrdersCount > 0 ? 'bg-red-600 animate-pulse' : 'bg-amber-500'
+                    }`}>
+                      {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-full px-1 truncate text-[10px] font-extrabold">{label}</span>
+              </button>
+            );
+          })}
+          {(() => {
+            const active = isMoreOpen || activeTab === 'staff';
+            return (
+              <button
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setIsMoreOpen(!isMoreOpen);
+                  hapticImpact('light');
+                }}
+                className={`h-16 min-w-0 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  active ? 'text-orange-600 dark:text-amber-400' : 'text-gray-500 dark:text-slate-400'
+                }`}
+              >
+                <span className={`px-4 py-1 rounded-2xl ${active ? 'bg-amber-100 dark:bg-amber-950/60' : ''}`}>
+                  <Ellipsis className="w-5 h-5" />
+                </span>
+                <span className="max-w-full px-1 truncate text-[10px] font-extrabold">Yana</span>
+              </button>
+            );
+          })()}
+        </div>
+      </nav>
 
     </div>
   );

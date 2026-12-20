@@ -260,7 +260,7 @@ function customerKeyboard(webappUrl: string, linked: boolean) {
 
 // Bot names, descriptions and command menus. Bump the version to push new texts to Telegram;
 // the marker row lives in telegram_updates (bot='profile') with a far-future created_at so pruning skips it.
-const BOT_PROFILE_VERSION = 20261217;
+const BOT_PROFILE_VERSION = 20261220;
 
 async function syncBotProfiles(env: Env): Promise<void> {
   try {
@@ -284,6 +284,7 @@ async function syncBotProfiles(env: Env): Promise<void> {
         { command: 'aloqa', description: 'Aloqa va restoranlar' },
         { command: 'yordam', description: 'Yordam' },
       ] }),
+      tgCall(c, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Buyurtma berish', web_app: { url: webappUrlOf(env) } } }),
       tgCall(st, 'setMyName', { name: 'JanGO Xodimlar' }),
       tgCall(st, 'setMyShortDescription', { short_description: 'JanGO xodimlari uchun: buyurtmalar va holatlar. Mijozlar uchun: @Jangoo_Tezkor_bot' }),
       tgCall(st, 'setMyDescription', { description: "JanGO xodimlari (oshxona, kuryer, admin) uchun bot: yangi buyurtmalar va ularning holatini boshqarish.\n\nBuyurtma berish uchun mijozlar botiga o'ting: @Jangoo_Tezkor_bot" }),
@@ -378,6 +379,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         `✅ Tayyor! Raqamingiz ulandi: <b>${escapeHtml(phone)}</b>\n\nEndi <b>"🍔 Buyurtma berish"</b>ni bosing. Ilovaga kirish kodi shu chatga keladi.`,
         customerKeyboard(webappUrl, true),
       );
+      await deliverTelegram(env, 'customer', chatId, '👇 Menyuni ochish uchun bosing:', { inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] });
       return new Response('OK');
     }
 
@@ -426,11 +428,13 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
           `JanGO – Buvayda bo'ylab ~30 daqiqada yetkazib berish.\n` +
           `Boshlash uchun pastdagi <b>"📱 Telefon raqamni ulashish"</b> tugmasini bosing 👇`;
       await deliverTelegram(env, 'customer', chatId, welcomeText, mainReplyKeyboard);
+      if (linkedUser) await deliverTelegram(env, 'customer', chatId, '👇 Menyuni ochish uchun bosing:', { inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] });
       return new Response('OK');
     }
 
     if (text.startsWith('/menu')) {
       await deliverTelegram(env, 'customer', chatId, 'Taom tanlash uchun <b>"🍔 Buyurtma berish"</b>ni bosing 👇', mainReplyKeyboard);
+      if (linkedUser) await deliverTelegram(env, 'customer', chatId, '👇 Menyuni ochish uchun bosing:', { inline_keyboard: [[{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] });
       return new Response('OK');
     }
 
