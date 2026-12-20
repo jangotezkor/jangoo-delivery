@@ -8,7 +8,10 @@ export const FloatingCartBar: React.FC = () => {
   if (cartCount === 0 || activeTab === 'cart') return null;
 
   return (
-    <div className="fixed bottom-[calc(3.875rem+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto pointer-events-none">
+    <div
+      className="fixed left-0 right-0 z-30 px-4 max-w-lg mx-auto pointer-events-none"
+      style={{ bottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + 0.5rem)' }}
+    >
       <div 
         onClick={() => setActiveTab('cart')}
         className="pointer-events-auto bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all p-3.5 rounded-2xl shadow-xl shadow-brand-900/20 text-white flex items-center justify-between gap-2 cursor-pointer"

@@ -15,8 +15,8 @@ export const OnboardingModal: React.FC = () => {
       color: 'from-brand-500 to-brand-600',
       titleUz: "Buvayda tumanidagi eng mazali taomlar",
       titleRu: 'Самые вкусные блюда Бувайдинского района',
-      descUz: "Yangiqo'rg'on, Jaloyir, Bachqir va Qum filiallarimizdan issiq lavashlar, chizzi burgerlar va shaurmalarni tanlang.",
-      descRu: 'Выбирайте сочные лаваши, чиззи бургеры и шаурму из наших филиалов по всей Бувайде.',
+      descUz: "Lavash, chizzi burger va shaurmalarni restoranlarimizdan buyurtma qiling.",
+      descRu: 'Выбирайте сочные лаваши, чиззи бургеры и шаурму из наших ресторанов.',
     },
     {
       icon: Bike,
@@ -24,7 +24,7 @@ export const OnboardingModal: React.FC = () => {
       color: 'from-[#2680eb] to-indigo-600',
       titleUz: '30 daqiqada tezkor yetkazib berish',
       titleRu: 'Быстрая доставка за 30 минут',
-      descUz: "Buyurtmangiz oshxonadan chiqqan zahoti kuryerlarimiz Buvayda bo'ylab eshigingizgacha yetkazadi va xaritadan jonli kuzatasiz.",
+      descUz: "Kuryer eshigingizgacha olib keladi, buyurtmani jonli kuzatasiz.",
       descRu: 'Наши курьеры доставят заказ прямо до вашей двери, а вы сможете отслеживать статус в реальном времени.',
     },
     {
@@ -33,7 +33,7 @@ export const OnboardingModal: React.FC = () => {
       color: 'from-amber-500 to-orange-600',
       titleUz: "5% J-Coins keshbek va oson to'lov",
       titleRu: '5% кешбэк J-Coins и удобная оплата',
-      descUz: "Google Pay, Click, Payme, Paynet yoki naqd pul orqali to'lang va har bir xariddan J-Coins yig'ib chegirmalar oling!",
+      descUz: "Click, Payme yoki naqd to'lang, har xariddan J-Coins yig'ing.",
       descRu: 'Оплачивайте через Google Pay, Click, Payme или наличными и копите бонусы J-Coins с каждой покупки.',
     }
   ];

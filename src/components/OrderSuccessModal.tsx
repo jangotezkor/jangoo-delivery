@@ -65,7 +65,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           <div className="flex items-center space-x-2.5 text-xs">
             <MapPin className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div className="truncate">
-              <span className="text-gray-500 dark:text-app-muted">{order.deliveryType === 'pickup' ? (lang === 'uz' ? 'Filial:' : 'Филиал:') : (lang === 'uz' ? 'Manzil:' : 'Адрес:')} </span>
+              <span className="text-gray-500 dark:text-app-muted">{order.deliveryType === 'pickup' ? (lang === 'uz' ? 'Restoran:' : 'Ресторан:') : (lang === 'uz' ? 'Manzil:' : 'Адрес:')} </span>
               <span className="font-bold text-gray-900 dark:text-white truncate">{order.address}</span>
             </div>
           </div>

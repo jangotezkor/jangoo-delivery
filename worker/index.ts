@@ -28,6 +28,7 @@ import {
   upgradeLegacyPasswords,
   validateNewPassword,
   verifyPassword,
+  verifyTelegramInitData,
 } from './security';
 import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, customerStatusText, ensureOrderColumns } from './orderStatus';
 import {
@@ -364,6 +365,20 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         .run();
     }
 
+    // Link the Telegram account to this customer so the Mini App can sign in silently next time.
+    // Never let this break the OTP login.
+    try {
+      const tgId = await verifyTelegramInitData(body.initData, env.BOT_TOKEN);
+      if (tgId) {
+        await db
+          .prepare('UPDATE users SET telegram_id = ? WHERE id = ? AND telegram_id IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE telegram_id = ?)')
+          .bind(tgId, user.id, tgId)
+          .run();
+      }
+    } catch {
+      // ignore
+    }
+
     const { token } = await createSession(db, {
       kind: 'user',
       subjectId: user.id,
@@ -375,6 +390,30 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     return json({
       success: true,
       user: { id: user.id, phone, name: name || user.name, coins: Number(user.coins) || 0, token, ...(isNew ? { isNew } : {}) },
+    });
+  }
+
+  // Silent sign-in for Telegram Mini App users whose Telegram account is already linked to a customer.
+  if (path === '/api/auth/telegram' && method === 'POST') {
+    if (!(await rateLimit(db, `tgauth-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
+      throw new HttpError(429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.");
+    }
+    const body = await readJson(request, 10_000);
+    const tgId = await verifyTelegramInitData(body.initData, env.BOT_TOKEN);
+    if (!tgId) return json({ success: false }, 401);
+    const user = await db.prepare('SELECT id, phone, name, coins FROM users WHERE telegram_id = ?').bind(tgId).first<any>();
+    if (!user) return json({ success: false }, 404);
+    const { token } = await createSession(db, {
+      kind: 'user',
+      subjectId: user.id,
+      role: 'customer',
+      branchId: null,
+      name: user.name,
+      phone: user.phone,
+    });
+    return json({
+      success: true,
+      user: { id: user.id, phone: user.phone, name: user.name, coins: Number(user.coins) || 0, token },
     });
   }
 
@@ -1613,8 +1652,8 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   }
 
   const minimumTotal = Math.max(0, subtotal - promoDiscount - coinsUsed + deliveryFee);
-  // The client may add a courier tip on top; it can never pay less than the computed total.
-  const total = Math.min(minimumTotal + 500_000, Math.max(minimumTotal, Math.round(num(body.total, minimumTotal, 0, 100_000_000))));
+  // The total is always the server-computed one (subtotal - promo - coins + delivery); a client value is ignored.
+  const total = minimumTotal;
 
   // ---- Order id (client-generated for offline-first UX, must be unguessable) ----
   // replay() above already returned when this id exists.

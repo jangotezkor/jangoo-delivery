@@ -292,6 +292,9 @@ export interface UserProfile {
     entrance?: string;
     floor?: string;
     apartment?: string;
+    intercom?: string;
+    landmark?: string;
+    courierNote?: string;
     isDefault?: boolean;
   }[];
 }

@@ -77,6 +77,38 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
   return diff === 0;
 }
 
+/**
+ * Validates Telegram WebApp initData (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app).
+ * Returns the Telegram user id when the signature is valid and auth_date is younger than 24h.
+ */
+export async function verifyTelegramInitData(initData: unknown, botToken: string | undefined): Promise<number | null> {
+  if (typeof initData !== 'string' || !initData || initData.length > 4096 || !botToken) return null;
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash');
+    if (!hash) return null;
+    params.delete('hash');
+    const dataCheckString = [...params.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    const hmac = async (key: ArrayBuffer, msg: string): Promise<ArrayBuffer> => {
+      const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      return crypto.subtle.sign('HMAC', k, encoder.encode(msg));
+    };
+    const secretKey = await hmac(encoder.encode('WebAppData').buffer as ArrayBuffer, botToken);
+    const expected = toHex(await hmac(secretKey, dataCheckString));
+    if (!(await safeEqual(expected, hash.toLowerCase()))) return null;
+    const authDate = Number(params.get('auth_date'));
+    if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > 24 * 60 * 60) return null;
+    const user = JSON.parse(params.get('user') || 'null');
+    const id = Number(user?.id);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- passwords
 
 const PBKDF2_ITERATIONS = 100_000; // Workers runtime maximum for PBKDF2
@@ -250,7 +282,7 @@ export async function ensureSecuritySchema(db: D1Database): Promise<void> {
 // ---------------------------------------------------------------- sessions
 
 const STAFF_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const USER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days (sliding)
 
 export async function createSession(
   db: D1Database,
@@ -287,6 +319,17 @@ export async function getSession(db: D1Database, request: Request): Promise<Sess
     .bind(await sha256Hex(token))
     .first<any>();
   if (!row || Number(row.expires_at) < Date.now()) return null;
+  let expiresAt = Number(row.expires_at);
+  // Sliding refresh: active customers stay signed in
+  if (row.kind === 'user' && expiresAt - Date.now() < 15 * 24 * 60 * 60 * 1000) {
+    const renewed = Date.now() + USER_SESSION_TTL_MS;
+    try {
+      await db.prepare('UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?').bind(renewed, await sha256Hex(token)).run();
+      expiresAt = renewed;
+    } catch {
+      // keep the old expiry if the refresh fails
+    }
+  }
   return {
     kind: row.kind,
     subjectId: String(row.subject_id),
@@ -294,7 +337,7 @@ export async function getSession(db: D1Database, request: Request): Promise<Sess
     branchId: row.branch_id ?? null,
     name: row.name || '',
     phone: row.phone ?? null,
-    expiresAt: Number(row.expires_at),
+    expiresAt,
   };
 }
 

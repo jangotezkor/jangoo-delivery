@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ArrowLeft, Heart, ShoppingCart, Star, Clock, MapPin, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
+import { categoryIcon } from '../utils/categoryIcons';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 const BRANCH_IMAGES: Record<string, string> = {
   'b-buv-markaz': 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=900&auto=format&fit=crop&q=80',
@@ -26,6 +28,8 @@ export const RestaurantDetailModal: React.FC = () => {
 
   const [selectedCatId, setSelectedCatId] = useState<string>('all');
 
+  useBodyScrollLock(!!activeBranchModal);
+
   if (!activeBranchModal) return null;
 
   const isFav = favoriteBranchIds.includes(activeBranchModal.id);
@@ -37,7 +41,7 @@ export const RestaurantDetailModal: React.FC = () => {
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text flex flex-col overflow-y-auto no-scrollbar animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text flex flex-col overflow-y-auto overscroll-contain no-scrollbar animate-in fade-in duration-150">
       {/* Layered Cover Header (UberEatsClone RestaurantView style) */}
       <div className="relative h-56 sm:h-64 shrink-0">
         <img
@@ -156,7 +160,7 @@ export const RestaurantDetailModal: React.FC = () => {
                 : 'bg-white dark:bg-app-surface text-gray-600 dark:text-app-muted border-gray-300 dark:border-app-border'
             }`}
           >
-            <span>{cat.icon}</span>
+            {(() => { const Icon = categoryIcon(cat.id); return <Icon className="w-3.5 h-3.5" strokeWidth={2} />; })()}
             <span>{lang === 'uz' ? cat.nameUz : cat.nameRu}</span>
           </button>
         ))}

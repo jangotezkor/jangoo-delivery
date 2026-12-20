@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Plus, Minus, Check, Flame, Weight, Heart, MessageSquare, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductSize, ProductAddon } from '../types';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export const ProductDetailModal: React.FC = () => {
   const { 
@@ -28,6 +29,8 @@ export const ProductDetailModal: React.FC = () => {
       setRemarks('');
     }
   }, [activeProductModal]);
+
+  useBodyScrollLock(!!activeProductModal);
 
   if (!activeProductModal) return null;
 
@@ -64,7 +67,7 @@ export const ProductDetailModal: React.FC = () => {
       />
 
       {/* Modal Card / Bottom Sheet */}
-      <div className="relative z-10 w-full max-w-lg max-h-[90vh] bg-white dark:bg-app-surface rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+      <div className="relative z-10 w-full max-w-lg max-h-[90dvh] bg-white dark:bg-app-surface rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
         
         {/* Top Action Buttons: Delete (Admin) + Favorite + Close */}
         <div className="absolute top-4 right-4 z-20 flex items-center space-x-2">
@@ -100,13 +103,13 @@ export const ProductDetailModal: React.FC = () => {
         </div>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto no-scrollbar pb-24">
+        <div className="overflow-y-auto overscroll-contain no-scrollbar pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
           {/* Header Image */}
-          <div className="relative w-full h-56 sm:h-64 bg-gray-100 dark:bg-app-raised">
+          <div className="relative w-full aspect-[4/3] max-h-[42dvh] sm:max-h-80 shrink-0 overflow-hidden bg-gray-100 dark:bg-app-raised">
             <img
               src={activeProductModal.image}
               alt={activeProductModal.titleUz}
-              className="w-full h-full object-cover"
+              className="block w-full h-full object-cover object-center"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
           </div>

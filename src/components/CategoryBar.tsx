@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Category, CategoryId } from '../types';
 import { Plus, Edit2, Trash2, X, Check, Layers } from 'lucide-react';
+import { categoryIcon } from '../utils/categoryIcons';
 
 export const CategoryBar: React.FC = () => {
   const { 
@@ -86,6 +87,7 @@ export const CategoryBar: React.FC = () => {
         <div className="flex space-x-2.5 overflow-x-auto no-scrollbar scroll-smooth items-center">
           {categories.filter(cat => isAdminLoggedIn || products.some(p => p.categoryId === cat.id)).map((cat) => {
             const isSelected = selectedCategory === cat.id;
+            const Icon = categoryIcon(cat.id);
             return (
               <div key={cat.id} className="relative group shrink-0">
                 <button
@@ -97,8 +99,8 @@ export const CategoryBar: React.FC = () => {
                   }`}
                 >
                   {/* Category Icon / Badge */}
-                  <div className="relative w-9 h-9 flex items-center justify-center text-2xl transition-transform group-hover:scale-110">
-                    <span>{cat.icon}</span>
+                  <div className="relative w-9 h-9 flex items-center justify-center transition-transform group-hover:scale-110">
+                    <Icon className={`w-6 h-6 ${isSelected ? 'text-brand-700 dark:text-brand-400' : 'text-gray-600 dark:text-app-muted'}`} strokeWidth={2} />
                     {cat.badge && (
                       <span className={`absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full leading-tight text-white shadow-xs ${
                         cat.id === 'aksiyalar' ? 'bg-red-500' :

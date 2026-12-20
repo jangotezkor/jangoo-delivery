@@ -176,9 +176,6 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white leading-snug line-clamp-1 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
             {lang === 'uz' ? product.titleUz : product.titleRu}
           </h3>
-          <p className="text-sm text-gray-500 dark:text-app-muted line-clamp-2 mt-1 leading-relaxed">
-            {lang === 'uz' ? product.descriptionUz : product.descriptionRu}
-          </p>
         </div>
 
         {/* Bottom: price on its own row, full-width action below.

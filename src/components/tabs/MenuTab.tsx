@@ -23,12 +23,12 @@ import {
   Moon,
   Plus
 } from 'lucide-react';
-import { StoriesCarousel } from '../StoriesCarousel';
 import { HeroBanners } from '../HeroBanners';
 import { LoyaltyCard } from '../LoyaltyCard';
 import { CategoryBar } from '../CategoryBar';
 import { ProductCard } from '../ProductCard';
 import { useApp } from '../../context/AppContext';
+import { categoryIcon } from '../../utils/categoryIcons';
 
 const BRANCH_COVERS: Record<string, string> = {
   'b-buv-markaz': 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=700&auto=format&fit=crop&q=80',
@@ -160,7 +160,7 @@ export const MenuTab: React.FC = () => {
   }, [branches]);
 
   return (
-    <div ref={topAnchorRef} className="pb-36 bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
+    <div ref={topAnchorRef} className="pb-[calc(11rem+env(safe-area-inset-bottom))] bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
 
       {/* 0. UberEatsClone Time-of-Day Dynamic Hero + Floating Search & Filter */}
       <div className="relative overflow-hidden">
@@ -207,7 +207,7 @@ export const MenuTab: React.FC = () => {
             className="flex-1 bg-white dark:bg-app-surface border border-gray-200/80 dark:border-app-border min-w-0 rounded-2xl px-4 py-3 shadow-md flex items-center space-x-2.5 text-left text-xs font-semibold text-gray-500 dark:text-app-muted hover:border-brand-500 transition-colors"
           >
             <Search className="w-4 h-4 shrink-0 text-brand-700 dark:text-brand-400" />
-            <span className="truncate">{lang === 'uz' ? 'Taom yoki filial qidirish...' : 'Поиск блюд или филиала...'}</span>
+            <span className="truncate">{lang === 'uz' ? 'Taom yoki restoran qidirish...' : 'Поиск блюд или ресторанов...'}</span>
           </button>
 
           <button
@@ -229,9 +229,6 @@ export const MenuTab: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* 2. Stories Row */}
-      <StoriesCarousel />
 
       {/* 3. Hero Promotional Carousel */}
       <HeroBanners />
@@ -333,7 +330,7 @@ export const MenuTab: React.FC = () => {
               >
                 {/* Category Title */}
                 <div className="flex items-center space-x-2 mb-3">
-                  <span className="text-xl sm:text-2xl">{category.icon}</span>
+                  {(() => { const Icon = categoryIcon(category.id); return <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-brand-700 dark:text-brand-400" strokeWidth={2} />; })()}
                   <h2 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight">
                     {lang === 'uz' ? category.nameUz : category.nameRu}
                   </h2>
@@ -371,7 +368,7 @@ export const MenuTab: React.FC = () => {
       <div className="px-4 pt-4 pb-2 space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-base sm:text-lg font-black text-gray-900 dark:text-white tracking-tight">
-            🔥 {lang === 'uz' ? 'Buvayda Filiallari (Yaqiningizda)' : 'Филиалы Бувайды (Рядом)'}
+            🔥 {lang === 'uz' ? 'Restoranlar' : 'Рестораны'}
           </h2>
           <button
             type="button"
@@ -502,41 +499,6 @@ export const MenuTab: React.FC = () => {
               </span>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* 4.5. UberEatsClone Style 2x4 (Mobile) / 1x8 (Desktop) Category Tiles */}
-      <div className="px-4 pt-3 pb-1">
-        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-          {categories.filter(c => products.some(p => p.categoryId === c.id)).slice(0, 8).map(cat => {
-            const isActive = advancedFilter.categories.includes(cat.id);
-            return (
-              <button
-                key={`tile_${cat.id}`}
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById(`section-${cat.id}`);
-                  if (el) {
-                    el.scrollIntoView({ behavior: 'smooth' });
-                  } else {
-                    setAdvancedFilter(prev => ({ ...prev, categories: [cat.id] }));
-                  }
-                }}
-                className="flex flex-col items-center space-y-1 group active:scale-95 transition-transform"
-              >
-                <div className={`w-full aspect-square max-w-[56px] rounded-2xl flex items-center justify-center text-2xl shadow-2xs border transition-colors ${
-                  isActive
-                    ? 'bg-brand-500 border-brand-500 text-white'
-                    : 'bg-white dark:bg-app-surface border-gray-200/70 dark:border-app-border group-hover:border-brand-500'
-                }`}>
-                  <span>{cat.icon}</span>
-                </div>
-                <span className="text-xs font-extrabold text-gray-700 dark:text-app-text truncate w-full text-center">
-                  {lang === 'uz' ? cat.nameUz : cat.nameRu}
-                </span>
-              </button>
-            );
-          })}
         </div>
       </div>
 

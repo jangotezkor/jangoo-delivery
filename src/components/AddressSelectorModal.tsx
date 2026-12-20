@@ -14,42 +14,20 @@ import {
   ZoomOut,
   Crosshair,
   Trash2,
-  BookmarkPlus
+  BookmarkPlus,
+  Briefcase,
+  Plus,
+  ChevronLeft
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { branchLatLng } from '../data/branchCoords';
+import { formatSavedAddress } from '../utils/format';
 import { Branch } from '../types';
 import { getCurrentLocation, openTelegramLocationSettings, refineLocation } from '../utils/telegramLocation';
-
-// Buvayda tumani MFY va qishloqlari koordinatalari
-const BUVAYDA_AREAS = [
-  { name: "Yangiqo'rg'on (Markaz)", street: "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1", lat: 40.5847, lng: 71.0425 },
-  { name: "Jaloyir", street: "Buvayda tumani, Jaloyir MFY, Farg'ona yo'li, 15", lat: 40.5710, lng: 71.0250 },
-  { name: "Buvayda qishloq", street: "Buvayda tumani, Buvayda qishlog'i, Markaziy ko'cha, 44", lat: 40.5920, lng: 71.0560 },
-  { name: "Yuqori Bachqir", street: "Buvayda tumani, Yuqori Bachqir MFY, Shifokorlar ko'chasi, 12", lat: 40.6120, lng: 71.0850 },
-  { name: "Quyi Bachqir", street: "Buvayda tumani, Quyi Bachqir MFY, Maktab ko'chasi, 8", lat: 40.6030, lng: 71.0720 },
-  { name: "Qum qishloq", street: "Buvayda tumani, Qum MFY, Tinchlik ko'chasi, 22", lat: 40.5580, lng: 71.0110 },
-  { name: "Qo'ng'irot", street: "Buvayda tumani, Qo'ng'irot MFY, Dehqonlar ko'chasi, 19", lat: 40.5690, lng: 71.0650 },
-  { name: "Oqtepa", street: "Buvayda tumani, Oqtepa MFY, Yangi hayot ko'chasi, 5", lat: 40.5780, lng: 71.0340 },
-  { name: "Beshkapa", street: "Buvayda tumani, Beshkapa MFY, Bog'bonlar ko'chasi, 31", lat: 40.6210, lng: 71.0990 },
-  { name: "Alchazor", street: "Buvayda tumani, Alchazor MFY, Bahor ko'chasi, 17", lat: 40.5950, lng: 71.0280 },
-  { name: "Dodxox", street: "Buvayda tumani, Dodxox MFY, Guliston ko'chasi, 9", lat: 40.5890, lng: 71.0720 },
-  { name: "Shakar", street: "Buvayda tumani, Shakar MFY, Do'stlik ko'chasi, 14", lat: 40.5750, lng: 71.0520 }
-];
-
-// Quick landmark suggestion chips
-const QUICK_LANDMARKS = [
-  "🏫 1-maktab ro'parasi",
-  "🛒 Dehqon bozori / Do'kon yonida",
-  "🕌 Masjid yaqinida",
-  "🏥 Poliklinika ro'parasi",
-  "🚦 Buvayda chorrahasi",
-  "🛑 Bosh bekat yonida",
-  "🚪 Sariq darvoza",
-  "🏢 Yangi ko'p qavatli bino"
-];
 
 export const AddressSelectorModal: React.FC = () => {
   const { 
@@ -71,15 +49,18 @@ export const AddressSelectorModal: React.FC = () => {
   const { hapticImpact, hapticNotification } = useTelegram();
 
   // Address and detailed orientation states
-  const [streetAddress, setStreetAddress] = useState(selectedAddress || "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 1");
+  const [streetAddress, setStreetAddress] = useState(selectedAddress || '');
   const [landmark, setLandmark] = useState('');
   const [apartment, setApartment] = useState('');
   const [entrance, setEntrance] = useState('');
   const [floor, setFloor] = useState('');
   const [intercom, setIntercom] = useState('');
   const [courierNote, setCourierNote] = useState('');
-  const [addressTag, setAddressTag] = useState<'Uy' | 'Ish' | 'Boshqa'>('Uy');
-  const [saveForFuture, setSaveForFuture] = useState<boolean>(false);
+  const [addressTag, setAddressTag] = useState<'Uy' | 'Ishxona' | 'Boshqa'>('Uy');
+  const [saveForFuture, setSaveForFuture] = useState<boolean>(true);
+  const [showNewAddressForm, setShowNewAddressForm] = useState<boolean>(user.savedAddresses.length === 0);
+  // With no saved addresses the form is the only thing to show
+  const formVisible = showNewAddressForm || user.savedAddresses.length === 0;
   
   // Geolocation and map states (Buvayda markazi koordinatalari)
   const [isLocating, setIsLocating] = useState(false);
@@ -97,11 +78,27 @@ export const AddressSelectorModal: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  // Bumped whenever the map is torn down; late geocoding results of an older map are ignored
+  const geoEpochRef = useRef(0);
+
+  // Every time the modal opens: saved list first, or the form when there is nothing saved yet
+  useEffect(() => {
+    if (isAddressModalOpen) setShowNewAddressForm(user.savedAddresses.length === 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAddressModalOpen]);
+
+  useBodyScrollLock(isAddressModalOpen);
 
   // Sync initial address
   useEffect(() => {
     if (selectedAddress) {
       setStreetAddress(selectedAddress);
+      setApartment('');
+      setEntrance('');
+      setFloor('');
+      setIntercom('');
+      setLandmark('');
+      setCourierNote('');
     }
   }, [selectedAddress]);
 
@@ -141,6 +138,7 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Reverse Geocoding helper
   const reverseGeocode = async (lat: number, lng: number) => {
+    const epoch = geoEpochRef.current;
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
@@ -148,6 +146,8 @@ export const AddressSelectorModal: React.FC = () => {
       );
       if (response.ok) {
         const data = await response.json();
+        // The form/map was closed or recreated while the request was in flight
+        if (epoch !== geoEpochRef.current) return;
         const addr = data.address || {};
         const road = addr.road || addr.street || addr.neighbourhood || addr.suburb || '';
         const house = addr.house_number ? `, ${addr.house_number}-uy` : '';
@@ -170,7 +170,7 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Initialize Leaflet Map
   useEffect(() => {
-    if (!isAddressModalOpen || deliveryType !== 'delivery' || !mapContainerRef.current) return;
+    if (!isAddressModalOpen || deliveryType !== 'delivery' || !formVisible || !mapContainerRef.current) return;
 
     // Small delay to ensure container is rendered and sized in DOM
     const timer = setTimeout(() => {
@@ -223,16 +223,10 @@ export const AddressSelectorModal: React.FC = () => {
       const marker = L.marker([initialLat, initialLng], {
         icon: customPinIcon,
         draggable: true,
+        zIndexOffset: 1000,
       }).addTo(map);
 
-      // Add Branch markers on map with restaurant pin
-      const branchCoords: Record<string, [number, number]> = {
-        'b-buv-markaz': [40.5847, 71.0425],
-        'b-jaloyir': [40.5710, 71.0250],
-        'b-bachqir': [40.6120, 71.0850],
-        'b-qumtepa': [40.5580, 71.0110]
-      };
-
+      // Branch (restaurant) pins
       const branchPinIcon = L.divIcon({
         className: 'custom-branch-marker',
         html: `
@@ -253,14 +247,16 @@ export const AddressSelectorModal: React.FC = () => {
         iconAnchor: [18, 43],
       });
 
-      branches.forEach(b => {
-        const coords = branchCoords[b.id] || [40.5847, 71.0425];
-        const bMarker = L.marker(coords, { icon: branchPinIcon }).addTo(map);
-        bMarker.bindTooltip(`<b>${b.nameUz}</b><br/><span style="color:#059669;">● ${b.isOpen ? 'Ochiq' : 'Yopiq'}</span>`, {
-          permanent: false,
-          direction: 'top',
-          offset: [0, -43]
-        });
+      const esc = (str: string) => str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+      branches.filter(b => !b.status || b.status === 'active').forEach(b => {
+        const coords = branchLatLng(b);
+        if (!coords) return;
+        L.marker(coords, { icon: branchPinIcon, zIndexOffset: -100 })
+          .addTo(map)
+          .bindTooltip(`<b>${esc(b.nameUz)}</b><br/><span style="color:${b.isOpen ? '#059669' : '#dc2626'}">● ${b.isOpen ? 'Ochiq' : 'Yopiq'}</span>`, {
+            direction: 'top',
+            offset: [0, -43],
+          });
       });
 
       markerRef.current = marker;
@@ -291,12 +287,15 @@ export const AddressSelectorModal: React.FC = () => {
 
     return () => {
       clearTimeout(timer);
+      geoEpochRef.current += 1;
+      clearAccuracy();
+      markerRef.current = null;
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
     };
-  }, [isAddressModalOpen, deliveryType]);
+  }, [isAddressModalOpen, deliveryType, branches, showNewAddressForm, formVisible]);
 
   if (!isAddressModalOpen) return null;
 
@@ -345,36 +344,22 @@ export const AddressSelectorModal: React.FC = () => {
     let msg: string;
     if (result.reason === 'tg_denied') {
       msg = lang === 'uz'
-        ? "Telegram'da botga joylashuv ruxsati berilmagan. Sozlamalardan ruxsat bering yoki xaritada pinni suring."
+        ? "Telegram joylashuvga ruxsat bermagan. Sozlamalardan yoqing yoki pinni suring."
         : 'Telegram не дал боту доступ к геолокации. Разрешите в настройках или передвиньте пин на карте.';
       setShowLocationSettings(true);
     } else if (result.reason === 'denied') {
       msg = lang === 'uz'
-        ? "Joylashuvga ruxsat berilmadi. Telefon sozlamalarida Telegram uchun joylashuvni yoqing yoki xaritada pinni suring."
+        ? "Joylashuvga ruxsat yo'q. Telegram uchun yoqing yoki pinni suring."
         : 'Доступ запрещён. Включите геолокацию для Telegram в настройках телефона или передвиньте пин.';
     } else if (result.reason === 'unsupported') {
       msg = lang === 'uz' ? "Qurilmangiz geolokatsiyani qo'llab-quvvatlamaydi. Xaritada pinni suring." : 'Геолокация не поддерживается. Передвиньте пин на карте.';
     } else {
       msg = lang === 'uz'
-        ? "Joylashuv aniqlanmadi. Telefonda GPS (Joylashuv) yoqilganini tekshiring yoki xaritada pinni suring."
+        ? "Joylashuv aniqlanmadi. GPS yoqilganini tekshiring yoki pinni suring."
         : 'Не удалось определить. Проверьте, включён ли GPS, или передвиньте пин на карте.';
     }
     setGeoErrorMessage(msg);
     hapticNotification('error');
-  };
-
-  // Quick Area Select (Buvayda)
-  const handleSelectDistrict = (item: typeof BUVAYDA_AREAS[0]) => {
-    setStreetAddress(item.street);
-    setGpsCoordinates({ lat: item.lat, lng: item.lng });
-    setGeoSuccessMessage(`${item.name} hududi tanlandi`);
-    setGeoErrorMessage(null);
-    hapticImpact('light');
-
-    if (mapInstanceRef.current && markerRef.current) {
-      mapInstanceRef.current.setView([item.lat, item.lng], 16, { animate: true });
-      markerRef.current.setLatLng([item.lat, item.lng]);
-    }
   };
 
   // Zoom controls
@@ -397,40 +382,38 @@ export const AddressSelectorModal: React.FC = () => {
     }
   };
 
-  // Append landmark chip
-  const handleAddLandmark = (lm: string) => {
-    const clean = lm.replace(/^[^\w\s\u0400-\u04FF]+/, '').trim();
-    if (!landmark) {
-      setLandmark(clean);
-    } else if (!landmark.includes(clean)) {
-      setLandmark(prev => `${prev}, ${clean}`);
-    }
-    hapticImpact('light');
-  };
-
   // Save address logic
   const handleSave = () => {
-    hapticImpact('heavy');
     if (deliveryType === 'delivery') {
-      let fullAddr = streetAddress.trim();
-      if (apartment) fullAddr += `, ${apartment}-xonadon`;
-      if (entrance) fullAddr += `, ${entrance}-podezd`;
-      if (floor) fullAddr += `, ${floor}-qavat`;
-      if (landmark) fullAddr += ` (Mo'ljal: ${landmark.trim()})`;
+      if (!streetAddress.trim()) {
+        setGeoSuccessMessage(null);
+        setGeoErrorMessage(lang === 'uz' ? "Ko'cha va uyni kiriting" : 'Укажите улицу и дом');
+        hapticNotification('error');
+        return;
+      }
+      hapticImpact('heavy');
+      const parts = {
+        address: streetAddress.trim(),
+        apartment: apartment.trim() || undefined,
+        entrance: entrance.trim() || undefined,
+        floor: floor.trim() || undefined,
+        intercom: intercom.trim() || undefined,
+        landmark: landmark.trim() || undefined,
+        courierNote: courierNote.trim() || undefined,
+      };
+      const fullAddr = formatSavedAddress(parts);
 
       if (saveForFuture && fullAddr) {
         addSavedAddress({
           title: addressTag,
-          address: streetAddress.trim(),
-          apartment: apartment || undefined,
-          entrance: entrance || undefined,
-          floor: floor || undefined,
+          ...parts,
           isDefault: true
         });
       }
 
       setSelectedAddress(fullAddr);
     } else {
+      hapticImpact('heavy');
       setSelectedBranch(selectedBranchLocal);
     }
     setIsAddressModalOpen(false);
@@ -443,7 +426,7 @@ export const AddressSelectorModal: React.FC = () => {
         onClick={() => setIsAddressModalOpen(false)}
       />
 
-      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-app-surface text-gray-900 dark:text-app-text rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in slide-in-from-bottom duration-200">
+      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-app-surface text-gray-900 dark:text-app-text rounded-t-3xl sm:rounded-3xl border-t sm:border border-gray-100 dark:border-app-border shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden animate-in slide-in-from-bottom duration-200">
         
         {/* Header */}
         <div className="p-4 border-b border-gray-100 dark:border-app-border flex items-center justify-between bg-white dark:bg-app-surface">
@@ -453,9 +436,8 @@ export const AddressSelectorModal: React.FC = () => {
             </div>
             <div>
               <h3 className="font-black text-base text-gray-900 dark:text-white">
-                {lang === 'uz' ? 'Yetkazish manzilini belgilash' : 'Указать адрес доставки'}
+                {lang === 'uz' ? 'Yetkazish manzili' : 'Адрес доставки'}
               </h3>
-              <p className="text-xs text-gray-500 dark:text-app-muted">Interaktiv xarita va aniq mo'ljal</p>
             </div>
           </div>
           <button
@@ -478,7 +460,7 @@ export const AddressSelectorModal: React.FC = () => {
               }`}
             >
               <Navigation className="w-3.5 h-3.5" />
-              <span>{lang === 'uz' ? 'Yetkazib berish (Kuryer)' : 'Доставка курьером'}</span>
+              <span>{lang === 'uz' ? 'Yetkazish' : 'Доставка'}</span>
             </button>
             <button
               onClick={() => setDeliveryType('pickup')}
@@ -489,23 +471,108 @@ export const AddressSelectorModal: React.FC = () => {
               }`}
             >
               <Building className="w-3.5 h-3.5" />
-              <span>{lang === 'uz' ? 'Olib ketish (Restoran)' : 'Самовывоз'}</span>
+              <span>{lang === 'uz' ? 'Olib ketish' : 'Самовывоз'}</span>
             </button>
           </div>
         </div>
 
         {/* Modal Body */}
-        <div className="overflow-y-auto no-scrollbar p-4 space-y-4 flex-1">
+        <div className="overflow-y-auto overscroll-contain no-scrollbar p-4 space-y-4 flex-1">
           {deliveryType === 'delivery' ? (
             <>
+              {/* Saved Addresses Quick Select */}
+              {!formVisible && (
+                <div className="pt-2 border-t border-gray-100 dark:border-app-border">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
+                    {lang === 'uz' ? 'Saqlangan manzillar' : 'Сохраненные адреса'}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {user.savedAddresses.map((addr) => {
+                      const isCurrent = !!selectedAddress && selectedAddress.includes(addr.address);
+                      const AddrIcon = addr.title === 'Uy' ? Home : (addr.title === 'Ishxona' || addr.title === 'Ish') ? Briefcase : MapPin;
+                      return (
+                        <div
+                          key={addr.id}
+                          onClick={() => {
+                            const full = formatSavedAddress(addr);
+                            setDefaultAddress(addr.id);
+                            setSelectedAddress(full);
+                            setIsAddressModalOpen(false);
+                          }}
+                          className={`p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
+                            isCurrent
+                              ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 text-brand-900 dark:text-brand-300 font-bold'
+                              : 'border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-800 dark:text-app-text hover:bg-gray-100 dark:hover:bg-app-raised'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2 min-w-0">
+                            <div className="w-7 h-7 rounded-lg bg-white dark:bg-app-hover shadow-2xs flex items-center justify-center text-brand-700 dark:text-brand-400 shrink-0">
+                              <AddrIcon className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="truncate">
+                              <p className="text-xs font-bold truncate">
+                                {addr.title === 'Ish' ? 'Ishxona' : addr.title} {addr.isDefault && <span className="text-[9px] text-brand-700 dark:text-brand-400">★</span>}
+                              </p>
+                              <p className="text-xs text-gray-500 dark:text-app-muted truncate">{addr.address}</p>
+                            </div>
+                          </div>
+                          {(
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                deleteSavedAddress(addr.id);
+                              }}
+                              className="p-1 text-gray-400 hover:text-red-500 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {!formVisible && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStreetAddress('');
+                    setLandmark('');
+                    setApartment('');
+                    setEntrance('');
+                    setFloor('');
+                    setIntercom('');
+                    setGeoErrorMessage(null);
+                    setGeoSuccessMessage(null);
+                    setShowNewAddressForm(true);
+                  }}
+                  className="w-full py-3 rounded-2xl border-2 border-dashed border-brand-400 text-brand-700 dark:text-brand-400 font-bold text-xs flex items-center justify-center space-x-1.5 hover:bg-brand-50 dark:hover:bg-brand-950/30 transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{lang === 'uz' ? 'Boshqa manzil tanlash' : 'Выбрать другой адрес'}</span>
+                </button>
+              )}
+
+              {formVisible && user.savedAddresses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewAddressForm(false)}
+                  className="flex items-center space-x-1 text-xs font-bold text-brand-700 dark:text-brand-400"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>{lang === 'uz' ? 'Saqlangan manzillar' : 'Сохранённые адреса'}</span>
+                </button>
+              )}
+
+              {formVisible && (
+                <>
               {/* REAL INTERACTIVE LEAFLET MAP */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-app-muted">
                   <span className="flex items-center space-x-1">
-                    <span>Xaritadan joylashuvni tanlang (Pinni suring yoki bosing)</span>
-                  </span>
-                  <span className="text-xs text-brand-700 dark:text-brand-400 font-bold bg-brand-50 dark:bg-brand-950/50 px-2 py-0.5 rounded-md border border-brand-200 dark:border-brand-800">
-                    Jonli Xarita
+                    <span>{lang === 'uz' ? 'Xaritada belgilang' : 'Отметьте на карте'}</span>
                   </span>
                 </div>
 
@@ -564,12 +631,12 @@ export const AddressSelectorModal: React.FC = () => {
                   {isLocating ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{lang === 'uz' ? 'Sun\'iy yo\'ldosh orqali aniqlanmoqda...' : 'Определяем местоположение...'}</span>
+                      <span>{lang === 'uz' ? 'Aniqlanmoqda...' : 'Определяем...'}</span>
                     </>
                   ) : (
                     <>
                       <Compass className="w-4 h-4" />
-                      <span>{lang === 'uz' ? '📍 Hozirgi joylashuvimni aniqlash (GPS)' : '📍 Определить мое местоположение (GPS)'}</span>
+                      <span>{lang === 'uz' ? '📍 Joylashuvimni aniqlash' : '📍 Определить местоположение'}</span>
                     </>
                   )}
                 </button>
@@ -577,8 +644,8 @@ export const AddressSelectorModal: React.FC = () => {
                 {gpsAccuracy !== null && (
                   <div className="text-[11px] text-gray-600 dark:text-app-muted font-medium px-1">
                     {lang === 'uz'
-                      ? `Aniqlik: ±${gpsAccuracy} m. Pin aniq joyda bo'lmasa, uni uyingiz ustiga suring.`
-                      : `Точность: ±${gpsAccuracy} м. Если пин не точно, передвиньте его на ваш дом.`}
+                      ? `Aniqlik: ±${gpsAccuracy} m. Kerak bo'lsa, pinni suring.`
+                      : `Точность: ±${gpsAccuracy} м. При необходимости передвиньте пин.`}
                   </div>
                 )}
 
@@ -606,25 +673,6 @@ export const AddressSelectorModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Buvayda Areas Quick Selector */}
-              <div>
-                <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-1.5">
-                  {lang === 'uz' ? 'Buvayda tuman qishloqlari va MFY (Tezkor o\'tish)' : 'Села и махалли Бувайдинского района'}
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {BUVAYDA_AREAS.map((dist) => (
-                    <button
-                      key={dist.name}
-                      type="button"
-                      onClick={() => handleSelectDistrict(dist)}
-                      className="px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-800 dark:text-app-text hover:bg-brand-50 hover:border-brand-400 hover:text-brand-700 dark:hover:bg-app-hover"
-                    >
-                      📍 {dist.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* DETAILED ADDRESS INPUTS (HIGH CONTRAST & FULLY EDITABLE) */}
               <div className="space-y-3 pt-1 border-t border-gray-100 dark:border-app-border">
                 
@@ -632,11 +680,8 @@ export const AddressSelectorModal: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-gray-900 dark:text-app-text uppercase tracking-wider">
-                      {lang === 'uz' ? "Ko'cha, uy va mo'ljal (Qo'lda yozish)" : 'Улица, дом и ориентир'}
+                      {lang === 'uz' ? "Ko'cha va uy" : 'Улица и дом'}
                     </label>
-                    <span className="text-xs text-brand-700 dark:text-brand-400 font-extrabold bg-brand-50 dark:bg-brand-950/60 px-2 py-0.5 rounded-full border border-brand-200 dark:border-brand-800">
-                      Erkin tahrirlash ✍️
-                    </span>
                   </div>
                   
                   <div className="relative">
@@ -644,7 +689,7 @@ export const AddressSelectorModal: React.FC = () => {
                       type="text"
                       value={streetAddress}
                       onChange={(e) => setStreetAddress(e.target.value)}
-                      placeholder={lang === 'uz' ? "Masalan: Yangiqo'rg'on shoh ko'chasi, 24-uy (yoki mo'ljal)" : 'Например: Бувайда, ул. Мустакиллик, 24'}
+                      placeholder={lang === 'uz' ? "Masalan: Mustaqillik ko'chasi, 24-uy" : 'Например: ул. Мустакиллик, 24'}
                       className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-app-surface border-2 border-brand-500 dark:border-brand-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                       required
                     />
@@ -667,7 +712,7 @@ export const AddressSelectorModal: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-gray-900 dark:text-app-text uppercase tracking-wider">
-                      {lang === 'uz' ? 'Mo\'ljal (Orientir - Kuryer oson topishi uchun)' : 'Ориентир для курьера'}
+                      {lang === 'uz' ? "Mo'ljal" : 'Ориентир'}
                     </label>
                     <span className="text-xs text-amber-700 dark:text-amber-400 font-extrabold bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
                       Muhim 📍
@@ -678,31 +723,18 @@ export const AddressSelectorModal: React.FC = () => {
                     type="text"
                     value={landmark}
                     onChange={(e) => setLandmark(e.target.value)}
-                    placeholder={lang === 'uz' ? "Masalan: 1-maktab ro'parasi, Buvayda markaziy bozori yonidagi do'kon" : 'Например: напротив школы №1, возле базара Бувайда'}
+                    placeholder={lang === 'uz' ? "Masalan: 1-maktab ro'parasi" : 'Например: напротив школы №1'}
                     className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-app-surface border-2 border-amber-500 dark:border-amber-500/80 text-xs font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-amber-600 focus:ring-2 focus:ring-amber-400/20 shadow-xs"
                   />
 
-                  {/* Quick Landmark Chips */}
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {QUICK_LANDMARKS.map((lm) => (
-                      <button
-                        key={lm}
-                        type="button"
-                        onClick={() => handleAddLandmark(lm)}
-                        className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
-                      >
-                        {lm}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 {/* 3. Sub-inputs: Flat, Entrance, Floor, Intercom */}
                 <div>
                   <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-1">
-                    Xonadon, Yo'lak, Qavat va Domofon
+                    Xonadon, podezd, qavat, domofon
                   </label>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-2">
                     <div>
                       <input
                         type="text"
@@ -711,7 +743,6 @@ export const AddressSelectorModal: React.FC = () => {
                         placeholder="Xonadon"
                         className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Xonadon</span>
                     </div>
 
                     <div>
@@ -722,7 +753,6 @@ export const AddressSelectorModal: React.FC = () => {
                         placeholder="Podezd"
                         className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Podezd</span>
                     </div>
 
                     <div>
@@ -733,7 +763,6 @@ export const AddressSelectorModal: React.FC = () => {
                         placeholder="Qavat"
                         className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Qavat</span>
                     </div>
 
                     <div>
@@ -744,7 +773,6 @@ export const AddressSelectorModal: React.FC = () => {
                         placeholder="Domofon"
                         className="w-full px-2.5 py-2.5 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-bold text-gray-900 dark:text-white text-center focus:outline-hidden focus:border-brand-500 shadow-2xs"
                       />
-                      <span className="block text-[9px] text-gray-500 dark:text-app-muted text-center mt-0.5 font-semibold">Domofon</span>
                     </div>
                   </div>
                 </div>
@@ -758,7 +786,7 @@ export const AddressSelectorModal: React.FC = () => {
                     type="text"
                     value={courierNote}
                     onChange={(e) => setCourierNote(e.target.value)}
-                    placeholder={lang === 'uz' ? "Masalan: Eshik qo'ng'irog'i buzilgan, yetib kelgach telefon qiling" : 'Например: звонок не работает, позвоните'}
+                    placeholder={lang === 'uz' ? "Masalan: kelganda qo'ng'iroq qiling" : 'Например: позвоните по приезде'}
                     className="w-full px-3 py-2 rounded-xl bg-white dark:bg-app-surface border border-gray-300 dark:border-app-border text-xs font-semibold text-gray-900 dark:text-white focus:outline-hidden focus:border-brand-500 shadow-2xs"
                   />
                 </div>
@@ -766,7 +794,7 @@ export const AddressSelectorModal: React.FC = () => {
                 {/* Address Label & Save Toggle */}
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center space-x-1.5">
-                    {(['Uy', 'Ish', 'Boshqa'] as const).map(tag => (
+                    {(['Uy', 'Ishxona', 'Boshqa'] as const).map(tag => (
                       <button
                         key={tag}
                         type="button"
@@ -777,7 +805,7 @@ export const AddressSelectorModal: React.FC = () => {
                             : 'bg-gray-100 dark:bg-app-raised text-gray-600 dark:text-app-muted'
                         }`}
                       >
-                        {tag === 'Uy' ? '🏠 Uy' : tag === 'Ish' ? '💼 Ish' : '📍 Boshqa'}
+                        {tag === 'Uy' ? '🏠 Uy' : tag === 'Ishxona' ? '💼 Ishxona' : '📍 Boshqa'}
                       </button>
                     ))}
                   </div>
@@ -797,56 +825,7 @@ export const AddressSelectorModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Saved Addresses Quick Select */}
-              {user.savedAddresses && user.savedAddresses.length > 0 && (
-                <div className="pt-2 border-t border-gray-100 dark:border-app-border">
-                  <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
-                    {lang === 'uz' ? 'Saqlangan manzillar' : 'Сохраненные адреса'}
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {user.savedAddresses.map((addr) => {
-                      const isCurrent = streetAddress.includes(addr.address) || streetAddress === addr.address;
-                      return (
-                        <div
-                          key={addr.id}
-                          onClick={() => {
-                            setStreetAddress(addr.address);
-                            setDefaultAddress(addr.id);
-                          }}
-                          className={`p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
-                            isCurrent
-                              ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 text-brand-900 dark:text-brand-300 font-bold'
-                              : 'border-gray-200 dark:border-app-border bg-gray-50 dark:bg-app-raised/80 text-gray-800 dark:text-app-text hover:bg-gray-100 dark:hover:bg-app-raised'
-                          }`}
-                        >
-                          <div className="flex items-center space-x-2 min-w-0">
-                            <div className="w-7 h-7 rounded-lg bg-white dark:bg-app-hover shadow-2xs flex items-center justify-center text-brand-700 dark:text-brand-400 shrink-0">
-                              {addr.title === 'Uy' ? <Home className="w-3.5 h-3.5" /> : <Building className="w-3.5 h-3.5" />}
-                            </div>
-                            <div className="truncate">
-                              <p className="text-xs font-bold truncate">
-                                {addr.title} {addr.isDefault && <span className="text-[9px] text-brand-700 dark:text-brand-400">★</span>}
-                              </p>
-                              <p className="text-xs text-gray-500 dark:text-app-muted truncate">{addr.address}</p>
-                            </div>
-                          </div>
-                          {user.savedAddresses.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                deleteSavedAddress(addr.id);
-                              }}
-                              className="p-1 text-gray-400 hover:text-red-500 shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                </>
               )}
             </>
           ) : (
@@ -854,7 +833,7 @@ export const AddressSelectorModal: React.FC = () => {
               {/* Pickup Branch List */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-app-muted uppercase tracking-wider mb-2">
-                  {lang === 'uz' ? 'Olib ketish uchun filialni tanlang' : 'Выберите филиал для самовывоза'}
+                  {lang === 'uz' ? 'Restoranni tanlang' : 'Выберите ресторан'}
                 </label>
                 <div className="space-y-2.5">
                   {branches.map((b) => {
@@ -916,6 +895,7 @@ export const AddressSelectorModal: React.FC = () => {
           >
             {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
           </button>
+          {(deliveryType !== 'delivery' || formVisible) && (
           <button
             type="button"
             onClick={handleSave}
@@ -924,6 +904,7 @@ export const AddressSelectorModal: React.FC = () => {
             <CheckCircle2 className="w-4 h-4" />
             <span>{lang === 'uz' ? 'Manzilni tasdiqlash' : 'Подтвердить адрес'}</span>
           </button>
+          )}
         </div>
 
       </div>

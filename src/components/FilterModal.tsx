@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Truck, MapPin, TrendingUp, Star, Check, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { FilterSortBy } from '../types';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export const FilterModal: React.FC = () => {
   const {
@@ -12,6 +13,8 @@ export const FilterModal: React.FC = () => {
     setAdvancedFilter,
     lang
   } = useApp();
+
+  useBodyScrollLock(isFilterModalOpen);
 
   if (!isFilterModalOpen) return null;
 
@@ -68,7 +71,7 @@ export const FilterModal: React.FC = () => {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-5 no-scrollbar">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-5 no-scrollbar">
           {/* Categories Multi-Select Grid (UberEatsClone 2x4 icon tiles) */}
           <div>
             <div className="flex items-center justify-between mb-2.5">

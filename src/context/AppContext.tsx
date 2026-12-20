@@ -25,6 +25,7 @@ import {
 import { BRANCHES } from '../data/branches';
 import { useTelegram } from '../hooks/useTelegram';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
+import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
 
 // One-time cleanup of demo data that older versions stored for every user (fake cards,
 // addresses, favourites, cached demo settings/promos/logs). Runs once per device.
@@ -342,7 +343,7 @@ interface AppContextType {
   setIsOnboardingOpen: (open: boolean) => void;
 
 
-  addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; isDefault?: boolean }) => void;
+  addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean }) => void;
   deleteSavedAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
 
@@ -608,6 +609,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       const headers: Record<string, string> = {};
+      if (!getStaffToken()) {
+        const ut = localStorage.getItem('jangoo_user_token');
+        if (ut) headers['Authorization'] = `Bearer ${ut}`;
+      }
       if (lastOrdersEtag) headers['If-None-Match'] = lastOrdersEtag;
 
       fetch(url, { headers })
@@ -1018,7 +1023,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     try {
       const list = JSON.parse(localStorage.getItem('jangoo_saved_addresses') || '[]');
       const def = Array.isArray(list) ? list.find((a: any) => a?.isDefault) || list[0] : null;
-      return typeof def?.address === 'string' ? def.address : '';
+      return typeof def?.address === 'string' ? formatSavedAddress(def) : '';
     } catch {
       return '';
     }
@@ -1111,20 +1116,27 @@ const INITIAL_LOGS: AuditLog[] = [];
     try { localStorage.setItem('jangoo_saved_addresses', JSON.stringify(user.savedAddresses)); } catch {}
   }, [user.savedAddresses]);
 
-  const addSavedAddress = (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; isDefault?: boolean }) => {
+  const addSavedAddress = (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean }) => {
     hapticImpact('medium');
     const newId = `addr_${Date.now()}`;
     setUser(prev => {
-      const updated = addr.isDefault
+      const existing = prev.savedAddresses.find(a => a.address === addr.address && a.title === addr.title);
+      const base = addr.isDefault
         ? prev.savedAddresses.map(a => ({ ...a, isDefault: false }))
         : prev.savedAddresses;
+      if (existing) {
+        return {
+          ...prev,
+          savedAddresses: base.map(a => (a.id === existing.id ? { ...a, ...addr, id: existing.id } : a))
+        };
+      }
       return {
         ...prev,
-        savedAddresses: [...updated, { ...addr, id: newId }]
+        savedAddresses: [...base, { ...addr, id: newId }]
       };
     });
     if (addr.isDefault) {
-      setSelectedAddress(addr.address);
+      setSelectedAddress(formatSavedAddress(addr));
     }
   };
 
@@ -1143,7 +1155,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       savedAddresses: prev.savedAddresses.map(a => ({ ...a, isDefault: a.id === id }))
     }));
     const target = user.savedAddresses.find(a => a.id === id);
-    if (target) setSelectedAddress(target.address);
+    if (target) setSelectedAddress(formatSavedAddress(target));
   };
 
   // Customer Authentication & Session State
@@ -1175,8 +1187,22 @@ const INITIAL_LOGS: AuditLog[] = [];
       fetch('/api/auth/me', {
         headers: { 'Authorization': `Bearer ${currentUserToken}` }
       })
-        .then(r => r.json())
+        .then(async r => {
+          if (r.status === 401) return { unauthorized: true as const };
+          // 5xx / 429 / other failures: keep the session as is
+          if (!r.ok) return null;
+          return r.json();
+        })
         .then(data => {
+          if (!data) return;
+          if ('unauthorized' in data) {
+            // Token expired or invalid: back to guest (no phone, no coins)
+            try { localStorage.removeItem('jangoo_user_token'); } catch {}
+            setCurrentUserToken(null);
+            setIsUserAuthenticated(false);
+            setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+            return;
+          }
           if (data && data.success && data.user) {
             setUser(prev => ({
               ...prev,
@@ -1185,17 +1211,52 @@ const INITIAL_LOGS: AuditLog[] = [];
               coins: data.user.coins ?? prev.coins,
             }));
             setIsUserAuthenticated(true);
-          } else {
-            // Token expired or invalid: back to guest (no phone, no coins)
-            localStorage.removeItem('jangoo_user_token');
-            setCurrentUserToken(null);
-            setIsUserAuthenticated(false);
-            setUser(prev => ({ ...prev, phone: '', coins: 0 }));
           }
         })
         .catch(() => {});
     }
   }, [currentUserToken]);
+
+  // Store a freshly issued customer session (OTP or Telegram silent login)
+  const applyUserSession = (receivedUser: { token: string; phone?: string; name?: string; coins?: number }) => {
+    setCurrentUserToken(receivedUser.token);
+    setIsUserAuthenticated(true);
+    try {
+      localStorage.setItem('jangoo_user_token', receivedUser.token);
+      sessionStorage.removeItem('jangoo_logged_out');
+    } catch {}
+    setUser(prev => ({
+      ...prev,
+      phone: receivedUser.phone || prev.phone,
+      firstName: receivedUser.name || prev.firstName,
+      coins: receivedUser.coins ?? prev.coins,
+    }));
+  };
+
+  // Silent login for Telegram Mini App users who already linked their account
+  useEffect(() => {
+    let initData = '';
+    try {
+      initData = window.Telegram?.WebApp?.initData || '';
+      if (currentUserToken || !initData || sessionStorage.getItem('jangoo_logged_out')) return;
+    } catch {
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/auth/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ initData }),
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (cancelled || !data || !data.success || !data.user?.token) return;
+        applyUserSession(data.user);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auth Operations
   const sendOtp = async (phone: string): Promise<{ success: boolean; demoCode?: string; sentViaTelegram?: boolean; error?: string }> => {
@@ -1227,7 +1288,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         body: JSON.stringify({
           phone,
           code,
-          name: name || user.firstName
+          name: name || user.firstName,
+          ...(window.Telegram?.WebApp?.initData ? { initData: window.Telegram.WebApp.initData } : {}),
         }),
       });
       const data = await res.json();
@@ -1236,18 +1298,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       }
 
       const receivedUser = data.user;
-      setCurrentUserToken(receivedUser.token);
-      setIsUserAuthenticated(true);
-      try {
-        localStorage.setItem('jangoo_user_token', receivedUser.token);
-      } catch {}
-
-      setUser(prev => ({
-        ...prev,
-        phone: receivedUser.phone,
-        firstName: receivedUser.name || prev.firstName,
-        coins: receivedUser.coins ?? prev.coins,
-      }));
+      applyUserSession(receivedUser);
 
       hapticImpact('heavy');
       return { success: true, user: receivedUser };
@@ -1266,6 +1317,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     }
     try {
       localStorage.removeItem('jangoo_user_token');
+      sessionStorage.setItem('jangoo_logged_out', '1');
     } catch {}
     setCurrentUserToken(null);
     setIsUserAuthenticated(false);
@@ -2024,11 +2076,16 @@ const INITIAL_LOGS: AuditLog[] = [];
         note: combinedNote || undefined
       };
 
+      // Send the customer token explicitly so a stale staff token can't be attached by the interceptor
+      const sentUserToken = currentUserToken || (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+      const orderHeaders: Record<string, string> = { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key };
+      if (sentUserToken) orderHeaders['Authorization'] = `Bearer ${sentUserToken}`;
+
       let res: Response;
       try {
         res = await fetch('/api/orders', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+          headers: orderHeaders,
           body: JSON.stringify({ ...draft, clientRequestId: attempt.key, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
         });
       } catch {
@@ -2038,9 +2095,12 @@ const INITIAL_LOGS: AuditLog[] = [];
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok || !data.order) {
         if (res.status === 401) {
-          try { localStorage.removeItem('jangoo_user_token'); } catch {}
-          setCurrentUserToken(null);
-          setIsUserAuthenticated(false);
+          // Only drop the session if the customer token was the one that was rejected
+          if (sentUserToken) {
+            try { localStorage.removeItem('jangoo_user_token'); } catch {}
+            setCurrentUserToken(null);
+            setIsUserAuthenticated(false);
+          }
           setIsAuthModalOpen(true);
           return { ok: false, error: lang === 'uz' ? "Sessiya muddati tugadi. Iltimos, qayta kiring." : 'Сессия истекла. Войдите снова.' };
         }
@@ -2048,6 +2108,9 @@ const INITIAL_LOGS: AuditLog[] = [];
       }
 
       const saved: Order = { ...draft, ...data.order, id: data.orderId || data.order.id };
+      if (Number.isFinite(Number(saved.total)) && Number(saved.total) !== finalTotal) {
+        showAppAlert(lang === 'uz' ? `Buyurtma summasi yangilandi: ${formatSum(saved.total)} so'm` : `Сумма заказа обновлена: ${formatSum(saved.total)} сум`);
+      }
       setOrders(prev => [saved, ...prev.filter(o => o.id !== saved.id)]);
       if (typeof data.coins === 'number') {
         setUser(prev => ({ ...prev, coins: data.coins }));

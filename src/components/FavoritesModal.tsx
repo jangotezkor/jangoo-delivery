@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Heart, Star, Clock, MapPin, ShoppingBag, Building } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export const FavoritesModal: React.FC = () => {
   const {
@@ -19,6 +20,8 @@ export const FavoritesModal: React.FC = () => {
   } = useApp();
 
   const [subTab, setSubTab] = useState<'dishes' | 'branches'>('dishes');
+
+  useBodyScrollLock(isFavoritesOpen);
 
   if (!isFavoritesOpen) return null;
 
@@ -67,13 +70,13 @@ export const FavoritesModal: React.FC = () => {
                 : 'text-gray-500 dark:text-app-muted'
             }`}
           >
-            🏪 {lang === 'uz' ? `Filiallar (${favBranches.length})` : `Филиалы (${favBranches.length})`}
+            🏪 {lang === 'uz' ? `Restoranlar (${favBranches.length})` : `Рестораны (${favBranches.length})`}
           </button>
         </div>
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 no-scrollbar">
         {subTab === 'dishes' ? (
           favProducts.length === 0 ? (
             <div className="py-16 text-center space-y-2">
@@ -151,7 +154,7 @@ export const FavoritesModal: React.FC = () => {
                 🏪
               </div>
               <p className="text-sm font-bold">
-                {lang === 'uz' ? "Sevimli filiallar yo'q" : 'Нет избранных филиалов'}
+                {lang === 'uz' ? "Sevimli restoranlar yo'q" : 'Нет избранных ресторанов'}
               </p>
             </div>
           ) : (

@@ -297,10 +297,10 @@ export const ProfileTab: React.FC = () => {
             </div>
             <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-gray-900 dark:text-white">
-                {lang === 'uz' ? "Sevimli taomlar va filiallar" : "Избранные блюда и филиалы"}
+                {lang === 'uz' ? "Sevimli taomlar va restoranlar" : "Избранные блюда и рестораны"}
               </p>
               <p className="text-xs text-gray-500 dark:text-app-muted">
-                {uz ? `${favProductsCount} ta taom • ${favBranchesCount} ta filial` : `Блюд: ${favProductsCount} • Филиалов: ${favBranchesCount}`}
+                {uz ? `${favProductsCount} ta taom • ${favBranchesCount} ta restoran` : `Блюд: ${favProductsCount} • Ресторанов: ${favBranchesCount}`}
               </p>
             </div>
           </div>
@@ -515,8 +515,8 @@ export const ProfileTab: React.FC = () => {
             {payMethods.length === 1 && (
               <p className="text-xs text-gray-500 dark:text-app-muted">
                 {uz
-                  ? "Hozircha to'lov naqd pulda: kuryerga yoki filialda. Onlayn to'lov (Click, Payme) tez orada qo'shiladi."
-                  : 'Пока оплата наличными: курьеру или в филиале. Онлайн-оплата (Click, Payme) скоро появится.'}
+                  ? "Hozircha faqat naqd to'lov. Click va Payme tez orada."
+                  : 'Пока только наличными. Click и Payme скоро.'}
               </p>
             )}
           </div>

@@ -73,8 +73,8 @@ export const OrdersTab: React.FC = () => {
           labelRu: 'Готов',
           step: 3,
           color: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800',
-          descUz: 'Buyurtmangiz tayyor. Tez orada kuryerga topshiriladi (yoki filialdan olib ketishingiz mumkin).',
-          descRu: 'Заказ готов. Скоро его передадут курьеру (или заберите его в филиале).',
+          descUz: 'Buyurtmangiz tayyor. Tez orada kuryerga topshiriladi (yoki restorandan olib keting).',
+          descRu: 'Заказ готов. Скоро его передадут курьеру (или заберите его в ресторане).',
           icon: PackageCheck,
         };
       case 'delivering':
@@ -398,7 +398,7 @@ export const OrdersTab: React.FC = () => {
                         className="py-2 px-1 rounded-xl bg-white dark:bg-app-raised border border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-300 text-xs font-bold flex items-center justify-center space-x-1 hover:bg-brand-50 transition-colors shadow-2xs truncate"
                       >
                         <Phone className="w-3 h-3 text-brand-700 dark:text-brand-400 shrink-0" />
-                        <span className="truncate">{lang === 'uz' ? 'Filial' : 'Филиал'}</span>
+                        <span className="truncate">{lang === 'uz' ? 'Restoran' : 'Ресторан'}</span>
                       </a>
 
                       {order.courierPhone && (

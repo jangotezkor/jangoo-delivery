@@ -46,3 +46,25 @@ export function showAppAlert(message: string): void {
   } catch {}
   window.alert(message);
 }
+
+export interface SavedAddressParts {
+  address: string;
+  apartment?: string;
+  entrance?: string;
+  floor?: string;
+  intercom?: string;
+  landmark?: string;
+  courierNote?: string;
+}
+
+/** Full one-line delivery address from a saved address (same format the address form builds). */
+export function formatSavedAddress(a: SavedAddressParts): string {
+  let full = String(a.address || '').trim();
+  if (a.apartment) full += `, ${a.apartment}-xonadon`;
+  if (a.entrance) full += `, ${a.entrance}-podezd`;
+  if (a.floor) full += `, ${a.floor}-qavat`;
+  if (a.intercom?.trim()) full += `, domofon ${a.intercom.trim()}`;
+  if (a.landmark?.trim()) full += ` (Mo'ljal: ${a.landmark.trim()})`;
+  if (a.courierNote?.trim()) full += ` | ${a.courierNote.trim()}`;
+  return full;
+}

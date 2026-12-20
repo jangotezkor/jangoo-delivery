@@ -233,7 +233,7 @@ async function branchesText(env: Env, s: SupportInfo, estimatedMinutes = 30): Pr
         `🏢 <b>${escapeHtml(b.name)}</b>\n${escapeHtml(b.address || '')}\n⏱ ${escapeHtml(b.hours || s.hours)} · 📞 ${escapeHtml(b.phone || s.phone)}`,
     )
     .join('\n\n');
-  return `📍 <b>JanGO filiallari</b>\n\n${list || escapeHtml(s.phone)}\n\n<i>Buvayda tumani bo'ylab ~${estimatedMinutes} daqiqada yetkazamiz.</i> 🛵`;
+  return `📍 <b>JanGO restoranlari</b>\n\n${list || escapeHtml(s.phone)}\n\n<i>Buvayda tumani bo'ylab ~${estimatedMinutes} daqiqada yetkazamiz.</i> 🛵`;
 }
 
 /** Customer reply keyboard. The share-phone button is shown only until the account is linked. */
@@ -281,7 +281,7 @@ async function syncBotProfiles(env: Env): Promise<void> {
         { command: 'start', description: 'Boshlash / menyu' },
         { command: 'menu', description: 'Menyuni ochish' },
         { command: 'status', description: 'Buyurtmam holati' },
-        { command: 'aloqa', description: 'Aloqa va filiallar' },
+        { command: 'aloqa', description: 'Aloqa va restoranlar' },
         { command: 'yordam', description: 'Yordam' },
       ] }),
       tgCall(st, 'setMyName', { name: 'JanGO Xodimlar' }),
@@ -389,7 +389,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
           `✅ <b>Buyurtmangiz qabul qilindi!</b>\n\n` +
           `🆔 <b>Buyurtma:</b> #${escapeHtml(received.orderId)}\n` +
           `💵 <b>Jami to'lov:</b> ${formatSum(Number(received.total || 0))} so'm\n` +
-          `🛵 <b>Yetkazish:</b> ${received.deliveryType === 'delivery' ? 'Kuryer orqali' : 'Filialdan olib ketish'}\n` +
+          `🛵 <b>Yetkazish:</b> ${received.deliveryType === 'delivery' ? 'Kuryer orqali' : 'Restorandan olib ketish'}\n` +
           `💳 <b>To'lov turi:</b> ${escapeHtml(String(received.payment || '').toUpperCase())}\n\n` +
           `<i>Buyurtmangiz oshxonaga yuborildi va tayyorlanmoqda!</i> 😋`;
         await deliverTelegram(env, 'customer', chatId, receipt, {
@@ -442,7 +442,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     if (text.startsWith('/aloqa') || text.startsWith('/contact') || text.startsWith('/filiallar')) {
       const support = await loadSupport(env);
       await deliverTelegram(env, 'customer', chatId, contactText(support), {
-        inline_keyboard: [...supportRow(support), [{ text: '📍 Filiallar', callback_data: 'cb_branches' }]],
+        inline_keyboard: [...supportRow(support), [{ text: '📍 Restoranlar', callback_data: 'cb_branches' }]],
       });
       return new Response('OK');
     }
@@ -453,7 +453,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         `/start – Bosh menyu\n` +
         `/menu – Taomlar menyusi\n` +
         `/status – Oxirgi buyurtma holati\n` +
-        `/aloqa – Aloqa va filiallar\n` +
+        `/aloqa – Aloqa va restoranlar\n` +
         `/yordam – Yordam\n\n` +
         `Buyurtma uchun pastdagi <b>"🍔 Buyurtma berish"</b> tugmasini bosing.`;
       await deliverTelegram(env, 'customer', chatId, helpMsg, mainReplyKeyboard);

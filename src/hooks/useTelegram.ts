@@ -7,6 +7,9 @@ declare global {
         ready: () => void;
         expand: () => void;
         close: () => void;
+        initData?: string;
+        disableVerticalSwipes?: () => void;
+        isVersionAtLeast?: (v: string) => boolean;
         MainButton: {
           text: string;
           color: string;
@@ -90,6 +93,7 @@ export function useTelegram() {
         tg.expand();
         // Enable closing confirmation to avoid accidental close when placing order
         if (supports(tg, '6.2')) (tg as any).enableClosingConfirmation?.();
+        if (supports(tg, '7.7')) tg.disableVerticalSwipes?.();
 
         // Apply native Telegram Theme CSS variables if provided
         const params = tg.themeParams;

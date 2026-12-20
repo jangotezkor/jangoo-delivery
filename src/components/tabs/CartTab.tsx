@@ -14,7 +14,6 @@ import {
   Sparkles,
   Zap,
   Truck,
-  Heart,
   Utensils,
   ShieldCheck,
   Coins,
@@ -47,7 +46,6 @@ export const CartTab: React.FC = () => {
     appliedPromo,
     applyPromoCode,
     removePromoCode,
-    promoCodes,
     deliveryType,
     setDeliveryType,
     selectedAddress,
@@ -79,13 +77,11 @@ export const CartTab: React.FC = () => {
   const [orderComment, setOrderComment] = useState('');
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
 
-  const [courierTip, setCourierTip] = useState<number>(0);
   const [useCoins, setUseCoins] = useState<boolean>(false);
   const [cutleryNeeded, setCutleryNeeded] = useState<boolean>(true);
   const [leaveAtDoor, setLeaveAtDoor] = useState<boolean>(false);
 
   const isPickup = deliveryType === 'pickup';
-  const effectiveTip = isPickup ? 0 : courierTip;
 
   // Only payment methods the server reports as configured (cash always works)
   const available = appSettings.availablePaymentMethods && appSettings.availablePaymentMethods.length > 0
@@ -110,7 +106,7 @@ export const CartTab: React.FC = () => {
   const maxCoinsDiscount = canUseCoins ? Math.min(user.coins || 0, 10000, Math.floor(cartSubtotal * 0.3)) : 0;
   const coinsDiscount = useCoins ? maxCoinsDiscount : 0;
 
-  const adjustedTotal = Math.max(0, cartTotal - coinsDiscount + effectiveTip);
+  const adjustedTotal = Math.max(0, cartTotal - coinsDiscount);
   const cashbackPercent = appSettings.cashbackPercent ?? 5;
   const expectedCashback = cashbackFor(cartSubtotal, discountAmount + coinsDiscount, cashbackPercent);
 
@@ -160,7 +156,6 @@ export const CartTab: React.FC = () => {
     let fullComment = orderComment.trim();
     if (!isPickup && leaveAtDoor) fullComment += (fullComment ? ' | ' : '') + 'Eshik oldida qoldiring (aloqasiz)';
     if (!cutleryNeeded) fullComment += (fullComment ? ' | ' : '') + 'Asbob-anjomlar kerak emas';
-    if (effectiveTip > 0) fullComment += (fullComment ? ' | ' : '') + `Choypuli: ${formatSum(effectiveTip)} so'm`;
     if (useCoins && coinsDiscount > 0) fullComment += (fullComment ? ' | ' : '') + `J-Coins ishlatildi: -${formatSum(coinsDiscount)} so'm`;
 
     try {
@@ -173,7 +168,6 @@ export const CartTab: React.FC = () => {
         return;
       }
       setUseCoins(false);
-      setCourierTip(0);
       setOrderComment('');
       if (selectedPayment === 'cash') {
         setLastCreatedOrder(result.order);
@@ -187,7 +181,7 @@ export const CartTab: React.FC = () => {
     }
   }, [
     isPlacingOrder, hapticImpact, hapticNotification, isUserAuthenticated, setIsAuthModalOpen, isPickup, selectedAddress, uz,
-    setIsAddressModalOpen, appSettings.minOrderAmount, cartSubtotal, tg, orderComment, leaveAtDoor, cutleryNeeded, effectiveTip,
+    setIsAddressModalOpen, appSettings.minOrderAmount, cartSubtotal, tg, orderComment, leaveAtDoor, cutleryNeeded,
     useCoins, coinsDiscount, createOrder, selectedPayment, adjustedTotal, setActiveOrderForPayment, setIsPaymentModalOpen
   ]);
 
@@ -251,7 +245,7 @@ export const CartTab: React.FC = () => {
   }
 
   return (
-    <div className="pb-36 p-4 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
+    <div className="pb-[calc(11rem+env(safe-area-inset-bottom))] p-4 space-y-4 bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text min-h-screen transition-colors">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-gray-900 dark:text-white">
           {uz ? 'Savat' : 'Корзина'}
@@ -279,7 +273,7 @@ export const CartTab: React.FC = () => {
                   </span>
                 ) : uz ? (
                   <span>
-                    Yetkazish bepul bo'lishi uchun yana <span className="text-brand-700 dark:text-brand-400 font-black">{formatSum(diffToFree)} so'm</span> qo'shing
+                    Bepul yetkazishgacha yana <span className="text-brand-700 dark:text-brand-400 font-black">{formatSum(diffToFree)} so'm</span>
                   </span>
                 ) : (
                   <span>
@@ -474,21 +468,6 @@ export const CartTab: React.FC = () => {
                 {uz ? "Qo'llash" : 'Применить'}
               </button>
             </div>
-
-            {promoCodes && promoCodes.filter(p => p.isActive).length > 0 && (
-              <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar pt-1">
-                <span className="text-xs text-gray-400 dark:text-gray-400 shrink-0">{uz ? 'Ommabop:' : 'Популярные:'}</span>
-                {promoCodes.filter(p => p.isActive).slice(0, 3).map(p => (
-                  <button
-                    key={p.id}
-                    onClick={() => { setPromoInput(p.code); handleApplyPromo(p.code); }}
-                    className="px-2 py-0.5 rounded-lg bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-400 border border-brand-200 dark:border-brand-800 text-xs font-bold shrink-0 hover:bg-brand-100 dark:hover:bg-brand-900/60"
-                  >
-                    🏷️ {p.code} ({p.discountType === 'percentage' ? `${p.discountValue}%` : `${formatSum(p.discountValue)} ${som}`})
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         )}
         {promoError && !appliedPromo && (
@@ -583,7 +562,7 @@ export const CartTab: React.FC = () => {
         <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-app-raised/80 border border-gray-100 dark:border-app-border text-xs font-semibold text-gray-800 dark:text-app-text">
           {selectedPayment === 'cash'
             ? (isPickup
-              ? (uz ? '💵 Naqd pul: filialda olishda' : '💵 Наличные: при получении в филиале')
+              ? (uz ? '💵 Naqd pul: restoranda' : '💵 Наличные: в ресторане')
               : (uz ? '💵 Naqd pul: kuryer taomni topshirganda' : '💵 Наличные: курьеру при получении'))
             : (uz ? paymentOptions.find(p => p.id === selectedPayment)?.hintUz : paymentOptions.find(p => p.id === selectedPayment)?.hintRu)}
           {paymentOptions.length === 1 && (
@@ -611,7 +590,7 @@ export const CartTab: React.FC = () => {
                 </div>
                 <div className="text-xs text-gray-500 dark:text-app-muted">
                   {uz
-                    ? `Bu buyurtmada ${formatSum(maxCoinsDiscount)} so'mgacha (taomlar summasining 30%)`
+                    ? `${formatSum(maxCoinsDiscount)} so'mgacha (30%)`
                     : `В этом заказе до ${formatSum(maxCoinsDiscount)} сум (30% стоимости блюд)`}
                 </div>
               </div>
@@ -637,50 +616,13 @@ export const CartTab: React.FC = () => {
         </div>
       )}
 
-      {/* Courier tip (delivery only) */}
-      {!isPickup && (
-        <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-2.5 transition-colors">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-800 dark:text-white">
-              <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
-              <span>{uz ? 'Kuryerga choypuli (ixtiyoriy)' : 'Чаевые курьеру (по желанию)'}</span>
-            </div>
-            {courierTip > 0 && (
-              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                +{formatSum(courierTip)} {som}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-gray-500 dark:text-app-muted leading-tight">
-            {uz ? "Choypuli to'liq kuryerga beriladi" : 'Чаевые полностью получает курьер'}
-          </p>
-          <div className="grid grid-cols-5 gap-1.5">
-            {[0, 3000, 5000, 10000, 15000].map(tip => (
-              <button
-                key={tip}
-                type="button"
-                onClick={() => setCourierTip(tip)}
-                className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                  courierTip === tip
-                    ? 'bg-rose-500 text-white shadow-xs font-black ring-2 ring-rose-400/40'
-                    : 'bg-gray-50 dark:bg-app-raised text-gray-700 dark:text-app-muted border border-gray-200/80 dark:border-app-border hover:bg-gray-100'
-                }`}
-              >
-                {tip === 0 ? (uz ? "Yo'q" : 'Нет') : `${tip / 1000}k`}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Preferences */}
       <div className="bg-white dark:bg-app-surface p-3.5 rounded-2xl border border-gray-100 dark:border-app-border shadow-xs space-y-3 transition-colors">
         <label className="flex items-center justify-between cursor-pointer">
           <div className="flex items-center space-x-2">
             <Utensils className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div>
-              <p className="text-xs font-bold text-gray-900 dark:text-white">{uz ? 'Bir martalik idishlar va salfetka' : 'Приборы и салфетки'}</p>
-              <p className="text-xs text-gray-400 dark:text-gray-400">{uz ? "Vilka, qoshiq va salfetka qo'shish" : 'Добавить вилку, ложку и салфетки'}</p>
+              <p className="text-xs font-bold text-gray-900 dark:text-white">{uz ? 'Vilka-qoshiq va salfetka' : 'Приборы и салфетки'}</p>
             </div>
           </div>
           <input
@@ -697,7 +639,6 @@ export const CartTab: React.FC = () => {
               <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <div>
                 <p className="text-xs font-bold text-gray-900 dark:text-white">{uz ? 'Eshik oldida qoldirish' : 'Оставить у двери'}</p>
-                <p className="text-xs text-gray-400 dark:text-gray-400">{uz ? "Qo'ng'iroq qilmasdan eshik oldiga qo'yish" : 'Оставить у двери без звонка'}</p>
               </div>
             </div>
             <input
@@ -755,13 +696,6 @@ export const CartTab: React.FC = () => {
           </div>
         )}
 
-        {effectiveTip > 0 && (
-          <div className="flex items-center justify-between text-rose-500 font-bold">
-            <span>{uz ? 'Kuryerga choypuli:' : 'Чаевые курьеру:'}</span>
-            <span>+{formatSum(effectiveTip)} {som}</span>
-          </div>
-        )}
-
         <div className="pt-2 border-t border-gray-100 dark:border-app-border flex items-center justify-between text-sm font-bold text-gray-900 dark:text-white">
           <span>{uz ? "Jami to'lov:" : 'Итого к оплате:'}</span>
           <span className="text-brand-700 dark:text-brand-400 text-base">{formatSum(adjustedTotal)} {som}</span>
@@ -772,7 +706,7 @@ export const CartTab: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
             <span>
               {uz
-                ? `+${formatSum(expectedCashback)} J-Coins keshbek (${cashbackPercent}%) buyurtma yetkazilgach`
+                ? `+${formatSum(expectedCashback)} J-Coins keshbek (${cashbackPercent}%)`
                 : `+${formatSum(expectedCashback)} J-Coins кэшбэк (${cashbackPercent}%) после доставки`}
             </span>
           </div>
@@ -781,7 +715,7 @@ export const CartTab: React.FC = () => {
 
       {/* Browser checkout button (inside Telegram the native MainButton is used) */}
       {!usesMainButton && (
-        <div className="fixed bottom-[calc(3.625rem+env(safe-area-inset-bottom))] left-0 right-0 z-20 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
+        <div style={{ bottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + 0.5rem)' }} className="fixed left-0 right-0 z-30 px-4 max-w-lg mx-auto bg-white/95 dark:bg-app-surface/95 backdrop-blur-md py-2.5 border-t border-gray-100 dark:border-app-border transition-colors">
           <button
             onClick={handleCheckout}
             disabled={isPlacingOrder}

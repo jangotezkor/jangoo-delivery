@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { X, Search as SearchIcon, ArrowLeft, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export const SearchModal: React.FC = () => {
   const { isSearchOpen, setIsSearchOpen, lang, products, categories, branches, setActiveBranchModal } = useApp();
@@ -42,6 +43,8 @@ export const SearchModal: React.FC = () => {
     .slice(0, 8)
     .map(c => (lang === 'uz' ? c.nameUz : c.nameRu));
 
+  useBodyScrollLock(isSearchOpen);
+
   if (!isSearchOpen) return null;
 
   return (
@@ -61,7 +64,7 @@ export const SearchModal: React.FC = () => {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={lang === 'uz' ? 'Taom yoki filial qidirish...' : 'Поиск блюда или филиала...'}
+            placeholder={lang === 'uz' ? 'Taom yoki restoran qidirish...' : 'Поиск блюд или ресторанов...'}
             className="w-full py-2.5 pl-10 pr-9 rounded-2xl bg-gray-100 dark:bg-app-raised text-sm font-semibold text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-app-muted focus:outline-hidden focus:ring-2 focus:ring-brand-500/20"
           />
           <SearchIcon className="w-4 h-4 text-gray-400 dark:text-app-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -100,7 +103,7 @@ export const SearchModal: React.FC = () => {
             {filteredBranches.length > 0 && (
               <div className="mb-4 space-y-2">
                 <h4 className="text-xs font-bold text-gray-400 dark:text-app-muted uppercase tracking-wider">
-                  {lang === 'uz' ? 'Filiallar' : 'Филиалы'}
+                  {lang === 'uz' ? 'Restoranlar' : 'Рестораны'}
                 </h4>
                 {filteredBranches.map(b => (
                   <button
