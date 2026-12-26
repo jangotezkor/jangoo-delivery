@@ -146,6 +146,12 @@ async function main() {
   check('assigned name comes from the account, not the request', aView.courierId === c2id && aView.courierName === 'QA Courier Two');
   check('other courier cannot take an order assigned to someone else (409)', (await patch(assigned, c1, { status: 'delivering' })).status === 409);
   check('the assigned courier can take his ready order', (await patch(assigned, c2, { status: 'delivering' })).status === 200);
+  // assigned while still cooking, then moved forward by the admin: the courier stays
+  const preAssigned = await readyOrder();
+  await patch(preAssigned, admin, { status: 'cooking' });
+  await patch(preAssigned, admin, { courierId: c2id });
+  await patch(preAssigned, admin, { status: 'ready' });
+  check('a courier assigned in advance stays when the admin moves the order forward', (await list(admin)).find(o => o.id === preAssigned)?.courierId === c2id);
   check('admin assign of an unknown courier is 400', (await patch(await readyOrder(), admin, { courierId: 'no-such' })).status === 400);
   // admin sends a delivering order back to ready: the courier is released and anybody can take it
   check('admin sends a delivering order back to ready', (await patch(assigned, admin, { status: 'ready' })).status === 200);

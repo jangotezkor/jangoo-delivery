@@ -126,6 +126,11 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['courier_name', 'TEXT'],
     ['courier_phone', 'TEXT'],
     ['courier_payout', 'INTEGER'],
+    // Reopen support (also migrations/0006_order_reopen.sql): which promo code this order gave back,
+    // and a one-shot token that ties the statements of one status change together
+    ['promo_id', 'TEXT'],
+    ['promo_released', 'INTEGER DEFAULT 0'],
+    ['transition_token', 'TEXT'],
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
@@ -159,6 +164,24 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
   await db
     .prepare(
       'CREATE TABLE IF NOT EXISTS telegram_updates (bot TEXT NOT NULL, update_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (bot, update_id))',
+    )
+    .run()
+    .catch(() => {});
+  // Same schema as schema_v3.sql: cancelling / reopening an order updates it inside one batch, so it must exist
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS promo_codes (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  discount_type TEXT NOT NULL,
+  discount_value INTEGER NOT NULL,
+  min_order_amount INTEGER DEFAULT 0,
+  max_uses INTEGER DEFAULT 500,
+  used_count INTEGER DEFAULT 0,
+  is_active INTEGER DEFAULT 1,
+  description_uz TEXT,
+  created_at TEXT NOT NULL
+)`,
     )
     .run()
     .catch(() => {});
@@ -200,6 +223,11 @@ export async function applyOrderTransition(
   guardSql = '',
   guardBindings: unknown[] = [],
 ): Promise<boolean> {
+  // Reopening has its own all-or-nothing function (performStaffTransition calls it)
+  if (expectedStatus === 'cancelled' && next !== 'cancelled') return false;
+  if (next === 'cancelled' && expectedStatus !== 'cancelled') {
+    return cancelWithRelease(db, orderId, expectedStatus, extraSets, extraBindings, guardSql, guardBindings);
+  }
   const sets = ['status = ?', ...extraSets];
   const res = await db
     .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
@@ -208,29 +236,152 @@ export async function applyOrderTransition(
   if (!res.meta?.changes) return false;
   if (next !== expectedStatus) {
     await recordStatusEvent(db, orderId, next);
-    // Every path that cancels an order (customer, kitchen, courier, admin, bot) ends up here
-    if (next === 'cancelled') await releasePromoRedemption(db, orderId);
     await applyCoinEffects(db, orderId, next);
   }
   return true;
 }
 
 /**
- * A cancelled order gives its one-per-customer promo code back: the redemption row of THIS order
- * is removed and the code's used_count goes down once. Idempotent (no row, nothing to undo) and
- * independent of user_id. Never lets a missing table break the cancellation itself.
+ * Cancelling in ONE batch (D1 runs a batch as one transaction): the status change, the promo code coming
+ * back, the coin refund and the cashback take-back all happen together or not at all. Every statement after
+ * the first only acts on the row that carries this call's token, so a lost race changes nothing.
+ * All cancel paths (customer, kitchen, courier, admin, bot) end up here.
  */
-export async function releasePromoRedemption(db: D1Database, orderId: string): Promise<void> {
-  try {
-    await db.batch([
-      db
-        .prepare('UPDATE promo_codes SET used_count = MAX(0, COALESCE(used_count, 0) - 1) WHERE id IN (SELECT promo_id FROM promo_redemptions WHERE order_id = ?)')
-        .bind(orderId),
-      db.prepare('DELETE FROM promo_redemptions WHERE order_id = ?').bind(orderId),
-    ]);
-  } catch (e) {
-    console.error('Promo release failed:', e);
+async function cancelWithRelease(
+  db: D1Database,
+  orderId: string,
+  expectedStatus: string,
+  extraSets: string[],
+  extraBindings: unknown[],
+  guardSql: string,
+  guardBindings: unknown[],
+): Promise<boolean> {
+  const T = crypto.randomUUID();
+  const sets = ["status = 'cancelled'", 'transition_token = ?', ...extraSets];
+  const res = await db.batch([
+    db
+      .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
+      .bind(T, ...extraBindings, orderId, expectedStatus, ...guardBindings),
+    // the promo code goes back (once-per-customer codes only: they are the ones that have a redemption row)
+    db
+      .prepare(
+        'UPDATE promo_codes SET used_count = MAX(0, COALESCE(used_count, 0) - 1) WHERE id IN (SELECT r.promo_id FROM promo_redemptions r JOIN orders o ON o.id = r.order_id WHERE o.id = ? AND o.transition_token = ?)',
+      )
+      .bind(orderId, T),
+    // remember which code was given back, so a reopen can take it again
+    db
+      .prepare(
+        'UPDATE orders SET promo_released = 1, promo_id = (SELECT promo_id FROM promo_redemptions WHERE order_id = ?) WHERE id = ? AND transition_token = ? AND EXISTS (SELECT 1 FROM promo_redemptions WHERE order_id = ?)',
+      )
+      .bind(orderId, orderId, T, orderId),
+    db
+      .prepare('DELETE FROM promo_redemptions WHERE order_id = ? AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND transition_token = ?)')
+      .bind(orderId, orderId, T),
+    // coins spent come back (once), paid cashback is taken back
+    db
+      .prepare(
+        'UPDATE users SET coins = MAX(0, coins + (SELECT (CASE WHEN COALESCE(coins_refunded, 0) = 0 THEN COALESCE(coins_used, 0) ELSE 0 END) - COALESCE(cashback_amount, 0) FROM orders WHERE id = ?)) WHERE id = (SELECT user_id FROM orders WHERE id = ? AND transition_token = ?)',
+      )
+      .bind(orderId, orderId, T),
+    db
+      .prepare(
+        'UPDATE orders SET cashback_amount = 0, transition_token = NULL, coins_refunded = CASE WHEN user_id IS NOT NULL AND COALESCE(coins_used, 0) > 0 THEN 1 ELSE coins_refunded END WHERE id = ? AND transition_token = ?',
+      )
+      .bind(orderId, T),
+  ]);
+  if (!res[0]?.meta?.changes) return false;
+  await recordStatusEvent(db, orderId, 'cancelled');
+  return true;
+}
+
+export type ReopenResult = { ok: true; alreadyApplied?: boolean } | { ok: false; error: string };
+
+/**
+ * Brings a cancelled order back to `next`, all or nothing: if the promo code or the coins can't be taken
+ * again, nothing changes and the reason is returned. One batch; every statement after the first acts only on
+ * the row carrying this call's token.
+ */
+export async function reopenCancelledOrder(
+  db: D1Database,
+  orderId: string,
+  next: string,
+  extraSets: string[] = [],
+  extraBindings: unknown[] = [],
+): Promise<ReopenResult> {
+  const T = crypto.randomUUID();
+  const now = Date.now();
+  const sets = ['status = ?', 'transition_token = ?', 'cancel_reason = NULL', 'cancelled_by = NULL', ...extraSets];
+  const res = await db.batch([
+    db
+      .prepare(
+        `UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = 'cancelled'
+ AND (COALESCE(coins_refunded, 0) = 0 OR COALESCE(coins_used, 0) = 0
+   OR EXISTS (SELECT 1 FROM users u WHERE u.id = orders.user_id AND u.coins >= orders.coins_used))
+ AND (COALESCE(promo_released, 0) = 0 OR (
+   EXISTS (SELECT 1 FROM promo_codes p WHERE p.id = orders.promo_id AND p.is_active = 1
+           AND (COALESCE(p.max_uses, 0) = 0 OR COALESCE(p.used_count, 0) < p.max_uses))
+   AND NOT EXISTS (SELECT 1 FROM promo_redemptions r WHERE r.promo_id = orders.promo_id AND r.phone = orders.phone)))
+ AND NOT (promo_id IS NULL AND COALESCE(discount, 0) > COALESCE(coins_used, 0)
+          AND NOT EXISTS (SELECT 1 FROM promo_redemptions r WHERE r.order_id = orders.id))`,
+      )
+      .bind(next, T, ...extraBindings, orderId),
+    db
+      .prepare(
+        'UPDATE users SET coins = coins - (SELECT COALESCE(coins_used, 0) FROM orders WHERE id = ?) WHERE id = (SELECT user_id FROM orders WHERE id = ? AND transition_token = ? AND COALESCE(coins_refunded, 0) = 1 AND COALESCE(coins_used, 0) > 0)',
+      )
+      .bind(orderId, orderId, T),
+    db
+      .prepare(
+        'INSERT INTO promo_redemptions (promo_id, phone, order_id, created_at) SELECT promo_id, phone, id, ? FROM orders WHERE id = ? AND transition_token = ? AND promo_released = 1',
+      )
+      .bind(now, orderId, T),
+    db
+      .prepare(
+        'UPDATE promo_codes SET used_count = COALESCE(used_count, 0) + 1 WHERE id = (SELECT promo_id FROM orders WHERE id = ? AND transition_token = ? AND promo_released = 1)',
+      )
+      .bind(orderId, T),
+    // the old "cancelled"/"completed" times must go: recording keeps the FIRST time and would leave stale ones
+    db
+      .prepare(
+        "DELETE FROM order_status_events WHERE order_id = ? AND status IN ('cancelled', 'completed') AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND transition_token = ?)",
+      )
+      .bind(orderId, orderId, T),
+    db
+      .prepare('UPDATE orders SET coins_refunded = 0, promo_released = 0, transition_token = NULL WHERE id = ? AND transition_token = ?')
+      .bind(orderId, T),
+  ]);
+  if (res[0]?.meta?.changes) {
+    await recordStatusEvent(db, orderId, next);
+    // cancelled -> completed: the cashback is paid now (the coins were taken first)
+    if (next === 'completed') await applyCoinEffects(db, orderId, next);
+    return { ok: true };
   }
+  // Nothing changed: say why
+  const o = await db
+    .prepare('SELECT status, phone, promo_id, promo_released, discount, coins_used, coins_refunded, user_id FROM orders WHERE id = ?')
+    .bind(orderId)
+    .first<any>();
+  if (!o) return { ok: false, error: 'Buyurtma topilmadi' };
+  if (o.status === next) return { ok: true, alreadyApplied: true };
+  if (o.status !== 'cancelled') return { ok: false, error: "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring." };
+  const prefix = 'Qayta faollashtirib bo\'lmaydi: ';
+  if (!o.promo_id && Number(o.discount) > (Number(o.coins_used) || 0) && !Number(o.promo_released)) {
+    const red = await db.prepare('SELECT 1 AS x FROM promo_redemptions WHERE order_id = ?').bind(orderId).first();
+    if (!red) return { ok: false, error: prefix + "eski buyurtmaning promokodi aniqlanmadi. Yangi buyurtma oching." };
+  }
+  if (Number(o.promo_released)) {
+    const taken = await db.prepare('SELECT 1 AS x FROM promo_redemptions WHERE promo_id = ? AND phone = ?').bind(o.promo_id, o.phone).first();
+    if (taken) return { ok: false, error: prefix + 'mijoz promokodni boshqa buyurtmada ishlatgan. Yangi buyurtma oching.' };
+    const p = await db.prepare('SELECT is_active, max_uses, used_count FROM promo_codes WHERE id = ?').bind(o.promo_id).first<any>();
+    if (!p || !Number(p.is_active)) return { ok: false, error: prefix + 'promokod faol emas.' };
+    if (Number(p.max_uses) > 0 && Number(p.used_count) >= Number(p.max_uses)) return { ok: false, error: prefix + 'promokod limiti tugagan.' };
+  }
+  if (Number(o.coins_refunded) && Number(o.coins_used) > 0) {
+    const u = await db.prepare('SELECT coins FROM users WHERE id = ?').bind(o.user_id).first<any>();
+    const have = Number(u?.coins) || 0;
+    if (have < Number(o.coins_used)) return { ok: false, error: prefix + `mijozda J-Coin yetarli emas (kerak: ${o.coins_used}, bor: ${have}).` };
+  }
+  return { ok: false, error: "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring." };
 }
 
 export type StaffTransitionResult =
@@ -265,6 +416,8 @@ export async function performStaffTransition(
     /** Written only when the status really changes to 'cancelled' (a repeated cancel must not rewrite who/why). */
     cancelBy?: string;
     cancelReason?: string | null;
+    /** Admin confirmed bringing a cancelled order back (never set by the bot or the kitchen). */
+    allowReopen?: boolean;
   } = {},
 ): Promise<StaffTransitionResult> {
   const extraSets = [...(opts.extraSets || [])];
@@ -275,6 +428,9 @@ export async function performStaffTransition(
   if (denial) return { ok: false, status: denial.status, error: denial.message };
   if (next === order.status && extraSets.length === 0) return { ok: true, changed: false, alreadyApplied: true, order };
   const changing = next !== order.status;
+  if (changing && order.status === 'cancelled' && !opts.allowReopen) {
+    return { ok: false, status: 409, error: 'Buyurtma bekor qilingan. Qayta faollashtirish uchun admin panelda tasdiqlang.' };
+  }
   if (changing && next === 'cancelled') {
     if (opts.cancelReason !== undefined) {
       extraSets.push('cancel_reason = ?');
@@ -285,8 +441,9 @@ export async function performStaffTransition(
       extraBindings.push(opts.cancelBy);
     }
   }
-  // Sending an order back before "delivering" frees it, unless the same request assigns a courier
-  if (changing && actor.role === 'admin' && ['received', 'cooking', 'ready'].includes(next) && !extraSets.some(s => s.startsWith('courier_id'))) {
+  // Sending a taken or finished order back frees it, unless the same request assigns a courier.
+  // Moving forward (received -> cooking -> ready) keeps a courier who was assigned in advance.
+  if (changing && actor.role === 'admin' && ['delivering', 'completed', 'cancelled'].includes(order.status) && ['received', 'cooking', 'ready'].includes(next) && !extraSets.some(s => s.startsWith('courier_id'))) {
     extraSets.push('courier_id = NULL', 'courier_name = NULL', 'courier_phone = NULL', 'courier_payout = NULL');
   }
 
@@ -321,6 +478,12 @@ export async function performStaffTransition(
       extraSets.push('courier_payout = CASE WHEN courier_id IS NOT NULL AND courier_payout IS NULL THEN ? ELSE courier_payout END');
     }
     extraBindings.push(payout);
+  }
+
+  if (changing && order.status === 'cancelled') {
+    const rr = await reopenCancelledOrder(db, orderId, next, extraSets, extraBindings);
+    if (rr.ok) return { ok: true, changed: !rr.alreadyApplied, alreadyApplied: Boolean(rr.alreadyApplied), order };
+    return { ok: false, status: 409, error: rr.error };
   }
 
   const changed = await applyOrderTransition(db, orderId, order.status, next, extraSets, extraBindings, guardSql, guardBindings);
@@ -367,23 +530,10 @@ async function applyCoinEffects(db: D1Database, orderId: string, next: string): 
     const cashback = Math.round((base * (await cashbackPercent(db))) / 100);
     if (cashback > 0) {
       const r = await db
-        .prepare('UPDATE orders SET cashback_amount = ? WHERE id = ? AND COALESCE(cashback_amount, 0) = 0')
+        .prepare("UPDATE orders SET cashback_amount = ? WHERE id = ? AND status = 'completed' AND COALESCE(cashback_amount, 0) = 0")
         .bind(cashback, orderId)
         .run();
       if (r.meta?.changes) await db.prepare('UPDATE users SET coins = coins + ? WHERE id = ?').bind(cashback, o.user_id).run();
-    }
-  }
-
-  if (next === 'cancelled') {
-    const used = Number(o.coins_used) || 0;
-    if (used > 0 && !Number(o.coins_refunded)) {
-      const r = await db.prepare('UPDATE orders SET coins_refunded = 1 WHERE id = ? AND COALESCE(coins_refunded, 0) = 0').bind(orderId).run();
-      if (r.meta?.changes) await db.prepare('UPDATE users SET coins = coins + ? WHERE id = ?').bind(used, o.user_id).run();
-    }
-    const paid = Number(o.cashback_amount) || 0;
-    if (paid > 0) {
-      const r = await db.prepare('UPDATE orders SET cashback_amount = 0 WHERE id = ? AND cashback_amount = ?').bind(orderId, paid).run();
-      if (r.meta?.changes) await db.prepare('UPDATE users SET coins = MAX(0, coins - ?) WHERE id = ?').bind(paid, o.user_id).run();
     }
   }
 }

@@ -354,6 +354,16 @@ export const AdminPortal: React.FC = () => {
 
   const cookingOrdersCount = useMemo(() => orders.filter(o => o.status === 'cooking').length, [orders]);
   const deliveringOrdersCount = useMemo(() => orders.filter(o => o.status === 'delivering').length, [orders]);
+  // A cancelled order comes back only after an explicit confirmation (the server also requires `reopen: true`)
+  const changeOrderStatus = (order: { id: string; status: string }, status: OrderStatus) => {
+    if (order.status === 'cancelled') {
+      if (!window.confirm(`Buyurtma #${order.id} bekor qilingan. Qayta faollashtirasizmi?\nPromokod va J-Coin qayta hisoblanadi; imkoni bo'lmasa, buyurtma o'zgarmaydi.`)) return;
+      void adminUpdateOrder(order.id, { status, reopen: true });
+      return;
+    }
+    void adminUpdateOrder(order.id, { status });
+  };
+
   const delayedOrdersCount = useMemo(() => orders.filter(o => (o.isDelayed || false) && o.status !== 'completed' && o.status !== 'cancelled').length, [orders]);
   const courierStaff = useMemo(() => staffAccounts.filter(s => s.role === 'courier' && s.status === 'active'), [staffAccounts]);
 
@@ -1308,33 +1318,33 @@ export const AdminPortal: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800">
                           <span className="text-[11px] text-gray-400 dark:text-slate-500 font-bold mr-1">Status:</span>
                           <button
-                            onClick={() => adminUpdateOrder(order.id, { status: 'received' })}
+                            onClick={() => changeOrderStatus(order, 'received')}
                             className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 text-[11px] font-bold active:scale-95"
                           >
                             🔔 Yangi
                           </button>
                           <button
-                            onClick={() => adminUpdateOrder(order.id, { status: 'cooking' })}
+                            onClick={() => changeOrderStatus(order, 'cooking')}
                             className="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border border-blue-200 text-[11px] font-bold active:scale-95"
                           >
                             🍳 Pishirish
                           </button>
                           <button
-                            onClick={() => adminUpdateOrder(order.id, { status: 'ready' })}
+                            onClick={() => changeOrderStatus(order, 'ready')}
                             className="px-2.5 py-1 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border border-purple-200 text-[11px] font-bold active:scale-95"
                           >
                             📦 Tayyor
                           </button>
                           {order.deliveryType !== 'pickup' && (
                           <button
-                            onClick={() => adminUpdateOrder(order.id, { status: 'delivering' })}
+                            onClick={() => changeOrderStatus(order, 'delivering')}
                             className="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 text-[11px] font-bold active:scale-95"
                           >
                             🛵 Kuryerda
                           </button>
                           )}
                           <button
-                            onClick={() => adminUpdateOrder(order.id, { status: 'completed' })}
+                            onClick={() => changeOrderStatus(order, 'completed')}
                             className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 text-[11px] font-bold active:scale-95"
                           >
                             ✅ Yakunlash

@@ -436,6 +436,14 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {
+    // A courier who logs out must not stay "available" for dispatch (best effort, never blocks the logout)
+    if (session?.role === 'courier') {
+      try {
+        await db.prepare("UPDATE courier_locations SET status = 'offline' WHERE courier_id = ?").bind(session.subjectId).run();
+      } catch {
+        /* table missing: nothing to update */
+      }
+    }
     await deleteSession(db, request);
     return json({ success: true });
   }
@@ -783,6 +791,11 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   if (path === '/api/courier/location' && method === 'POST') {
     const s = requireRole(session, ['courier', 'admin']);
     const data = await readJson(request, 5_000);
+    if (data.status === 'offline') {
+      // No coordinates needed; updated_at stays as the last real fix
+      await db.prepare("UPDATE courier_locations SET status = 'offline' WHERE courier_id = ?").bind(s.subjectId).run();
+      return json({ success: true });
+    }
     const lat = num(data.lat, NaN, -90, 90);
     const lng = num(data.lng, NaN, -180, 180);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(400, "Koordinatalar noto'g'ri");
@@ -811,6 +824,20 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     // The courier id always comes from the session, never from the query string
     const s = requireRole(session, ['courier']);
     return courierStats(db, s.subjectId);
+  }
+
+  if (path === '/api/restaurant/stats' && method === 'GET') {
+    // Kitchen: the branch comes from the session. Admin: from ?branchId=
+    const s = requireRole(session, ['restaurant', 'admin']);
+    let branchId: string | undefined;
+    if (s.role === 'restaurant') {
+      if (!s.branchId) throw new HttpError(403, 'Filial biriktirilmagan');
+      branchId = s.branchId;
+    } else {
+      branchId = url.searchParams.get('branchId') || undefined;
+      if (!branchId) throw new HttpError(400, 'branchId kerak');
+    }
+    return branchDayStats(db, branchId);
   }
 
   if (path === '/api/orders/auto-dispatch' && method === 'POST') {
@@ -1721,7 +1748,12 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
       .first<any>();
     if (promo && Number(promo.once_per_user)) {
       const used = await db.prepare('SELECT order_id FROM promo_redemptions WHERE promo_id = ? AND phone = ?').bind(promo.id, phone).first();
-      if (used) throw new HttpError(409, `"${promoCode}" promo kodini allaqachon ishlatgansiz`);
+      if (used) {
+        // The same request may have just been saved by a parallel retry: answer with that order
+        const again = await replay();
+        if (again) return again;
+        throw new HttpError(409, `"${promoCode}" promo kodini allaqachon ishlatgansiz`);
+      }
       promoOncePerUser = true;
     }
     if (promo && subtotal >= Number(promo.min_order_amount || 0) && (!promo.max_uses || Number(promo.used_count) < Number(promo.max_uses))) {
@@ -1793,20 +1825,33 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
       .bind(coinsUsed, userId, coinsUsed)
       .run();
     if (!taken.meta?.changes) {
+      const again = await replay();
+      if (again) return again;
       throw new HttpError(409, "J-Coins balansi o'zgardi. Savatni yangilab, qayta urinib ko'ring.");
     }
   }
-  try {
-    await db
+  // The order, its one-per-customer redemption and the code's use count are ONE batch (one transaction):
+  // two parallel orders with the same code cannot both get the discount, and a failure leaves nothing behind.
+  const statements = [
+    db
       .prepare(
-        'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded, client_request_id, delivery_lat, delivery_lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0, ?, ?, ?)',
+        'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded, client_request_id, delivery_lat, delivery_lng, promo_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0, ?, ?, ?, ?)',
       )
       .bind(
         order.id, order.date, JSON.stringify(items), order.subtotal, order.deliveryFee, order.discount, order.total, order.status,
         order.deliveryType, order.address, order.customerName, order.customerPhone, order.branchId, order.paymentMethod, order.phone,
-        order.eta, order.note, createdAt, userId, coinsUsed, clientRequestId, lat, lng,
-      )
-      .run();
+        order.eta, order.note, createdAt, userId, coinsUsed, clientRequestId, lat, lng, promoId,
+      ),
+  ];
+  if (promoId && promoOncePerUser) {
+    // Plain INSERT: a primary-key clash (the customer already has this code) rolls the whole batch back
+    statements.push(
+      db.prepare('INSERT INTO promo_redemptions (promo_id, phone, order_id, created_at) VALUES (?, ?, ?, ?)').bind(promoId, phone, id, createdAt),
+    );
+  }
+  if (promoId) statements.push(db.prepare('UPDATE promo_codes SET used_count = COALESCE(used_count, 0) + 1 WHERE id = ?').bind(promoId));
+  try {
+    await db.batch(statements);
   } catch (e) {
     if (userId && coinsUsed > 0) {
       await db.prepare('UPDATE users SET coins = coins + ? WHERE id = ?').bind(coinsUsed, userId).run();
@@ -1815,25 +1860,16 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     if (/UNIQUE|constraint/i.test(String((e as any)?.message || e))) {
       const again = await replay();
       if (again) return again;
+      if (promoId && promoOncePerUser) {
+        const used = await db.prepare('SELECT order_id FROM promo_redemptions WHERE promo_id = ? AND phone = ?').bind(promoId, phone).first();
+        if (used) throw new HttpError(409, `"${promoCode}" promo kodini allaqachon ishlatgansiz`);
+      }
     }
     throw e;
   }
 
   await recordStatusEvent(db, id, 'received', createdAt);
 
-  if (promoId) {
-    // One-per-customer codes count a use only when this order really got the redemption row
-    // (two parallel orders: the loser has none, so cancelling it must not be the only thing keeping the count right)
-    let counted = true;
-    if (promoOncePerUser) {
-      const ins = await db
-        .prepare('INSERT OR IGNORE INTO promo_redemptions (promo_id, phone, order_id, created_at) VALUES (?, ?, ?, ?)')
-        .bind(promoId, phone, id, createdAt)
-        .run();
-      counted = Boolean(ins.meta?.changes);
-    }
-    if (counted) await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
-  }
   // Cashback is credited only when the order is completed (see orderStatus.ts)
 
   // Notifications run after the response is sent
@@ -1954,6 +1990,8 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       extraBindings,
       cancelBy: s.role,
       cancelReason: str(body.cancelReason, 300) || null,
+      // Only an admin who confirmed it in the panel may bring a cancelled order back
+      allowReopen: s.role === 'admin' && body.reopen === true,
     });
     if (!r.ok) throw new HttpError(r.status, r.error);
     if (r.changed && status !== r.order.status) {
@@ -2081,6 +2119,24 @@ async function autoDispatch(env: Env, ctx: ExecutionContext): Promise<Response> 
 function tashkentDayStart(nowMs: number): number {
   const OFFSET = 5 * 3_600_000;
   return Math.floor((nowMs + OFFSET) / DAY_MS) * DAY_MS - OFFSET;
+}
+
+async function branchDayStats(db: D1Database, branchId: string): Promise<Response> {
+  const start = tashkentDayStart(Date.now());
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as n, COALESCE(SUM(o.total), 0) as revenue,
+              COALESCE(SUM(CASE WHEN o.payment_method = 'cash' THEN o.total ELSE 0 END), 0) as cash
+         FROM orders o JOIN order_status_events e ON e.order_id = o.id AND e.status = 'completed'
+        WHERE o.status = 'completed' AND o.branch_id = ? AND e.at >= ? AND e.at < ?`,
+    )
+    .bind(branchId, start, start + DAY_MS)
+    .first<any>();
+  return json(
+    { todayCount: Number(row?.n) || 0, todayRevenue: Number(row?.revenue) || 0, todayCash: Number(row?.cash) || 0, dayStart: start, timezone: 'Asia/Tashkent' },
+    200,
+    { 'Cache-Control': 'no-store' },
+  );
 }
 
 async function courierStats(db: D1Database, courierId: string): Promise<Response> {

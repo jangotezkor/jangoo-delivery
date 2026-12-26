@@ -18,6 +18,18 @@ interface DispecherMapProps {
   onSelectOrder?: (orderId: string) => void;
 }
 
+/** Stable pseudo-position (a hash of the id) for orders without coordinates, so a marker never jumps between polls. */
+function fallbackPosition(id: string): [number, number] {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return [40.5847 + ((h % 5) - 2) * 0.012, 71.0425 + ((Math.floor(h / 5) % 7) - 3) * 0.015];
+}
+
+interface OrderMarker {
+  marker: L.Marker;
+  iconKey: string;
+}
+
 export const DispecherMap: React.FC<DispecherMapProps> = ({
   branches,
   activeOrders,
@@ -27,6 +39,11 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  // Markers live between renders: re-drawing everything would close the open popup
+  const branchMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const orderMarkersRef = useRef<Map<string, OrderMarker>>(new Map());
+  const selectRef = useRef(onSelectOrder);
+  selectRef.current = onSelectOrder;
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -51,13 +68,23 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
     const markersLayer = markersLayerRef.current;
     if (!map || !markersLayer) return;
 
-    markersLayer.clearLayers();
-
-    // 1. Branch Markers (Green Icons)
+    // 1. Branch markers: created once, updated in place
+    const seenBranches = new Set<string>();
     branches.forEach(branch => {
+      seenBranches.add(branch.id);
       const lat = branch.lat || 40.5847;
       const lng = branch.lng || 71.0425;
+      const branchPopup = el('div', 'font-family: sans-serif; padding: 4px;');
+      branchPopup.appendChild(el('h4', 'margin: 0; font-weight: 800; font-size: 13px; color: #111;', String(branch.nameUz ?? '')));
+      branchPopup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; color: #666;', String(branch.addressUz ?? '')));
+      branchPopup.appendChild(el('span', 'display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;', 'Ochiq ✓'));
 
+      const existing = branchMarkersRef.current.get(branch.id);
+      if (existing) {
+        existing.setLatLng([lat, lng]);
+        existing.setPopupContent(branchPopup);
+        return;
+      }
       const branchBadge = el(
         'div',
         'background-color: #7AC943; color: white; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(122,201,67,0.4); border: 2px solid white;',
@@ -69,20 +96,23 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         iconSize: [36, 36],
         iconAnchor: [18, 18]
       });
-
       const marker = L.marker([lat, lng], { icon: branchIcon }).addTo(markersLayer);
-      const branchPopup = el('div', 'font-family: sans-serif; padding: 4px;');
-      branchPopup.appendChild(el('h4', 'margin: 0; font-weight: 800; font-size: 13px; color: #111;', String(branch.nameUz ?? '')));
-      branchPopup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; color: #666;', String(branch.addressUz ?? '')));
-      branchPopup.appendChild(el('span', 'display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;', 'Ochiq ✓'));
       marker.bindPopup(branchPopup);
+      branchMarkersRef.current.set(branch.id, marker);
     });
+    for (const [id, m] of branchMarkersRef.current) {
+      if (!seenBranches.has(id)) {
+        markersLayer.removeLayer(m);
+        branchMarkersRef.current.delete(id);
+      }
+    }
 
-    // 2. Active Orders Markers
-    activeOrders.forEach((order, idx) => {
-      // Offset slightly for demonstration in Buvayda villages if lat/lng missing
-      const baseLat = 40.5847 + ((idx % 5) - 2) * 0.012;
-      const baseLng = 71.0425 + (((idx * 3) % 7) - 3) * 0.015;
+    // 2. Order markers: only changed ones are touched; the open popup stays open
+    const seenOrders = new Set<string>();
+    activeOrders.forEach(order => {
+      seenOrders.add(order.id);
+      const [baseLat, baseLng] =
+        order.lat != null && order.lng != null ? [order.lat, order.lng] : fallbackPosition(order.id);
       const isSelected = order.id === selectedOrderId;
       const isDelayed = order.isDelayed || false;
 
@@ -91,23 +121,6 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         : order.status === 'delivering'
         ? '#3b82f6' // Blue for courier in transit
         : '#f59e0b'; // Amber for cooking / ready
-
-      const orderBadge = el(
-        'div',
-        `background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}`,
-        order.status === 'delivering' ? '🛵' : '📍',
-      );
-      const orderIcon = L.divIcon({
-        className: 'custom-order-marker',
-        html: orderBadge,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
-      });
-
-      const marker = L.marker([baseLat, baseLng], { icon: orderIcon }).addTo(markersLayer);
-      marker.on('click', () => {
-        onSelectOrder?.(order.id);
-      });
 
       // Customer name, address and ids are user-controlled: textContent only
       const popup = el('div', 'font-family: sans-serif; padding: 4px; min-width: 160px;');
@@ -121,10 +134,67 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       popup.appendChild(who);
       popup.appendChild(el('p', 'margin: 0; font-size: 11px; color: #666;', String(order.address ?? '')));
       popup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;', `${Number(order.total || 0).toLocaleString('ru-RU')} so'm`));
-      marker.bindPopup(popup);
-    });
 
-  }, [branches, activeOrders, selectedOrderId, onSelectOrder]);
+      const iconKey = `${markerBg}|${order.status === 'delivering'}|${isSelected}|${isDelayed}`;
+      const makeIcon = () => {
+        const orderBadge = el(
+          'div',
+          `background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}`,
+          order.status === 'delivering' ? '🛵' : '📍',
+        );
+        return L.divIcon({
+          className: 'custom-order-marker',
+          html: orderBadge,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16]
+        });
+      };
+
+      const existing = orderMarkersRef.current.get(order.id);
+      if (existing) {
+        const cur = existing.marker.getLatLng();
+        if (cur.lat !== baseLat || cur.lng !== baseLng) existing.marker.setLatLng([baseLat, baseLng]);
+        if (existing.iconKey !== iconKey) {
+          existing.marker.setIcon(makeIcon());
+          existing.iconKey = iconKey;
+        }
+        existing.marker.setPopupContent(popup);
+        return;
+      }
+      const marker = L.marker([baseLat, baseLng], { icon: makeIcon() }).addTo(markersLayer);
+      marker.on('click', () => {
+        selectRef.current?.(order.id);
+      });
+      marker.bindPopup(popup);
+      orderMarkersRef.current.set(order.id, { marker, iconKey });
+    });
+    for (const [id, m] of orderMarkersRef.current) {
+      if (!seenOrders.has(id)) {
+        markersLayer.removeLayer(m.marker);
+        orderMarkersRef.current.delete(id);
+      }
+    }
+  }, [branches, activeOrders, selectedOrderId]);
+
+  // Selecting an order from the list (or a click on its marker) keeps its popup open
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    const m = orderMarkersRef.current.get(selectedOrderId)?.marker;
+    if (m && !m.isPopupOpen()) m.openPopup();
+  }, [selectedOrderId]);
+
+  // Leaflet keeps the map alive until the page goes away: free it on unmount
+  useEffect(() => {
+    const branchMarkers = branchMarkersRef.current;
+    const orderMarkers = orderMarkersRef.current;
+    return () => {
+      mapInstanceRef.current?.remove();
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+      branchMarkers.clear();
+      orderMarkers.clear();
+    };
+  }, []);
 
   return (
     <div className="relative w-full h-[460px] lg:h-[580px] rounded-3xl overflow-hidden border border-gray-200 dark:border-slate-800 shadow-md">

@@ -29,6 +29,11 @@ import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAu
 import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
 import { isActiveOrder } from '../utils/orderRules';
 import { staffRequest, staffErrorText, type ActionResult } from '../utils/staffApi';
+
+/** `silent`: the caller shows the error itself (no blocking alert). */
+export interface StaffActionOpts {
+  silent?: boolean;
+}
 import { noteServerDate, serverNow } from '../utils/serverTime';
 
 // One-time cleanup of demo data that older versions stored for every user (fake cards,
@@ -188,10 +193,10 @@ interface AppContextType {
 
   // Global Products State (editable by Restaurant & Admin)
   products: Product[];
-  toggleProductStock: (productId: string) => Promise<ActionResult>;
-  updateProductPrice: (productId: string, newPrice: number) => Promise<ActionResult>;
-  updateProduct: (updated: Product) => Promise<ActionResult>;
-  addProduct: (newProd: Product) => Promise<ActionResult>;
+  toggleProductStock: (productId: string, opts?: StaffActionOpts) => Promise<ActionResult>;
+  updateProductPrice: (productId: string, newPrice: number, opts?: StaffActionOpts) => Promise<ActionResult>;
+  updateProduct: (updated: Product, opts?: StaffActionOpts) => Promise<ActionResult>;
+  addProduct: (newProd: Product, opts?: StaffActionOpts) => Promise<ActionResult>;
   deleteProduct: (productId: string) => Promise<ActionResult>;
 
   // Hero Banners (editable by Admin)
@@ -248,7 +253,7 @@ interface AppContextType {
   lastSyncAt: number | null;
   /** Ask for an orders sync now (e.g. "Retry" on the status page). */
   refreshOrders: () => void;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<ActionResult>;
+  updateOrderStatus: (orderId: string, status: OrderStatus, opts?: StaffActionOpts) => Promise<ActionResult>;
 
   // Real notifications: status changes of the customer's own orders
   notifications: AppNotification[];
@@ -306,6 +311,9 @@ interface AppContextType {
     cookingOrdersCount: number;
   };
 
+  /** Today's real kitchen numbers from the server (Asia/Tashkent day); null until known. */
+  branchDayStats: { todayCount: number; todayRevenue: number; todayCash: number } | null;
+
   // Courier capabilities
   courierIsOnline: boolean;
   setCourierIsOnline: (online: boolean) => void;
@@ -314,8 +322,8 @@ interface AppContextType {
     todayEarnings: number;
     todayDeliveriesCount: number;
   } | null;
-  acceptOrderAsCourier: (orderId: string) => Promise<ActionResult>;
-  deliverOrderAsCourier: (orderId: string) => Promise<ActionResult>;
+  acceptOrderAsCourier: (orderId: string, opts?: StaffActionOpts) => Promise<ActionResult>;
+  deliverOrderAsCourier: (orderId: string, opts?: StaffActionOpts) => Promise<ActionResult>;
 
   // Promos CMS & Generator
   promoCodes: PromoCode[];
@@ -333,8 +341,8 @@ interface AppContextType {
   profitForecast: ProfitForecast;
 
   // Order management
-  adminUpdateOrder: (orderId: string, updates: Partial<Order>) => Promise<ActionResult>;
-  cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin') => Promise<ActionResult>;
+  adminUpdateOrder: (orderId: string, updates: Partial<Order> & { reopen?: boolean }) => Promise<ActionResult>;
+  cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin', opts?: StaffActionOpts) => Promise<ActionResult>;
   cancelMyOrder: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
   deleteOrder: (orderId: string) => Promise<ActionResult>;
 
@@ -638,12 +646,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Repeated press of the same action ("kind:id") is ignored while its request is in flight
   const pendingRef = useRef<Set<string>>(new Set());
   /** One staff/CMS request: no repeat while pending, an alert on failure, never throws. Local state changes only on `ok`. */
-  const runStaffAction = async <T = any,>(key: string, url: string, method: string, body?: unknown): Promise<ActionResult<T>> => {
+  const runStaffAction = async <T = any,>(key: string, url: string, method: string, body?: unknown, opts?: StaffActionOpts): Promise<ActionResult<T>> => {
     if (pendingRef.current.has(key)) return { ok: false, error: 'Amal bajarilmoqda, biroz kuting', status: 0 };
     pendingRef.current.add(key);
     try {
       const r = await staffRequest<T>(url, { method, body });
-      if (!r.ok) showAppAlert(r.error);
+      if (!r.ok && !opts?.silent) showAppAlert(r.error);
       return r;
     } finally {
       pendingRef.current.delete(key);
@@ -1672,25 +1680,25 @@ const INITIAL_LOGS: AuditLog[] = [];
   }, [branches, activeBranchId]);
 
   // Product Management (Restaurant & Admin)
-  const toggleProductStock = async (productId: string): Promise<ActionResult> => {
+  const toggleProductStock = async (productId: string, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('light');
     const current = products.find(p => p.id === productId);
     const nextStock = !(current?.inStock ?? true);
-    const r = await runStaffAction(`product:stock:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { inStock: nextStock });
+    const r = await runStaffAction(`product:stock:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { inStock: nextStock }, opts);
     if (r.ok) setProducts(prev => prev.map(p => (p.id === productId ? { ...p, inStock: nextStock } : p)));
     return r;
   };
 
-  const updateProductPrice = async (productId: string, newPrice: number): Promise<ActionResult> => {
+  const updateProductPrice = async (productId: string, newPrice: number, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('medium');
-    const r = await runStaffAction(`product:price:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { price: newPrice });
+    const r = await runStaffAction(`product:price:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { price: newPrice }, opts);
     if (r.ok) setProducts(prev => prev.map(p => (p.id === productId ? { ...p, price: newPrice } : p)));
     return r;
   };
 
-  const addProduct = async (newProd: Product): Promise<ActionResult> => {
+  const addProduct = async (newProd: Product, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('medium');
-    const r = await runStaffAction(`product:add:${newProd.id}`, '/api/products', 'POST', newProd);
+    const r = await runStaffAction(`product:add:${newProd.id}`, '/api/products', 'POST', newProd, opts);
     if (r.ok) setProducts(prev => [newProd, ...prev.filter(p => p.id !== newProd.id)]);
     return r;
   };
@@ -1702,9 +1710,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     return r;
   };
 
-  const updateProduct = async (updated: Product): Promise<ActionResult> => {
+  const updateProduct = async (updated: Product, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('medium');
-    const r = await runStaffAction(`product:update:${updated.id}`, `/api/products/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    const r = await runStaffAction(`product:update:${updated.id}`, `/api/products/${encodeURIComponent(updated.id)}`, 'PUT', updated, opts);
     if (r.ok) setProducts(prev => prev.map(p => (p.id === updated.id ? updated : p)));
     return r;
   };
@@ -1884,9 +1892,9 @@ const INITIAL_LOGS: AuditLog[] = [];
 
   // Staff order PATCH. Returns the real result; on failure the list is re-read (ETags cleared, otherwise the
   // next poll gets a 304 and a stale screen stays).
-  const patchStaffOrder = async (orderId: string, body: unknown): Promise<ActionResult<any>> => {
+  const patchStaffOrder = async (orderId: string, body: unknown, opts?: StaffActionOpts): Promise<ActionResult<any>> => {
     ordersMutRef.current++; // a poll that started before this change is stale
-    const r = await runStaffAction<any>(`order:${orderId}`, `/api/orders/${encodeURIComponent(orderId)}`, 'PATCH', body);
+    const r = await runStaffAction<any>(`order:${orderId}`, `/api/orders/${encodeURIComponent(orderId)}`, 'PATCH', body, opts);
     ordersMutRef.current++;
     if (!r.ok) {
       etagsRef.current.clear();
@@ -1901,9 +1909,9 @@ const INITIAL_LOGS: AuditLog[] = [];
   };
 
   // Order Status update (Restaurant & Admin)
-  const updateOrderStatus = async (orderId: string, status: OrderStatus): Promise<ActionResult> => {
+  const updateOrderStatus = async (orderId: string, status: OrderStatus, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('medium');
-    const r = await patchStaffOrder(orderId, { status });
+    const r = await patchStaffOrder(orderId, { status }, opts);
     if (r.ok) {
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
       refreshOrdersNow();
@@ -2121,11 +2129,12 @@ const INITIAL_LOGS: AuditLog[] = [];
     return r;
   };
 
-  const adminUpdateOrder = async (orderId: string, updates: Partial<Order>): Promise<ActionResult> => {
+  const adminUpdateOrder = async (orderId: string, updates: Partial<Order> & { reopen?: boolean }): Promise<ActionResult> => {
     hapticImpact('medium');
     const r = await patchStaffOrder(orderId, updates);
     if (r.ok) {
-      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, ...updates } : o)));
+      const { reopen: _reopen, ...localUpdates } = updates; // `reopen` is only a request flag
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, ...localUpdates } : o)));
       logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
       refreshOrdersNow();
     }
@@ -2145,14 +2154,15 @@ const INITIAL_LOGS: AuditLog[] = [];
   const cancelOrder = async (
     orderId: string,
     reason: string = 'Buyurtma bekor qilindi',
-    cancelledBy: 'customer' | 'restaurant' | 'courier' | 'admin' = 'admin'
+    cancelledBy: 'customer' | 'restaurant' | 'courier' | 'admin' = 'admin',
+    opts?: StaffActionOpts
   ): Promise<ActionResult> => {
     hapticImpact('heavy');
     // Customers cancel through cancelMyOrder (the server enforces the 30 s window); this one is for staff
     if (cancelledBy === 'customer') {
       return { ok: false, error: "Bekor qilish vaqti tugadi yoki oshxona qabul qilgan. Oshxonaga qo'ng'iroq qiling." };
     }
-    const r = await patchStaffOrder(orderId, { status: 'cancelled', cancelReason: reason, cancelledBy });
+    const r = await patchStaffOrder(orderId, { status: 'cancelled', cancelReason: reason, cancelledBy }, opts);
     if (!r.ok) return r;
     setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy } : o)));
     const actorName = cancelledBy === 'restaurant'
@@ -2444,6 +2454,33 @@ const INITIAL_LOGS: AuditLog[] = [];
     };
   }, [orders, activeBranchId, currentBranch]);
 
+  // Kitchen day numbers come from the server (completed today in this branch), not from the 200 loaded orders
+  const [branchDayStats, setBranchDayStats] = useState<{ todayCount: number; todayRevenue: number; todayCash: number } | null>(null);
+  const completedLoaded = orders.filter(o => o.status === 'completed').length;
+  useEffect(() => {
+    if (currentRole !== 'restaurant' || !getStaffToken()) {
+      setBranchDayStats(null);
+      return;
+    }
+    let off = false;
+    const load = async () => {
+      const q = isAdminLoggedIn ? `?branchId=${encodeURIComponent(activeBranchId)}` : '';
+      const r = await staffRequest<any>(`/api/restaurant/stats${q}`);
+      if (off) return;
+      if (r.ok && r.data && typeof r.data.todayCount === 'number') {
+        setBranchDayStats({ todayCount: r.data.todayCount, todayRevenue: Number(r.data.todayRevenue) || 0, todayCash: Number(r.data.todayCash) || 0 });
+      } else {
+        setBranchDayStats(null);
+      }
+    };
+    void load();
+    const t = setInterval(() => void load(), 60_000);
+    return () => {
+      off = true;
+      clearInterval(t);
+    };
+  }, [currentRole, isAdminLoggedIn, activeBranchId, completedLoaded]);
+
   // Courier State
   const [courierIsOnline, setCourierIsOnline] = useState<boolean>(true);
   // Real numbers from the server (Asia/Tashkent day, payout frozen per order); null until known
@@ -2467,9 +2504,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     return () => clearInterval(t);
   }, [currentRole]);
 
-  const acceptOrderAsCourier = async (orderId: string): Promise<ActionResult> => {
+  const acceptOrderAsCourier = async (orderId: string, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('heavy');
-    const r = await patchStaffOrder(orderId, { status: 'delivering' });
+    const r = await patchStaffOrder(orderId, { status: 'delivering' }, opts);
     if (r.ok) {
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'delivering' } : o)));
       refreshOrdersNow();
@@ -2477,9 +2514,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     return r;
   };
 
-  const deliverOrderAsCourier = async (orderId: string): Promise<ActionResult> => {
+  const deliverOrderAsCourier = async (orderId: string, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('heavy');
-    const r = await patchStaffOrder(orderId, { status: 'completed' });
+    const r = await patchStaffOrder(orderId, { status: 'completed' }, opts);
     if (r.ok) {
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'completed' } : o)));
       void refreshCourierStats();
@@ -2671,6 +2708,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         setIsNotificationsOpen,
         adminStats,
         restaurantStats,
+        branchDayStats,
         courierIsOnline,
         setCourierIsOnline,
         courierStats,

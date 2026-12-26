@@ -5,15 +5,37 @@
 
 let kitchenLoopTimer: any = null;
 
+// One shared AudioContext: a new one per chime is never closed and browsers cap how many may exist
+let sharedCtx: AudioContext | null = null;
+function getCtx(): AudioContext | null {
+  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedCtx || sharedCtx.state === 'closed') sharedCtx = new AudioCtx();
+  return sharedCtx;
+}
+
+// The chime waiting for the context to start. While it is suspended (no tap yet) or interrupted (iOS call),
+// its clock stands still: scheduling now would pile chimes up and play them all at once later.
+let pendingChime: (() => void) | null = null;
+function readyOrQueue(ctx: AudioContext, play: () => void): boolean {
+  if (ctx.state === 'running') return true;
+  pendingChime = play;
+  ctx
+    .resume()
+    .then(() => {
+      const next = pendingChime;
+      pendingChime = null;
+      if (ctx.state === 'running') next?.();
+    })
+    .catch(() => {});
+  return false;
+}
+
 export function playKitchenChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+    const ctx = getCtx();
+    if (!ctx) return;
+    if (!readyOrQueue(ctx, playKitchenChime)) return;
 
     const now = ctx.currentTime;
 
@@ -70,10 +92,9 @@ export function playKitchenChime() {
  */
 export function playCourierAlertChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const ctx = getCtx();
+    if (!ctx) return;
+    if (!readyOrQueue(ctx, playCourierAlertChime)) return;
 
     const now = ctx.currentTime;
     
@@ -117,6 +138,7 @@ export function startKitchenAlertLoop() {
 }
 
 export function stopKitchenAlertLoop() {
+  if (pendingChime === playKitchenChime) pendingChime = null;
   if (kitchenLoopTimer) {
     clearInterval(kitchenLoopTimer);
     kitchenLoopTimer = null;
