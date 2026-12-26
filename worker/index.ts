@@ -709,6 +709,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       const titleUz = str(body.titleUz, 150);
       if (!titleUz) throw new HttpError(400, 'Mahsulot nomi kiritilishi shart');
       const price = requirePrice(body.price);
+      const oldPrice = parseOldPrice(body.oldPrice);
       await db
         .prepare(
           'INSERT OR REPLACE INTO products (id, category_id, title_uz, title_ru, description_uz, description_ru, price, old_price, image, badge, in_stock, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -721,7 +722,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           str(body.descriptionUz, 2000),
           str(body.descriptionRu, 2000),
           price,
-          body.oldPrice ? num(body.oldPrice, 0, 0, 100_000_000) : null,
+          oldPrice,
           imageValue(body.image),
           str(body.badge, 30) || null,
           body.inStock !== false ? 1 : 0,
@@ -750,6 +751,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       }
       // Validate the price before ANY write, so a rejected request changes nothing
       if (s.role === 'admin' && (body.titleUz || body.price !== undefined)) requirePrice(body.price);
+      const nextOldPrice = s.role === 'admin' && body.titleUz && body.oldPrice !== undefined ? parseOldPrice(body.oldPrice) : undefined;
       if (body.inStock !== undefined) {
         await db.prepare('UPDATE products SET in_stock = ? WHERE id = ?').bind(body.inStock ? 1 : 0, id).run();
       }
@@ -771,6 +773,9 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
               id,
             )
             .run();
+          if (nextOldPrice !== undefined) {
+            await db.prepare('UPDATE products SET old_price = ? WHERE id = ?').bind(nextOldPrice, id).run();
+          }
         } else if (body.price !== undefined) {
           await db.prepare('UPDATE products SET price = ? WHERE id = ?').bind(requirePrice(body.price), id).run();
         }
@@ -880,6 +885,10 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       if (passErr) throw new HttpError(400, passErr);
       const taken = await db.prepare('SELECT id FROM staff_accounts WHERE LOWER(TRIM(login)) = ?').bind(login.toLowerCase()).first();
       if (taken) throw new HttpError(409, 'Bu login band');
+      if (role === 'restaurant') {
+        const br = await db.prepare('SELECT id FROM branches WHERE id = ?').bind(str(body.branchId, 80)).first();
+        if (!br) throw new HttpError(400, 'Oshxona xodimi uchun filialni tanlang');
+      }
       const id = ID_RE.test(String(body.id || '')) ? String(body.id) : `staff-${randomToken(8)}`;
       await db
         .prepare(
@@ -954,6 +963,18 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         }
       }
       if (body.branchName !== undefined) { updates.push('branch_name = ?'); bindings.push(str(body.branchName, 150) || null); }
+      {
+        const finalRole = body.role && target.role !== 'admin' ? body.role : target.role;
+        const finalBranch = body.branchId !== undefined ? str(body.branchId, 80) || null : target.branch_id || null;
+        const roleChanged = finalRole !== target.role;
+        const branchChanged = finalBranch !== (target.branch_id || null);
+        const activating = body.isActive !== undefined && !!body.isActive && !Number(target.is_active);
+        // blocking, password, name and phone edits never need a valid branch (a deleted branch must not trap the account)
+        if (finalRole === 'restaurant' && (roleChanged || branchChanged || activating)) {
+          const br = finalBranch ? await db.prepare('SELECT id FROM branches WHERE id = ?').bind(finalBranch).first() : null;
+          if (!br) throw new HttpError(400, 'Oshxona xodimi uchun filialni tanlang');
+        }
+      }
       if (body.isActive !== undefined && id !== s.subjectId) {
         const nextActive = body.isActive ? 1 : 0;
         if (nextActive !== (Number(target.is_active) ? 1 : 0)) {
@@ -1039,6 +1060,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       if (body.workHours) { updates.push('work_hours = ?'); bindings.push(str(body.workHours, 50)); }
       if (body.status && ['active', 'pending', 'blocked'].includes(body.status)) { updates.push('status = ?'); bindings.push(body.status); }
       if (body.isOpen !== undefined) { updates.push('is_open = ?'); bindings.push(body.isOpen ? 1 : 0); }
+      if (body.rating !== undefined) { updates.push('rating = ?'); bindings.push(num(body.rating, 5, 0, 5)); }
       if (updates.length > 0) {
         await db.prepare(`UPDATE branches SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, id).run();
       }
@@ -1123,7 +1145,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (method === 'POST' || method === 'PUT') {
       requireRole(session, ['admin']);
       const body = await readJson(request, 20_000);
-      const current = await loadSettings(db);
+      // Keys missing from the request keep their CURRENT database value (never a stale cached one)
+      const current = await loadSettings(db, true);
       const pick = (k: string, max: number) => (body[k] !== undefined ? str(body[k], max) : current[k]);
       await db
         .prepare(
@@ -1434,6 +1457,14 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 // HELPERS
 // =========================================================================
 
+/** The old (crossed-out) price: empty means none; otherwise a whole so'm amount above zero. */
+function parseOldPrice(value: unknown): number | null {
+  if (value === undefined || value === null || value === '' || value === 0) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0 || n > 100_000_000) throw new HttpError(400, "Eski narx noto'g'ri");
+  return n;
+}
+
 /** Product prices are whole so'm amounts above zero. */
 function requirePrice(value: unknown): number {
   const n = Number(value);
@@ -1485,9 +1516,9 @@ const DEFAULT_SETTINGS = {
   accentColor: '#10b981',
 };
 
-async function loadSettings(db: D1Database): Promise<any> {
+async function loadSettings(db: D1Database, fresh = false): Promise<any> {
   const now = Date.now();
-  if (cachedAppSettings && now < cachedAppSettings.expiresAt) return cachedAppSettings.data;
+  if (!fresh && cachedAppSettings && now < cachedAppSettings.expiresAt) return cachedAppSettings.data;
   const row = await db
     .prepare(
       'SELECT default_delivery_fee as defaultDeliveryFee, free_delivery_threshold as freeDeliveryThreshold, min_order_amount as minOrderAmount, cashback_percent as cashbackPercent, platform_commission_rate as platformCommissionRate, courier_payout_per_order as courierPayoutPerOrder, estimated_delivery_minutes as estimatedDeliveryMinutes, maintenance_mode as maintenanceMode, telegram_notifications_enabled as telegramNotificationsEnabled, announcement_banner_uz as announcementBannerUz, font_family as fontFamily, support_phone as supportPhone, support_telegram as supportTelegram, support_address_uz as supportAddressUz, support_working_hours as supportWorkingHours, accent_color as accentColor FROM app_settings WHERE id = "global"',
@@ -1718,7 +1749,8 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
         titleUz: p.title_uz,
         titleRu: p.title_ru || p.title_uz,
         price: Number(p.price),
-        image: p.image || '',
+        // inline (data:) photos would bloat items_json; screens take the photo from the current product
+        image: p.image && !String(p.image).startsWith('data:') ? p.image : '',
       },
     };
   });

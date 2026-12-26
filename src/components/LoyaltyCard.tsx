@@ -16,17 +16,27 @@ export const LoyaltyCard: React.FC = () => {
   const { isInsideTelegram } = useTelegram();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [draftTitle, setDraftTitle] = useState(appSettings.welcomeTitleUz || 'Salom, Mijoz! ✨');
-  const [draftSubtitle, setDraftSubtitle] = useState(appSettings.welcomeSubtitleUz || "J-coins to'plang va har bir buyurtmadan 5% keshbek oling!");
-  const [draftCashback, setDraftCashback] = useState(appSettings.cashbackPercent || 5);
+  // Filled from the CURRENT settings each time the window opens; saved only if it changed
+  const [draftCashback, setDraftCashback] = useState('');
+  const [initialCashback, setInitialCashback] = useState('');
+  const [saving, setSaving] = useState(false);
+  const openEdit = () => {
+    const v = String(appSettings.cashbackPercent ?? '');
+    setInitialCashback(v);
+    setDraftCashback(v);
+    setIsEditing(true);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await updateAppSettings({
-      welcomeTitleUz: draftTitle,
-      welcomeSubtitleUz: draftSubtitle,
-      cashbackPercent: Number(draftCashback)
-    });
+    if (saving) return;
+    if (draftCashback === initialCashback) {
+      setIsEditing(false);
+      return;
+    }
+    setSaving(true);
+    const result = await updateAppSettings({ cashbackPercent: Number(draftCashback) });
+    setSaving(false);
     if (!result.ok) return;
     setIsEditing(false);
   };
@@ -57,7 +67,7 @@ export const LoyaltyCard: React.FC = () => {
             {isAdminLoggedIn && isLiveEditMode && (
               <button
                 type="button"
-                onClick={() => setIsEditing(true)}
+                onClick={openEdit}
                 className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1 ml-2 active:scale-95 transition-all shadow-xs"
                 title="Salomlashish va keshbek matnini o'zgartirish"
               >
@@ -101,12 +111,14 @@ export const LoyaltyCard: React.FC = () => {
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Sparkles className="w-4 h-4 text-purple-600" />
-                <h3 className="font-bold text-sm">✏️ Salomlashish & Keshbekni Tahrirlash</h3>
+                <h3 className="font-bold text-sm">Keshbek foizi</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsEditing(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
+                disabled={saving}
+                aria-label="Yopish"
+                className="w-11 h-11 rounded-full disabled:opacity-50 bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -115,38 +127,15 @@ export const LoyaltyCard: React.FC = () => {
             <form onSubmit={handleSave} className="space-y-3 text-xs">
               <div>
                 <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
-                  Salomlashish Sarlavhasi:
-                </label>
-                <input
-                  type="text"
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
-                  Keshbek Taklifi Matni:
-                </label>
-                <textarea
-                  rows={2}
-                  value={draftSubtitle}
-                  onChange={(e) => setDraftSubtitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
                   Keshbek Foizi (%):
                 </label>
                 <input
                   type="number"
+                  min={0}
+                  max={100}
+                  aria-label="Keshbek foizi"
                   value={draftCashback}
-                  onChange={(e) => setDraftCashback(Number(e.target.value))}
+                  onChange={(e) => setDraftCashback(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   required
                 />
@@ -155,6 +144,7 @@ export const LoyaltyCard: React.FC = () => {
               <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setIsEditing(false)}
                   className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
@@ -162,6 +152,7 @@ export const LoyaltyCard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={saving}
                   className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Check className="w-3.5 h-3.5" />

@@ -25,7 +25,7 @@ function formatOrderDate(order: Order): string {
 }
 
 export const OrdersTab: React.FC = () => {
-  const { orders, lang, addToCart, setActiveTab, rateOrder, openOrderStatus } = useApp();
+  const { orders, products, lang, addToCart, setActiveTab, rateOrder, openOrderStatus } = useApp();
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   // Rate Completed Order Modal State (UberEatsClone CompletedOrderView)
@@ -36,7 +36,9 @@ export const OrdersTab: React.FC = () => {
   const handleReorder = (order: Order) => {
     (order.items || []).forEach((item: any) => {
       if (item.product) {
-        addToCart(item.product, item.selectedSize, item.selectedAddons, item.quantity || 1);
+        // the order keeps no photo: take it from the current product
+        const current = products.find(p => p.id === item.product.id);
+        addToCart(current ? { ...item.product, image: current.image } : item.product, item.selectedSize, item.selectedAddons, item.quantity || 1);
       }
     });
     setActiveTab('cart');

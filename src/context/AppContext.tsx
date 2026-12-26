@@ -124,6 +124,17 @@ export interface CustomerData {
   registeredAt: string;
 }
 
+/** The delivery time text is built from the saved minutes (the server stores only the number). */
+const deliveryNotice = (minutes: unknown) => {
+  const m = Math.round(Number(minutes));
+  return Number.isFinite(m) && m > 0
+    ? { deliveryNoticeUz: `~${m} daqiqada yetkazamiz`, deliveryNoticeRu: `Доставим примерно за ${m} мин` }
+    : {};
+};
+
+/** Only the fields that changed; a balance change travels as coinsDelta so it never overwrites a newer balance. */
+export type CustomerPatch = { id: CustomerData['id']; name?: string; phone?: string; coinsDelta?: number };
+
 interface AppContextType {
   // Localization & Theme & Role
   lang: Language;
@@ -230,7 +241,7 @@ interface AppContextType {
   customers: CustomerData[];
   toggleCustomerBlock: (customerId: number | string) => Promise<ActionResult>;
   addCustomer: (cust: Omit<CustomerData, 'id' | 'registeredAt'>) => Promise<ActionResult<CustomerData>>;
-  updateCustomer: (cust: CustomerData) => Promise<ActionResult>;
+  updateCustomer: (cust: CustomerPatch) => Promise<ActionResult>;
   deleteCustomer: (customerId: number | string) => Promise<ActionResult>;
   bonusCustomerCoins: (customerId: number | string, bonusCoins: number) => Promise<ActionResult>;
 
@@ -557,7 +568,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(r => r.json())
       .then(data => {
         if (data && typeof data === 'object' && data.defaultDeliveryFee !== undefined) {
-          setAppSettings(prev => ({ ...prev, ...data, phone: data.supportPhone || prev.phone }));
+          setAppSettings(prev => ({ ...prev, ...data, phone: data.supportPhone || prev.phone, ...deliveryNotice(data.estimatedDeliveryMinutes) }));
         }
       })
       .catch(() => {});
@@ -1764,15 +1775,20 @@ const INITIAL_LOGS: AuditLog[] = [];
   const updateAppSettings = async (settings: Partial<AppSettings>): Promise<ActionResult> => {
     hapticImpact('medium');
     const before = appSettings;
-    const merged = { ...appSettings, ...settings };
-    setAppSettings(prev => ({ ...prev, ...settings }));
-    const r = await staffRequest('/api/settings', { method: 'POST', body: merged });
+    setAppSettings(prev => ({ ...prev, ...settings, ...(settings.estimatedDeliveryMinutes !== undefined ? deliveryNotice(settings.estimatedDeliveryMinutes) : {}) }));
+    // only the changed keys travel: the server fills the rest from the database
+    const r = await staffRequest('/api/settings', { method: 'POST', body: settings });
     if (!r.ok) {
       // Roll back only keys still holding THIS change's value (a newer edit of the same key stays)
       setAppSettings(prev => {
         const next: any = { ...prev };
         for (const k of Object.keys(settings)) {
           if ((prev as any)[k] === (settings as any)[k]) next[k] = (before as any)[k];
+        }
+        // the delivery texts follow the minutes: they go back together
+        if (settings.estimatedDeliveryMinutes !== undefined && prev.estimatedDeliveryMinutes === settings.estimatedDeliveryMinutes) {
+          next.deliveryNoticeUz = before.deliveryNoticeUz;
+          next.deliveryNoticeRu = before.deliveryNoticeRu;
         }
         return next as AppSettings;
       });
@@ -1866,11 +1882,23 @@ const INITIAL_LOGS: AuditLog[] = [];
     return { ok: true, data: saved };
   };
 
-  const updateCustomer = async (updated: CustomerData): Promise<ActionResult> => {
+  const updateCustomer = async (updated: CustomerPatch): Promise<ActionResult> => {
     hapticImpact('medium');
     const r = await runStaffAction(`customer:update:${updated.id}`, `/api/customers/${encodeURIComponent(String(updated.id))}`, 'PUT', updated);
-    // isBlocked is not stored by the server, so the local flag keeps its old value
-    if (r.ok) setCustomers(prev => prev.map(c => (c.id === updated.id ? { ...updated, isBlocked: c.isBlocked } : c)));
+    if (r.ok) {
+      setCustomers(prev =>
+        prev.map(c =>
+          c.id === updated.id
+            ? {
+                ...c,
+                ...(updated.name !== undefined ? { name: updated.name } : {}),
+                ...(updated.phone !== undefined ? { phone: updated.phone } : {}),
+                ...(updated.coinsDelta ? { coins: Math.max(0, c.coins + updated.coinsDelta) } : {}),
+              }
+            : c,
+        ),
+      );
+    }
     return r;
   };
 
@@ -2316,7 +2344,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         res = await fetch('/api/orders', {
           method: 'POST',
           headers: orderHeaders,
-          body: JSON.stringify({ ...draft, clientRequestId: attempt.key, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
+          body: JSON.stringify({ ...draft, items: draft.items.map(it => ({ ...it, product: { ...it.product, image: '' } })), clientRequestId: attempt.key, promoCode: appliedPromo?.code, coinsUsed: coinsUsed || 0 }),
         });
       } catch {
         // The request may or may not have reached the server: the same key is reused on retry.

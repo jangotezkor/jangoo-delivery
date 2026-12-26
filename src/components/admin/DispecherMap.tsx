@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import { Crosshair } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { Branch, Order } from '../../types';
+import { isLate, useMinuteNow } from './orderLate';
 
 /** Builds an element with static inline styles; text always goes through textContent (never parsed as HTML). */
 function el(tag: string, style: string, text?: string): HTMLElement {
@@ -11,37 +13,59 @@ function el(tag: string, style: string, text?: string): HTMLElement {
   return node;
 }
 
-interface DispecherMapProps {
-  branches: Branch[];
-  activeOrders: Order[];
-  selectedOrderId?: string;
-  onSelectOrder?: (orderId: string) => void;
+export interface LiveCourier {
+  courierId: string;
+  name: string;
+  phone?: string | null;
+  lat: number;
+  lng: number;
+  speed?: number;
+  status: string;
+  updatedAt: number;
 }
 
-/** Stable pseudo-position (a hash of the id) for orders without coordinates, so a marker never jumps between polls. */
-function fallbackPosition(id: string): [number, number] {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return [40.5847 + ((h % 5) - 2) * 0.012, 71.0425 + ((Math.floor(h / 5) % 7) - 3) * 0.015];
+interface DispecherMapProps {
+  branches: Branch[];
+  couriers?: LiveCourier[];
+  activeOrders: Order[];
+  estimatedMinutes?: number;
+  selectedOrderId?: string;
+  onSelectOrder?: (orderId: string) => void;
 }
 
 interface OrderMarker {
   marker: L.Marker;
   iconKey: string;
+  popupKey: string;
 }
+
+const STATUS_UZ: Record<string, string> = {
+  received: 'Yangi',
+  cooking: 'Pishmoqda',
+  ready: 'Tayyor',
+  delivering: "Yo'lda",
+  completed: 'Yakunlangan',
+  cancelled: 'Bekor qilingan',
+};
 
 export const DispecherMap: React.FC<DispecherMapProps> = ({
   branches,
   activeOrders,
+  couriers = [],
   selectedOrderId,
-  onSelectOrder
+  onSelectOrder,
+  estimatedMinutes
 }) => {
+  const now = useMinuteNow();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   // Markers live between renders: re-drawing everything would close the open popup
   const branchMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const orderMarkersRef = useRef<Map<string, OrderMarker>>(new Map());
+  const courierMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const branchPopupKeys = useRef<Map<string, string>>(new Map());
+  const courierPopupKeys = useRef<Map<string, string>>(new Map());
   const selectRef = useRef(onSelectOrder);
   selectRef.current = onSelectOrder;
 
@@ -77,18 +101,25 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       const branchPopup = el('div', 'font-family: sans-serif; padding: 4px;');
       branchPopup.appendChild(el('h4', 'margin: 0; font-weight: 800; font-size: 13px; color: #111;', String(branch.nameUz ?? '')));
       branchPopup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; color: #666;', String(branch.addressUz ?? '')));
-      branchPopup.appendChild(el('span', 'display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;', 'Ochiq ✓'));
+      const branchOpen = branch.status === 'active' && branch.isOpen !== false;
+      branchPopup.appendChild(
+        el('span', `display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; color: ${branchOpen ? '#3F7D1F' : '#B91C1C'};`, branch.status === 'blocked' ? 'Bloklangan' : branch.status === 'pending' ? 'Tasdiq kutilmoqda' : branchOpen ? 'Ochiq' : 'Yopiq'),
+      );
 
+      const branchKey = `${branch.nameUz}|${branch.addressUz}|${branch.status}|${branch.isOpen}`;
       const existing = branchMarkersRef.current.get(branch.id);
       if (existing) {
         existing.setLatLng([lat, lng]);
-        existing.setPopupContent(branchPopup);
+        if (branchPopupKeys.current.get(branch.id) !== branchKey) {
+          existing.setPopupContent(branchPopup);
+          branchPopupKeys.current.set(branch.id, branchKey);
+        }
         return;
       }
       const branchBadge = el(
         'div',
         'background-color: #7AC943; color: white; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(122,201,67,0.4); border: 2px solid white;',
-        '🏪',
+        'F',
       );
       const branchIcon = L.divIcon({
         className: 'custom-branch-marker',
@@ -99,6 +130,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       const marker = L.marker([lat, lng], { icon: branchIcon }).addTo(markersLayer);
       marker.bindPopup(branchPopup);
       branchMarkersRef.current.set(branch.id, marker);
+      branchPopupKeys.current.set(branch.id, branchKey);
     });
     for (const [id, m] of branchMarkersRef.current) {
       if (!seenBranches.has(id)) {
@@ -110,11 +142,13 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
     // 2. Order markers: only changed ones are touched; the open popup stays open
     const seenOrders = new Set<string>();
     activeOrders.forEach(order => {
+      // Only real coordinates get a marker: no invented positions
+      if (order.lat == null || order.lng == null) return;
       seenOrders.add(order.id);
-      const [baseLat, baseLng] =
-        order.lat != null && order.lng != null ? [order.lat, order.lng] : fallbackPosition(order.id);
+      const baseLat = order.lat;
+      const baseLng = order.lng;
       const isSelected = order.id === selectedOrderId;
-      const isDelayed = order.isDelayed || false;
+      const isDelayed = isLate(order, estimatedMinutes ?? 30, now);
 
       const markerBg = isDelayed
         ? '#ef4444' // Red for delayed
@@ -126,7 +160,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       const popup = el('div', 'font-family: sans-serif; padding: 4px; min-width: 160px;');
       const head = el('div', 'display: flex; justify-content: space-between; align-items: center;');
       head.appendChild(el('strong', 'color: #111; font-size: 12px;', `#${order.id}`));
-      head.appendChild(el('span', `font-size: 10px; font-weight: 800; color: ${markerBg}; text-transform: uppercase;`, String(order.status)));
+      head.appendChild(el('span', `font-size: 10px; font-weight: 800; color: ${markerBg}; text-transform: uppercase;`, STATUS_UZ[order.status] || String(order.status)));
       popup.appendChild(head);
       const who = el('p', 'margin: 4px 0 2px 0; font-size: 11px; color: #333;');
       who.appendChild(el('strong', '', 'Mijoz:'));
@@ -135,12 +169,13 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       popup.appendChild(el('p', 'margin: 0; font-size: 11px; color: #666;', String(order.address ?? '')));
       popup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;', `${Number(order.total || 0).toLocaleString('ru-RU')} so'm`));
 
+      const popupKey = `${order.status}|${markerBg}|${order.customerName ?? ''}|${order.address ?? ''}|${order.total}`;
       const iconKey = `${markerBg}|${order.status === 'delivering'}|${isSelected}|${isDelayed}`;
       const makeIcon = () => {
         const orderBadge = el(
           'div',
           `background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}`,
-          order.status === 'delivering' ? '🛵' : '📍',
+          order.status === 'delivering' ? 'Y' : 'B',
         );
         return L.divIcon({
           className: 'custom-order-marker',
@@ -158,7 +193,11 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
           existing.marker.setIcon(makeIcon());
           existing.iconKey = iconKey;
         }
-        existing.marker.setPopupContent(popup);
+        // setPopupContent re-pans the map toward the popup: only when the text really changed
+        if (existing.popupKey !== popupKey) {
+          existing.marker.setPopupContent(popup);
+          existing.popupKey = popupKey;
+        }
         return;
       }
       const marker = L.marker([baseLat, baseLng], { icon: makeIcon() }).addTo(markersLayer);
@@ -166,7 +205,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         selectRef.current?.(order.id);
       });
       marker.bindPopup(popup);
-      orderMarkersRef.current.set(order.id, { marker, iconKey });
+      orderMarkersRef.current.set(order.id, { marker, iconKey, popupKey });
     });
     for (const [id, m] of orderMarkersRef.current) {
       if (!seenOrders.has(id)) {
@@ -174,7 +213,45 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         orderMarkersRef.current.delete(id);
       }
     }
-  }, [branches, activeOrders, selectedOrderId]);
+  }, [branches, activeOrders, selectedOrderId, estimatedMinutes, now]);
+
+  // Live couriers (from /api/couriers/live): real positions only
+  useEffect(() => {
+    const layer = markersLayerRef.current;
+    if (!layer) return;
+    const seen = new Set<string>();
+    couriers.forEach(c => {
+      if (c.status === 'offline' || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return;
+      seen.add(c.courierId);
+      const mins = Math.max(0, Math.round((Date.now() - c.updatedAt) / 60_000));
+      const courierKey = `${c.name}|${c.phone ?? ''}|${c.status}|${mins}`;
+      const popup = el('div', 'font-family: sans-serif; padding: 4px; min-width: 140px;');
+      popup.appendChild(el('strong', 'color: #111; font-size: 13px;', String(c.name || 'Kuryer')));
+      if (c.phone) popup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 12px; color: #444;', String(c.phone)));
+      popup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 12px; color: #444;', `${c.status === 'delivering' ? 'Yetkazmoqda' : "Bo'sh"}, ${mins} daq oldin`));
+      const existing = courierMarkersRef.current.get(c.courierId);
+      if (existing) {
+        existing.setLatLng([c.lat, c.lng]);
+        if (courierPopupKeys.current.get(c.courierId) !== courierKey) {
+          existing.setPopupContent(popup);
+          courierPopupKeys.current.set(c.courierId, courierKey);
+        }
+        return;
+      }
+      const badge = el('div', 'background-color: #1D4ED8; color: white; width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; border: 2px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);', 'K');
+      const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'custom-courier-marker', html: badge, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(layer);
+      m.bindPopup(popup);
+      courierMarkersRef.current.set(c.courierId, m);
+      courierPopupKeys.current.set(c.courierId, courierKey);
+    });
+    for (const [id, m] of courierMarkersRef.current) {
+      if (!seen.has(id)) {
+        layer.removeLayer(m);
+        courierMarkersRef.current.delete(id);
+        courierPopupKeys.current.delete(id);
+      }
+    }
+  }, [couriers]);
 
   // Selecting an order from the list (or a click on its marker) keeps its popup open
   useEffect(() => {
@@ -193,6 +270,9 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       markersLayerRef.current = null;
       branchMarkers.clear();
       orderMarkers.clear();
+      courierMarkersRef.current.clear();
+      branchPopupKeys.current.clear();
+      courierPopupKeys.current.clear();
     };
   }, []);
 
@@ -201,18 +281,18 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       <div ref={mapContainerRef} className="w-full h-full z-10" />
 
       {/* Map Legend Overlay */}
-      <div className="absolute top-3 left-3 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-2 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-sm text-[11px] font-bold space-y-1">
+      <div className="absolute top-3 left-3 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-3 py-2 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-sm text-xs font-bold space-y-1">
         <div className="flex items-center space-x-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#7AC943]" />
           <span className="text-gray-800 dark:text-slate-200">Restoran Filiali</span>
         </div>
         <div className="flex items-center space-x-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-          <span className="text-gray-800 dark:text-slate-200">Yo'ldagi Kuryer</span>
+          <span className="w-2.5 h-2.5 rounded-sm bg-blue-700" />
+          <span className="text-gray-800 dark:text-slate-200">Kuryer</span>
         </div>
         <div className="flex items-center space-x-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
-          <span className="text-red-600 dark:text-red-400">Kechikkan (Xavf 🚨)</span>
+          <span className="text-red-700 dark:text-red-400">Kechikkan</span>
         </div>
       </div>
 
@@ -221,7 +301,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         <button
           type="button"
           onClick={() => mapInstanceRef.current?.zoomIn()}
-          className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
+          className="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
           title="Kattalashtirish"
         >
           +
@@ -229,7 +309,7 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         <button
           type="button"
           onClick={() => mapInstanceRef.current?.zoomOut()}
-          className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
+          className="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 text-gray-800 dark:text-white shadow-md flex items-center justify-center font-black text-sm active:scale-95 border border-gray-200 dark:border-slate-700"
           title="Kichiklashtirish"
         >
           -
@@ -237,10 +317,10 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         <button
           type="button"
           onClick={() => mapInstanceRef.current?.setView([40.5847, 71.0425], 12)}
-          className="w-8 h-8 rounded-xl bg-emerald-600 text-white shadow-md flex items-center justify-center text-xs active:scale-95"
+          className="w-11 h-11 rounded-xl bg-brand-700 text-white shadow-md flex items-center justify-center text-xs active:scale-95"
           title="Buvayda markaziga qaytish"
         >
-          🎯
+          <Crosshair className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -79,10 +79,25 @@ export const MenuTab: React.FC = () => {
 
   // In-place restaurant header edit state
   const [isEditingHeader, setIsEditingHeader] = useState(false);
-  const [draftSlogan, setDraftSlogan] = useState(appSettings.restaurantSloganUz || "Sersuv lavashlar, qarsildoq tovuq va nozik burgerlar");
-  const [draftNotice, setDraftNotice] = useState(appSettings.deliveryNoticeUz || "30 daqiqa");
-  const [draftThreshold, setDraftThreshold] = useState(appSettings.freeDeliveryThreshold || 120000);
-  const [draftFee, setDraftFee] = useState(appSettings.defaultDeliveryFee || 15000);
+  // The drafts are filled from the CURRENT settings every time the window opens, and only the changed keys are saved
+  const [draftMinutes, setDraftMinutes] = useState('');
+  const [draftThreshold, setDraftThreshold] = useState('');
+  const [draftFee, setDraftFee] = useState('');
+  const [headerSaving, setHeaderSaving] = useState(false);
+  const [addingBusy, setAddingBusy] = useState(false);
+  const [headerInitial, setHeaderInitial] = useState({ minutes: '', threshold: '', fee: '' });
+  const openHeaderEdit = () => {
+    const initial = {
+      minutes: String(appSettings.estimatedDeliveryMinutes ?? ''),
+      threshold: String(appSettings.freeDeliveryThreshold ?? ''),
+      fee: String(appSettings.defaultDeliveryFee ?? ''),
+    };
+    setHeaderInitial(initial);
+    setDraftMinutes(initial.minutes);
+    setDraftThreshold(initial.threshold);
+    setDraftFee(initial.fee);
+    setIsEditingHeader(true);
+  };
 
   // Quick filter presets (Yandex Eats & Uzum Tezkor pattern)
   const filterChips = [
@@ -134,12 +149,18 @@ export const MenuTab: React.FC = () => {
 
   const handleSaveHeader = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await updateAppSettings({
-      restaurantSloganUz: draftSlogan,
-      deliveryNoticeUz: draftNotice,
-      freeDeliveryThreshold: Number(draftThreshold),
-      defaultDeliveryFee: Number(draftFee)
-    });
+    if (headerSaving) return;
+    const changes: Record<string, number> = {};
+    if (draftMinutes !== headerInitial.minutes) changes.estimatedDeliveryMinutes = Number(draftMinutes);
+    if (draftThreshold !== headerInitial.threshold) changes.freeDeliveryThreshold = Number(draftThreshold);
+    if (draftFee !== headerInitial.fee) changes.defaultDeliveryFee = Number(draftFee);
+    if (Object.keys(changes).length === 0) {
+      setIsEditingHeader(false);
+      return;
+    }
+    setHeaderSaving(true);
+    const result = await updateAppSettings(changes);
+    setHeaderSaving(false);
     if (!result.ok) return;
     setIsEditingHeader(false);
   };
@@ -246,7 +267,7 @@ export const MenuTab: React.FC = () => {
             className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-brand-600 via-teal-600 to-green-700 hover:from-brand-700 hover:to-green-800 text-white font-bold text-xs shadow-md active:scale-98 transition-all flex items-center justify-center space-x-2 border border-brand-400/40"
           >
             <Plus className="w-4 h-4" />
-            <span>➕ Yangi Taom Qo'shish (Admin)</span>
+            <span>Yangi taom qo'shish (Admin)</span>
           </button>
         </div>
       )}
@@ -455,7 +476,7 @@ export const MenuTab: React.FC = () => {
                 {isAdminLoggedIn && isLiveEditMode && (
                   <button
                     type="button"
-                    onClick={() => setIsEditingHeader(true)}
+                    onClick={openHeaderEdit}
                     className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1 active:scale-95 transition-all shadow-xs"
                     title="Shior va yetkazish ma'lumotlarini tahrirlash"
                   >
@@ -507,12 +528,14 @@ export const MenuTab: React.FC = () => {
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Edit3 className="w-4 h-4 text-purple-600" />
-                <h3 className="font-bold text-sm">✏️ Restoran & Shiorni Tahrirlash</h3>
+                <h3 className="font-bold text-sm">Yetkazish sozlamalari</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsEditingHeader(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
+                disabled={headerSaving}
+                aria-label="Yopish"
+                className="w-11 h-11 rounded-full disabled:opacity-50 bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -521,25 +544,13 @@ export const MenuTab: React.FC = () => {
             <form onSubmit={handleSaveHeader} className="space-y-3 text-xs">
               <div>
                 <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
-                  Restoran Shiori (Slogan):
-                </label>
-                <textarea
-                  rows={2}
-                  value={draftSlogan}
-                  onChange={(e) => setDraftSlogan(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold focus:ring-2 focus:ring-purple-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-gray-600 dark:text-app-muted block mb-1">
-                  Yetkazish Vaqti (Notice / ETA):
+                  Yetkazish vaqti (daqiqa):
                 </label>
                 <input
-                  type="text"
-                  value={draftNotice}
-                  onChange={(e) => setDraftNotice(e.target.value)}
+                  type="number"
+                  min={1}
+                  value={draftMinutes}
+                  onChange={(e) => setDraftMinutes(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                   required
                 />
@@ -552,8 +563,9 @@ export const MenuTab: React.FC = () => {
                   </label>
                   <input
                     type="number"
+                    min={0}
                     value={draftFee}
-                    onChange={(e) => setDraftFee(Number(e.target.value))}
+                    onChange={(e) => setDraftFee(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
@@ -564,8 +576,9 @@ export const MenuTab: React.FC = () => {
                   </label>
                   <input
                     type="number"
+                    min={0}
                     value={draftThreshold}
-                    onChange={(e) => setDraftThreshold(Number(e.target.value))}
+                    onChange={(e) => setDraftThreshold(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-app-raised border border-gray-200 dark:border-app-border font-bold"
                     required
                   />
@@ -575,6 +588,7 @@ export const MenuTab: React.FC = () => {
               <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
+                  disabled={headerSaving}
                   onClick={() => setIsEditingHeader(false)}
                   className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
@@ -582,6 +596,7 @@ export const MenuTab: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={headerSaving}
                   className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -603,12 +618,14 @@ export const MenuTab: React.FC = () => {
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-3">
               <div className="flex items-center space-x-2">
                 <Plus className="w-4 h-4 text-brand-700 dark:text-brand-400" />
-                <h3 className="font-bold text-sm">➕ Yangi Taom Qo'shish</h3>
+                <h3 className="font-bold text-sm">Yangi taom qo'shish</h3>
               </div>
               <button 
                 type="button"
                 onClick={() => setIsAddingProduct(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
+                disabled={addingBusy}
+                aria-label="Yopish"
+                className="w-11 h-11 rounded-full disabled:opacity-50 bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -617,6 +634,8 @@ export const MenuTab: React.FC = () => {
             <form 
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (addingBusy) return;
+                setAddingBusy(true);
                 const result = await addProduct({
                   id: `prod-${Date.now()}`,
                   titleUz: newTitleUz,
@@ -631,6 +650,7 @@ export const MenuTab: React.FC = () => {
                   badge: 'new',
                   badgeTextUz: 'Yangi'
                 });
+                setAddingBusy(false);
                 if (!result.ok) return;
                 setIsAddingProduct(false);
                 setNewTitleUz('');
@@ -724,6 +744,7 @@ export const MenuTab: React.FC = () => {
               <div className="pt-3 border-t border-gray-100 dark:border-app-border flex justify-end space-x-2">
                 <button
                   type="button"
+                  disabled={addingBusy}
                   onClick={() => setIsAddingProduct(false)}
                   className="px-3.5 py-2 bg-gray-100 dark:bg-app-raised rounded-xl font-bold text-xs"
                 >
@@ -731,6 +752,7 @@ export const MenuTab: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={addingBusy}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl shadow-md active:scale-95 flex items-center space-x-1"
                 >
                   <Plus className="w-3.5 h-3.5" />

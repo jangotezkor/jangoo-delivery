@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Terminal, 
   Key, 
   Database, 
   Download, 
@@ -34,29 +33,33 @@ export const DevOpsConsole: React.FC = () => {
   // Health Stats State
   const [stats, setStats] = useState<any>(null);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // SQL Presets
   const sqlPresets = [
-    { label: "📋 Buyurtmalar", sql: "SELECT id, customer_name, total, status, address, date FROM orders ORDER BY created_at DESC LIMIT 15;" },
-    { label: "🔑 Xodimlar", sql: "SELECT id, role, login, name, phone, branch_name, is_active FROM staff_accounts;" },
-    { label: "🏢 Filiallar", sql: "SELECT id, name_uz, address_uz, phone, status FROM branches;" },
-    { label: "🍔 Taomlar", sql: "SELECT id, title_uz, price, old_price, in_stock FROM products LIMIT 20;" },
-    { label: "👥 Mijozlar", sql: "SELECT id, phone, name, coins FROM users LIMIT 15;" },
-    { label: "⚙️ Tizim Sozlamalari", sql: "SELECT * FROM app_settings;" },
-    { label: "📜 Audit Tarixi", sql: "SELECT id, role, actor_name, action, details FROM audit_logs ORDER BY created_at DESC LIMIT 15;" },
+    { label: "Buyurtmalar", sql: "SELECT id, customer_name, total, status, address, date FROM orders ORDER BY created_at DESC LIMIT 15;" },
+    { label: "Filiallar", sql: "SELECT id, name_uz, address_uz, phone, status FROM branches;" },
+    { label: "Taomlar", sql: "SELECT id, title_uz, price, old_price, in_stock FROM products LIMIT 20;" },
+    { label: "Mijozlar", sql: "SELECT id, phone, name, coins FROM users LIMIT 15;" },
+    { label: "Tizim Sozlamalari", sql: "SELECT * FROM app_settings;" },
+    { label: "Audit Tarixi", sql: "SELECT id, role, actor_name, action, details FROM audit_logs ORDER BY created_at DESC LIMIT 15;" },
   ];
 
   // Fetch Server Stats
   const loadStats = async () => {
     setIsLoadingStats(true);
     try {
+      setStatsError(null);
       const res = await fetch('/api/admin/devops/stats');
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setStats(data);
+      } else {
+        setStatsError(data?.error || `Server holatini olib bo'lmadi (${res.status})`);
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      setStatsError("Internet yo'q yoki server javob bermadi");
     } finally {
       setIsLoadingStats(false);
     }
@@ -136,10 +139,16 @@ export const DevOpsConsole: React.FC = () => {
     }
   };
 
-  // Export Full Database Backup JSON
+  // Export Full Database Zaxira nusxa
   const handleExportBackup = async () => {
     try {
+      setExportError(null);
       const res = await fetch('/api/admin/devops/export');
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setExportError(body?.error || `Zaxira nusxasini yuklab bo'lmadi (${res.status})`);
+        return;
+      }
       const data = await res.json();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -151,96 +160,96 @@ export const DevOpsConsole: React.FC = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert("Zaxirani yuklab olishda xatolik: " + err);
+      setExportError("Zaxira nusxasini yuklab bo'lmadi. Internetni tekshiring");
     }
   };
 
   return (
     <div className="space-y-6">
       
-      {/* 1. Header Banner */}
-      <div className="p-5 bg-gradient-to-r from-slate-900 via-purple-950 to-indigo-950 text-white rounded-3xl border border-purple-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* 1. Status card */}
+      <div className="p-4 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-2xl border border-gray-200 dark:border-slate-700 flex flex-col gap-3">
         <div>
-          <div className="flex items-center space-x-2">
-            <Terminal className="w-6 h-6 text-emerald-400" />
-            <h3 className="text-lg font-black tracking-tight">DevOps & Cloudflare D1 Master Console</h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black border border-emerald-500/40">
-              Root Dostup
-            </span>
-          </div>
-          <p className="text-xs text-purple-200 mt-1">
-            To'liq dastur boshqaruvi: server holati, D1 SQL so'rovlar, admin login/parolini o'zgartirish va zaxira nusxalari.
+          <h3 className="text-lg font-bold">Tizim holati</h3>
+          <p className="text-sm text-gray-600 dark:text-slate-400 mt-1">
+            Server holati, ma'lumotlar bazasi so'rovlari, admin paroli va zaxira nusxa. Faqat admin ko'radi.
           </p>
         </div>
-
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={loadStats}
             disabled={isLoadingStats}
-            className="px-3.5 py-2 bg-white/10 hover:bg-white/20 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all"
+            className="min-h-[44px] px-4 border border-gray-300 dark:border-slate-600 rounded-xl text-sm font-bold flex items-center gap-1.5"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isLoadingStats ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             <span>Yangilash</span>
           </button>
-
           <button
+            type="button"
             onClick={handleExportBackup}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-black flex items-center space-x-1.5 shadow-lg shadow-emerald-950/40 active:scale-95 transition-all"
+            className="min-h-[44px] px-4 bg-brand-700 hover:bg-brand-800 text-white rounded-xl text-sm font-bold flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Backup JSON</span>
+            <Download className="w-4 h-4" />
+            <span>Zaxira nusxa</span>
           </button>
         </div>
       </div>
 
+      {(statsError || exportError) && (
+        <div role="alert" className="p-3 rounded-xl border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-sm text-red-800 dark:text-red-300">
+          {exportError || statsError}
+        </div>
+      )}
+
       {/* 2. System Health & Database Counts Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Worker Edge</span>
+          <span className="text-xs text-gray-400 uppercase font-black block">Server</span>
           <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center space-x-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Online (WAW)</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" />
+            <span>Ishlayapti</span>
           </span>
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Buyurtmalar</span>
+          <span className="text-xs text-gray-400 uppercase font-black block">Buyurtmalar</span>
           <span className="text-sm font-black text-gray-900 dark:text-white mt-0.5 block">
             {stats?.counts?.orders ?? '...'} ta
           </span>
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Taomlar</span>
+          <span className="text-xs text-gray-400 uppercase font-black block">Taomlar</span>
           <span className="text-sm font-black text-gray-900 dark:text-white mt-0.5 block">
             {stats?.counts?.products ?? '...'} ta
           </span>
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Xodimlar</span>
+          <span className="text-xs text-gray-400 uppercase font-black block">Xodimlar</span>
           <span className="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5 block">
             {stats?.counts?.staff ?? '...'} ta
           </span>
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Filiallar</span>
+          <span className="text-xs text-gray-400 uppercase font-black block">Filiallar</span>
           <span className="text-sm font-black text-blue-600 dark:text-blue-400 mt-0.5 block">
             {stats?.counts?.branches ?? '...'} ta
           </span>
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] text-gray-400 uppercase font-black block">Mijozlar</span>
-          <span className="text-sm font-black text-purple-600 dark:text-purple-400 mt-0.5 block">
+          <span className="text-xs text-gray-400 uppercase font-black block">Mijozlar</span>
+          <span className="text-sm font-black text-brand-700 dark:text-brand-400 mt-0.5 block">
             {stats?.counts?.users ?? '...'} ta
           </span>
         </div>
       </div>
 
       {/* 3. Emergency Maintenance Mode Switcher */}
-      <div className={`p-4 rounded-3xl border flex items-center justify-between transition-all ${
+      <div className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
         appSettings.maintenanceMode 
           ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200' 
           : 'bg-white dark:bg-slate-900 border-gray-100 dark:border-slate-800 text-gray-900 dark:text-white'
@@ -250,9 +259,9 @@ export const DevOpsConsole: React.FC = () => {
             <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="text-xs sm:text-sm font-black">Favqulodda Texnik Xizmat Rejimi (Maintenance Mode)</h4>
-            <p className="text-[11px] text-gray-500 dark:text-slate-400">
-              Yoqilsa, oddiy mijozlarga "Texnik ishlar olib borilmoqda" xabari ko'rinadi va buyurtma to'xtatiladi.
+            <h4 className="text-xs sm:text-sm font-black">Texnik ishlar rejimi</h4>
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Diqqat: bu belgi hozircha faqat saqlanadi. Mijozlarga xabar chiqmaydi va buyurtmalar to'xtamaydi.
             </p>
           </div>
         </div>
@@ -265,18 +274,18 @@ export const DevOpsConsole: React.FC = () => {
               : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200'
           }`}
         >
-          {appSettings.maintenanceMode ? 'Rejim: YOQILGAN ⚠️' : 'Rejim: O\'CHIK ✓'}
+          {appSettings.maintenanceMode ? 'Rejim: YOQILGAN ' : 'Rejim: O\'CHIK '}
         </button>
       </div>
 
       {/* 4. ADMIN CREDENTIALS MANAGER (O'z login va parolini o'zgartirish) */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-purple-200 dark:border-purple-900/60 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-brand-200 dark:border-brand-900/60 shadow-xs space-y-4">
         <div className="flex items-center space-x-2 pb-3 border-b border-gray-100 dark:border-slate-800">
-          <Key className="w-5 h-5 text-purple-600" />
+          <Key className="w-5 h-5 text-brand-700" />
           <div>
-            <h4 className="text-sm font-black text-gray-900 dark:text-white">Admin Shaxsiy Login & Parolini O'zgartirish</h4>
+            <h4 className="text-sm font-black text-gray-900 dark:text-white">Admin login va paroli</h4>
             <p className="text-xs text-gray-500 dark:text-slate-400">
-              Super Admin kirish logini va parolini o'zingiz istagan yangi qiymatga o'zgartiring (D1 bazasiga darhol saqlanadi).
+              Kirish uchun yangi login va parol belgilang.
             </p>
           </div>
         </div>
@@ -295,49 +304,49 @@ export const DevOpsConsole: React.FC = () => {
         <form onSubmit={handleChangeCredentials} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>
             <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
-              Hozirgi Admin Paroli:
+              Hozirgi Admin paroli:
             </label>
             <input
               type="password"
               value={currentPass}
               onChange={(e) => setCurrentPass(e.target.value)}
               placeholder="Kamida 10 belgi, harf va raqam"
-              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-brand-500"
               required
             />
           </div>
 
           <div>
             <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
-              Yangi Admin Login:
+              Yangi login
             </label>
             <input
               type="text"
               value={newLogin}
               onChange={(e) => setNewLogin(e.target.value)}
               placeholder="Masalan: BossAdmin"
-              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-brand-500"
               required
             />
           </div>
 
           <div>
             <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
-              Yangi Admin Parol:
+              Yangi parol
             </label>
             <input
               type="password"
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
               placeholder="Yangi maxfiy parol"
-              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-brand-500"
               required
             />
           </div>
 
           <div>
             <label className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
-              Parolni Tasdiqlang:
+              Parolni takrorlang
             </label>
             <div className="flex items-center space-x-2">
               <input
@@ -345,13 +354,13 @@ export const DevOpsConsole: React.FC = () => {
                 value={confirmPass}
                 onChange={(e) => setConfirmPass(e.target.value)}
                 placeholder="Qayta tering"
-                className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold focus:ring-2 focus:ring-brand-500"
                 required
               />
               <button
                 type="submit"
                 disabled={credStatus.type === 'loading'}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black shrink-0 shadow-md active:scale-95 transition-all"
+                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-black shrink-0 shadow-md active:scale-95 transition-all"
               >
                 {credStatus.type === 'loading' ? 'Saqlanmoqda...' : 'Saqlash'}
               </button>
@@ -361,12 +370,12 @@ export const DevOpsConsole: React.FC = () => {
       </div>
 
       {/* 5. INTERACTIVE LIVE SQL RUNNER & DATABASE CONSOLE */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-gray-100 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-gray-100 dark:border-slate-800 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
           <div className="flex items-center space-x-2">
             <Database className="w-5 h-5 text-emerald-600" />
             <div>
-              <h4 className="text-sm font-black text-gray-900 dark:text-white">Interaktiv Cloudflare D1 SQL Runner</h4>
+              <h4 className="text-sm font-black text-gray-900 dark:text-white">Ma'lumotlar bazasi so'rovi</h4>
               <p className="text-xs text-gray-500 dark:text-slate-400">
                 Bazaga to'g'ridan-to'g'ri SQL so'rov yuboring va natijalarni jonli jadvalda ko'ring
               </p>
@@ -376,7 +385,7 @@ export const DevOpsConsole: React.FC = () => {
           <button
             onClick={handleExecuteSql}
             disabled={isExecutingSql}
-            className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-black flex items-center space-x-1.5 shadow-lg shadow-emerald-950/20 active:scale-95 transition-all"
+            className="px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-xl text-xs font-black flex items-center space-x-1.5 shadow-lg shadow-emerald-950/20 active:scale-95 transition-all"
           >
             <Play className={`w-3.5 h-3.5 fill-white ${isExecutingSql ? 'animate-spin' : ''}`} />
             <span>{isExecutingSql ? "Bajarilmoqda..." : "So'rovni Bajarish"}</span>
@@ -384,13 +393,13 @@ export const DevOpsConsole: React.FC = () => {
         </div>
 
         {/* Preset Query Chips */}
-        <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-1">
-          <span className="text-[11px] font-bold text-gray-400 shrink-0">Shablonlar:</span>
+        <div className="flex flex-wrap items-center gap-2 py-1">
+          <span className="text-xs font-bold text-gray-400 shrink-0">Shablonlar:</span>
           {sqlPresets.map((preset, idx) => (
             <button
               key={idx}
               onClick={() => setSqlQuery(preset.sql)}
-              className="px-3 py-1 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-purple-100 dark:hover:bg-purple-950/60 text-gray-700 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300 border border-gray-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0 transition-all active:scale-95"
+              className="px-3 py-1 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-950/60 text-gray-700 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-300 border border-gray-200/80 dark:border-slate-700 text-xs font-bold shrink-0 transition-all active:scale-95"
             >
               {preset.label}
             </button>
@@ -445,7 +454,7 @@ export const DevOpsConsole: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
                 {sqlResults.map((row, rIdx) => (
-                  <tr key={rIdx} className="hover:bg-purple-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr key={rIdx} className="hover:bg-brand-50/50 dark:hover:bg-slate-800/50 transition-colors">
                     {Object.values(row).map((val: any, cIdx) => (
                       <td key={cIdx} className="p-2.5 text-gray-900 dark:text-slate-200 max-w-xs truncate">
                         {typeof val === 'object' ? JSON.stringify(val) : String(val ?? '')}

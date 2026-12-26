@@ -67,7 +67,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
       ...product,
       titleUz: draftTitle,
       price: Number(draftPrice),
-      oldPrice: draftOldPrice ? Number(draftOldPrice) : undefined,
+      oldPrice: draftOldPrice ? Number(draftOldPrice) : (null as unknown as undefined), // null clears the old price on the server
       descriptionUz: draftDesc,
       image: draftImage,
       inStock: draftInStock
