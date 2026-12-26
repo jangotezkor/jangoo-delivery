@@ -63,6 +63,7 @@ export const AdminPortal: React.FC = () => {
     updateCustomer,
     deleteCustomer,
     bonusCustomerCoins,
+    toggleCustomerBlock,
     products, 
     addProduct,
     updateProduct,
@@ -96,7 +97,6 @@ export const AdminPortal: React.FC = () => {
     togglePromoCodeStatus,
     generatePromoCode,
     auditLogs,
-    clearAuditLogs,
     activeBranchId,
     setActiveBranchId
   } = useApp();
@@ -189,7 +189,6 @@ export const AdminPortal: React.FC = () => {
   const [customerFormName, setCustomerFormName] = useState('');
   const [customerFormPhone, setCustomerFormPhone] = useState('+998 ');
   const [customerFormCoins, setCustomerFormCoins] = useState<number>(10000);
-  const [customerFormBlocked, setCustomerFormBlocked] = useState<boolean>(false);
 
   // Branch CMS States
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
@@ -541,7 +540,6 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
     setCustomerFormName('');
     setCustomerFormPhone('+998 ');
     setCustomerFormCoins(10000);
-    setCustomerFormBlocked(false);
     setIsCreatingCustomer(true);
     setEditingCustomer(null);
   };
@@ -551,7 +549,6 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
     setCustomerFormName(cust.name);
     setCustomerFormPhone(cust.phone);
     setCustomerFormCoins(cust.coins || 0);
-    setCustomerFormBlocked(Boolean(cust.isBlocked));
     setIsCreatingCustomer(false);
   };
 
@@ -569,7 +566,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
         coins: Number(customerFormCoins) || 0,
         totalSpent: 0,
         ordersCount: 0,
-        isBlocked: customerFormBlocked,
+        isBlocked: false,
       });
       if (!created.ok) { showSaved(created.error || "Saqlab bo'lmadi", 'error'); return; }
       showSaved("Yangi mijoz muvaffaqiyatli bazaga qo'shildi!");
@@ -1488,15 +1485,6 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
         {/* ============================================================== */}
         {activeTab === 'audit_logs' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 justify-end flex-wrap">
-              <button
-                onClick={() => void confirmAnd('Tarix tozalansinmi?', 'Barcha yozuvlar qaytarib bo\'lmaydigan tarzda o\'chadi.', 'Tozalash', clearAuditLogs, 'Tarix tozalandi')}
-                className="px-4 rounded-xl border border-red-300 dark:border-red-900 text-red-700 dark:text-red-400 text-sm font-bold"
-              >
-                Tarixni tozalash
-              </button>
-            </div>
-
             {/* Role Filter Chips */}
             <div className="flex flex-wrap gap-2">
               {[
@@ -2261,6 +2249,17 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                         title="+25,000 J-Coins bonus berish"
                       >
                         +25k                       </button>
+
+                      <button
+                        onClick={() =>
+                          void (customer.isBlocked
+                            ? confirmAnd('Blokdan chiqarilsinmi?', `${customer.name} yana buyurtma bera oladi.`, 'Ochish', () => toggleCustomerBlock(customer.id, false), 'Mijoz blokdan chiqarildi')
+                            : confirmAnd('Mijoz bloklansinmi?', `${customer.name} (${customer.phone}) yangi buyurtma bera olmaydi. Hozirgi buyurtmasi davom etadi.`, 'Bloklash', () => toggleCustomerBlock(customer.id, true), 'Mijoz bloklandi'))
+                        }
+                        className="min-h-[44px] px-3 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-200 text-xs font-bold"
+                      >
+                        {customer.isBlocked ? 'Blokdan chiqarish' : 'Bloklash'}
+                      </button>
 
                       {/* Edit Customer */}
                       <button

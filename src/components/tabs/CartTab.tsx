@@ -22,8 +22,29 @@ import {
 import { useApp } from '../../context/AppContext';
 import { useTelegram, APP_COLORS } from '../../hooks/useTelegram';
 import { OrderSuccessModal } from '../OrderSuccessModal';
-import { Order, PaymentMethod } from '../../types';
+import { Branch, Order, PaymentMethod } from '../../types';
 import { cashbackFor, formatSum, showAppAlert } from '../../utils/format';
+import { BranchState, branchStateText, getBranchState } from '../../utils/branchHours';
+import { serverNow } from '../../utils/serverTime';
+import { useNow } from '../../hooks/useNow';
+
+/** Why the order button cannot send an order right now (precedence: maintenance, closed, minimum). */
+type Block = { kind: 'maintenance' } | { kind: 'closed'; state: BranchState } | { kind: 'min'; missing: number; min: number };
+
+function blockFor(maintenance: boolean, branch: Branch, subtotal: number, minOrder: number, now: number): Block | null {
+  if (maintenance) return { kind: 'maintenance' };
+  const state = getBranchState(branch, now);
+  if (!state.open) return { kind: 'closed', state };
+  if (minOrder > 0 && subtotal < minOrder) return { kind: 'min', missing: minOrder - subtotal, min: minOrder };
+  return null;
+}
+
+/** Short text for the order button. */
+function blockLabel(b: Block, uz: boolean): string {
+  if (b.kind === 'maintenance') return uz ? 'Texnik ishlar ketmoqda' : 'Технические работы';
+  if (b.kind === 'closed') return branchStateText(b.state, uz ? 'uz' : 'ru');
+  return uz ? `Yana ${formatSum(b.missing)} so'm qo'shing` : `Добавьте ещё на ${formatSum(b.missing)} сум`;
+}
 
 const PAYMENT_OPTIONS: { id: PaymentMethod; nameUz: string; nameRu: string; hintUz: string; hintRu: string }[] = [
   { id: 'cash', nameUz: 'Naqd pul', nameRu: 'Наличные', hintUz: '', hintRu: '' },
@@ -65,6 +86,7 @@ export const CartTab: React.FC = () => {
     setIsPaymentModalOpen,
     setActiveOrderForPayment,
     appSettings,
+    refreshShopState,
     user,
     products,
     lang
@@ -88,6 +110,28 @@ export const CartTab: React.FC = () => {
   const [leaveAtDoor, setLeaveAtDoor] = useState<boolean>(false);
 
   const isPickup = deliveryType === 'pickup';
+
+  // Re-render every 30 s so a branch that opens or closes changes the button without a tap
+  useNow(30_000);
+  const block = blockFor(Boolean(appSettings.maintenanceMode), selectedBranch, cartSubtotal, Number(appSettings.minOrderAmount) || 0, serverNow());
+  const blockText = block ? blockLabel(block, uz) : null;
+  const branchState = getBranchState(selectedBranch, serverNow());
+
+  // The shop state is read fresh when the cart opens, when the app comes back and once a minute
+  const refreshRef = useRef(refreshShopState);
+  refreshRef.current = refreshShopState;
+  useEffect(() => {
+    void refreshRef.current();
+    const timer = setInterval(() => void refreshRef.current(), 60_000);
+    const onVisible = () => {
+      if (!document.hidden) void refreshRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   // Only payment methods the server reports as configured (cash always works)
   const available = appSettings.availablePaymentMethods && appSettings.availablePaymentMethods.length > 0
@@ -149,13 +193,6 @@ export const CartTab: React.FC = () => {
       setIsAddressModalOpen(true);
       return;
     }
-    const minOrder = Number(appSettings.minOrderAmount) || 0;
-    if (minOrder > 0 && cartSubtotal < minOrder) {
-      hapticNotification('warning');
-      showAppAlert(uz ? `Minimal buyurtma: ${formatSum(minOrder)} so'm` : `Минимальный заказ: ${formatSum(minOrder)} сум`);
-      return;
-    }
-
     busyRef.current = true;
     try { (tg?.MainButton as any)?.showProgress?.(false); (tg?.MainButton as any)?.disable?.(); } catch {}
 
@@ -165,6 +202,7 @@ export const CartTab: React.FC = () => {
     if (useCoins && coinsDiscount > 0) fullComment += (fullComment ? ' | ' : '') + `J-Coins ishlatildi: -${formatSum(coinsDiscount)} so'm`;
 
     try {
+      // The button is only gray, never disabled: the server decides and explains a rejection
       const result = await createOrder(selectedPayment, fullComment, adjustedTotal, useCoins ? coinsDiscount : 0);
       if (!result.ok) {
         if (!result.busy && result.error) {
@@ -187,7 +225,7 @@ export const CartTab: React.FC = () => {
     }
   }, [
     isPlacingOrder, hapticImpact, hapticNotification, isUserAuthenticated, setIsAuthModalOpen, isPickup, selectedAddress, uz,
-    setIsAddressModalOpen, appSettings.minOrderAmount, cartSubtotal, tg, orderComment, leaveAtDoor, cutleryNeeded,
+    setIsAddressModalOpen, tg, orderComment, leaveAtDoor, cutleryNeeded,
     useCoins, coinsDiscount, createOrder, selectedPayment, adjustedTotal, setActiveOrderForPayment, setIsPaymentModalOpen
   ]);
 
@@ -202,12 +240,14 @@ export const CartTab: React.FC = () => {
     if (!tg?.MainButton || !usesMainButton || !showMainButton) return;
     try {
       tg.MainButton.setText(
-        uz
-          ? `BUYURTMA BERISH — ${formatSum(adjustedTotal)} SO'M`
-          : `ОФОРМИТЬ ЗАКАЗ — ${formatSum(adjustedTotal)} СУМ`,
+        blockText
+          ? blockText.toUpperCase()
+          : uz
+            ? `BUYURTMA BERISH — ${formatSum(adjustedTotal)} SO'M`
+            : `ОФОРМИТЬ ЗАКАЗ — ${formatSum(adjustedTotal)} СУМ`,
       );
     } catch {}
-  }, [tg, usesMainButton, showMainButton, adjustedTotal, uz]);
+  }, [tg, usesMainButton, showMainButton, adjustedTotal, uz, blockText]);
 
   useEffect(() => {
     if (!tg?.MainButton || !usesMainButton) return;
@@ -227,6 +267,17 @@ export const CartTab: React.FC = () => {
       } catch {}
     };
   }, [tg, usesMainButton, showMainButton, onMain]);
+
+  // A gray button while the order cannot be sent (it stays tappable)
+  const blocked = block !== null;
+  useEffect(() => {
+    if (!tg?.MainButton || !usesMainButton || !showMainButton) return;
+    try {
+      (tg.MainButton as any).setParams?.(
+        blocked ? { color: '#e5e7eb', text_color: '#374151' } : { color: APP_COLORS.primaryStrong, text_color: '#ffffff' },
+      );
+    } catch {}
+  }, [tg, usesMainButton, showMainButton, blocked]);
 
   // Publish the in-page checkout bar height so the page padding can clear it
   const checkoutBarRef = useRef<HTMLDivElement>(null);
@@ -291,6 +342,14 @@ export const CartTab: React.FC = () => {
           <span>{uz ? 'Tozalash' : 'Очистить'}</span>
         </button>
       </div>
+
+      {user.isBlocked && (
+        <div role="alert" className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-800 dark:text-red-300">
+          {uz
+            ? `Sizning raqamingizdan buyurtma qabul qilinmaydi. Savol bo'lsa, qo'ng'iroq qiling: ${appSettings.supportPhone || appSettings.phone}`
+            : `Заказы с вашего номера не принимаются. Если есть вопросы, позвоните: ${appSettings.supportPhone || appSettings.phone}`}
+        </div>
+      )}
 
       {/* Free delivery progress (delivery only) */}
       {!isPickup && (
@@ -562,6 +621,26 @@ export const CartTab: React.FC = () => {
               : `⏱ ${selectedBranch.workHours}`}
           </p>
         </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs min-w-0">
+            {!isPickup && (
+              <span className="font-bold text-gray-900 dark:text-white">{uz ? selectedBranch.nameUz : selectedBranch.nameRu || selectedBranch.nameUz} · </span>
+            )}
+            <span className={branchState.open ? 'font-semibold text-brand-700 dark:text-brand-400' : 'font-semibold text-red-600 dark:text-red-400'}>
+              {branchStateText(branchState, uz ? 'uz' : 'ru')}
+            </span>
+          </p>
+          <button
+            onClick={e => {
+              e.stopPropagation();
+              setActiveTab('kitchens');
+            }}
+            className="shrink-0 min-h-[44px] px-3 text-xs font-bold text-brand-700 dark:text-brand-400"
+          >
+            {uz ? 'Boshqa oshxonani tanlash' : 'Выбрать другую кухню'}
+          </button>
+        </div>
       </div>
 
       {/* Payment method: only configured ones */}
@@ -714,6 +793,13 @@ export const CartTab: React.FC = () => {
           </div>
         )}
 
+        {block?.kind === 'min' && (
+          <div className="flex items-center justify-between text-red-600 dark:text-red-400 font-bold">
+            <span>{uz ? `Minimal buyurtma: ${formatSum(block.min)} ${som}` : `Минимальный заказ: ${formatSum(block.min)} ${som}`}</span>
+            <span>{uz ? `Yana ${formatSum(block.missing)} ${som}` : `Ещё ${formatSum(block.missing)} ${som}`}</span>
+          </div>
+        )}
+
         {discountAmount > 0 && (
           <div className="flex items-center justify-between text-brand-700 dark:text-brand-400 font-bold">
             <span>{uz ? 'Promokod chegirmasi:' : 'Скидка по промокоду:'}</span>
@@ -752,13 +838,17 @@ export const CartTab: React.FC = () => {
             onClick={handleCheckout}
             disabled={isPlacingOrder}
             aria-busy={isPlacingOrder}
-            className="w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm min-[360px]:text-base shadow-xl shadow-brand-700/30 flex items-center justify-between gap-2 px-4 min-[360px]:px-5 disabled:opacity-70 disabled:cursor-wait"
+            className={`w-full min-h-[44px] py-3.5 rounded-2xl active:scale-98 transition-all font-extrabold text-sm min-[360px]:text-base flex items-center justify-between gap-2 px-4 min-[360px]:px-5 disabled:opacity-70 disabled:cursor-wait ${
+              blockText
+                ? 'bg-gray-200 dark:bg-app-raised text-gray-800 dark:text-app-text'
+                : 'bg-brand-700 hover:bg-brand-800 text-white shadow-xl shadow-brand-700/30'
+            }`}
           >
             <span className="flex items-center gap-2 min-w-0 text-left">
               {isPlacingOrder && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isPlacingOrder ? (uz ? 'Yuborilmoqda...' : 'Отправляем...') : (uz ? 'Buyurtma berish' : 'Оформить заказ')}
+              {isPlacingOrder ? (uz ? 'Yuborilmoqda...' : 'Отправляем...') : (blockText ?? (uz ? 'Buyurtma berish' : 'Оформить заказ'))}
             </span>
-            <span className="whitespace-nowrap shrink-0">{formatSum(adjustedTotal)} {som} →</span>
+            {!blockText && <span className="whitespace-nowrap shrink-0">{formatSum(adjustedTotal)} {som} →</span>}
           </button>
         </div>
       )}

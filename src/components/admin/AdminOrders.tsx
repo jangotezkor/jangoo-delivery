@@ -92,7 +92,6 @@ function orderTime(o: Order): string {
 
 type Dialog =
   | { kind: 'cancel'; order: Order }
-  | { kind: 'delete'; order: Order }
   | { kind: 'reopen'; order: Order }
   | { kind: 'back'; order: Order; to: OrderStatus }
   | { kind: 'courier'; order: Order }
@@ -105,7 +104,6 @@ export const AdminOrders: React.FC = () => {
     staffAccounts,
     adminUpdateOrder,
     cancelOrder,
-    deleteOrder,
     ordersSyncError,
     lastSyncAt,
     refreshOrders,
@@ -404,14 +402,6 @@ export const AdminOrders: React.FC = () => {
                 }}
               />
             )}
-            <SheetItem
-              label="Butunlay o'chirish"
-              danger
-              onClick={() => {
-                setDialog({ kind: 'delete', order: menuOrder });
-                setMenuOrder(null);
-              }}
-            />
             <SheetItem label="Yopish" onClick={() => setMenuOrder(null)} />
           </div>
         </div>
@@ -438,17 +428,6 @@ export const AdminOrders: React.FC = () => {
           <input id="ord-cancel-reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} className={inputClass} />
         </div>
       </ConfirmDialog>
-
-      <ConfirmDialog
-        open={dialog?.kind === 'delete'}
-        title="Butunlay o'chirish"
-        message={dialog ? `#${dialog.order.id} bazadan o'chiriladi. Buni qaytarib bo'lmaydi.` : undefined}
-        confirmLabel="O'chirish"
-        cancelLabel="Ortga"
-        danger
-        onConfirm={() => (dialog ? run(dialog.order, () => deleteOrder(dialog.order.id), `#${dialog.order.id} o'chirildi`) : false)}
-        onClose={() => setDialog(null)}
-      />
 
       <ConfirmDialog
         open={dialog?.kind === 'reopen'}

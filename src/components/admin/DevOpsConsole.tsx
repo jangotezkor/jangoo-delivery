@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { setStaffToken } from '../../utils/apiAuth';
+import { ConfirmDialog } from '../staff/StaffUi';
 
 export const DevOpsConsole: React.FC = () => {
   const { appSettings, updateAppSettings } = useApp();
+  const [confirmMaintenance, setConfirmMaintenance] = useState(false);
 
   // Admin Credentials Change State
   const [currentPass, setCurrentPass] = useState('');
@@ -249,33 +251,43 @@ export const DevOpsConsole: React.FC = () => {
       </div>
 
       {/* 3. Emergency Maintenance Mode Switcher */}
-      <div className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
+      <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
         appSettings.maintenanceMode 
           ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200' 
           : 'bg-white dark:bg-slate-900 border-gray-100 dark:border-slate-800 text-gray-900 dark:text-white'
       }`}>
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
             <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
             <h4 className="text-xs sm:text-sm font-black">Texnik ishlar rejimi</h4>
             <p className="text-xs text-gray-500 dark:text-slate-400">
-              Diqqat: bu belgi hozircha faqat saqlanadi. Mijozlarga xabar chiqmaydi va buyurtmalar to'xtamaydi.
+              Yoqilsa, mijozlar ilovada xabar ko'radi va yangi buyurtma bera olmaydi. Mavjud buyurtmalar davom etadi.
             </p>
           </div>
         </div>
 
         <button
-          onClick={() => updateAppSettings({ maintenanceMode: !appSettings.maintenanceMode })}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 shadow-xs ${
+          onClick={() => (appSettings.maintenanceMode ? void updateAppSettings({ maintenanceMode: false }) : setConfirmMaintenance(true))}
+          className={`shrink-0 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 shadow-xs ${
             appSettings.maintenanceMode 
               ? 'bg-amber-600 text-white hover:bg-amber-700' 
               : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200'
           }`}
         >
-          {appSettings.maintenanceMode ? 'Rejim: YOQILGAN ' : 'Rejim: O\'CHIK '}
+          {appSettings.maintenanceMode ? 'Yoqilgan' : "O'chiq"}
         </button>
+
+        <ConfirmDialog
+          open={confirmMaintenance}
+          title="Texnik rejim yoqilsinmi?"
+          message="Yangi buyurtmalar darhol to'xtaydi. Mavjud buyurtmalar davom etadi."
+          confirmLabel="Yoqish"
+          cancelLabel="Ortga"
+          onConfirm={async () => (await updateAppSettings({ maintenanceMode: true })).ok}
+          onClose={() => setConfirmMaintenance(false)}
+        />
       </div>
 
       {/* 4. ADMIN CREDENTIALS MANAGER (O'z login va parolini o'zgartirish) */}

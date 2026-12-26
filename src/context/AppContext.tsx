@@ -86,7 +86,21 @@ export interface AppNotification {
 
 export type PromoApplyResult = { ok: true } | { ok: false; reason: 'notfound' | 'minimum'; minOrderAmount?: number };
 
-export type PlaceOrderResult = { ok: true; order: Order } | { ok: false; error: string; busy?: boolean };
+export type PlaceOrderResult = { ok: true; order: Order } | { ok: false; error: string; busy?: boolean; code?: string };
+
+/** Fresh shop state read from the server (old values are kept when the network fails). */
+export interface ShopState {
+  appSettings: AppSettings;
+  branches: Branch[];
+  fresh: boolean;
+}
+
+/** The server's branch list without the old demo branches; null when nothing usable came back. */
+function cleanBranches(data: unknown): Branch[] | null {
+  if (!Array.isArray(data) || data.length === 0) return null;
+  const clean = data.filter((b: any) => b.id !== 'b-chil' && b.id !== 'b-amir' && b.id !== 'b-yunus' && !b.nameUz?.includes('Chilonzor'));
+  return clean.length > 0 ? (clean as Branch[]) : null;
+}
 
 /** Unguessable order id, e.g. JG-7K2QX9M4PA (must match the server's format). */
 function generateOrderId(): string {
@@ -222,6 +236,9 @@ interface AppContextType {
   addStory: (story: Story) => Promise<ActionResult>;
   deleteStory: (storyId: string) => Promise<ActionResult>;
 
+  // Reads settings and branches from the server right now (cart opening, returning to the app, a rejected order)
+  refreshShopState: () => Promise<ShopState>;
+
   // App Settings (editable by Admin)
   appSettings: AppSettings;
   updateAppSettings: (settings: Partial<AppSettings>) => Promise<ActionResult>;
@@ -239,7 +256,7 @@ interface AppContextType {
 
   // Customers (managed by Admin)
   customers: CustomerData[];
-  toggleCustomerBlock: (customerId: number | string) => Promise<ActionResult>;
+  toggleCustomerBlock: (customerId: number | string, blocked: boolean) => Promise<ActionResult>;
   addCustomer: (cust: Omit<CustomerData, 'id' | 'registeredAt'>) => Promise<ActionResult<CustomerData>>;
   updateCustomer: (cust: CustomerPatch) => Promise<ActionResult>;
   deleteCustomer: (customerId: number | string) => Promise<ActionResult>;
@@ -346,7 +363,6 @@ interface AppContextType {
   // Audit Logs (All actions across Customer, Restaurant, Courier, and Admin)
   auditLogs: AuditLog[];
   logAction: (role: AuditLog['role'], actorName: string, action: string, details: string, level?: AuditLog['level']) => void;
-  clearAuditLogs: () => Promise<ActionResult>;
 
   // Profit Forecast
   profitForecast: ProfitForecast;
@@ -355,7 +371,6 @@ interface AppContextType {
   adminUpdateOrder: (orderId: string, updates: Partial<Order> & { reopen?: boolean }) => Promise<ActionResult>;
   cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin', opts?: StaffActionOpts) => Promise<ActionResult>;
   cancelMyOrder: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  deleteOrder: (orderId: string) => Promise<ActionResult>;
 
   // Staff password management
   resetStaffPassword: (id: string, customPass?: string) => Promise<ActionResult<{ pass: string }>>;
@@ -542,15 +557,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetch('/api/branches')
       .then(r => r.json())
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          const clean = data.filter((b: any) => 
-            b.id !== 'b-chil' && 
-            b.id !== 'b-amir' && 
-            b.id !== 'b-yunus' && 
-            !b.nameUz?.includes('Chilonzor')
-          );
-          if (clean.length > 0) setBranches(clean);
-        }
+        const clean = cleanBranches(data);
+        if (clean) setBranches(clean);
       })
       .catch(() => {});
 
@@ -878,7 +886,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   phone: '+998 (71) 200-88-00',
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
-  minOrderAmount: 25000,
+  minOrderAmount: 35000,
   cashbackPercent: 5,
   platformCommissionRate: 15,
   courierPayoutPerOrder: 15000,
@@ -1021,6 +1029,35 @@ const INITIAL_LOGS: AuditLog[] = [];
     setSelectedBranch(prev => branches.find(b => b.id === prev.id) ?? prev);
   }, [branches]);
   const [appliedPromo, setAppliedPromo] = useState<PromoState | null>(null);
+
+  const shopStateRef = useRef({ branches, appSettings });
+  shopStateRef.current = { branches, appSettings };
+  const refreshShopState = async (): Promise<ShopState> => {
+    const cur = shopStateRef.current;
+    try {
+      const [rs, rb] = await Promise.all([fetch('/api/settings', { cache: 'no-store' }), fetch('/api/branches', { cache: 'no-store' })]);
+      let nextSettings = cur.appSettings;
+      let nextBranches = cur.branches;
+      let fresh = true;
+      if (rs.ok) {
+        const d = await rs.json().catch(() => null);
+        if (d && typeof d === 'object' && d.defaultDeliveryFee !== undefined) {
+          nextSettings = { ...cur.appSettings, ...d, phone: d.supportPhone || cur.appSettings.phone, ...deliveryNotice(d.estimatedDeliveryMinutes) };
+          setAppSettings(nextSettings);
+        } else fresh = false;
+      } else fresh = false;
+      if (rb.ok) {
+        const clean = cleanBranches(await rb.json().catch(() => null));
+        if (clean) {
+          nextBranches = clean;
+          setBranches(clean);
+        } else fresh = false;
+      } else fresh = false;
+      return { appSettings: nextSettings, branches: nextBranches, fresh };
+    } catch {
+      return { appSettings: cur.appSettings, branches: cur.branches, fresh: false };
+    }
+  };
 
   const [activeStory, setActiveStory] = useState<Story | null>(null);
   const [activeProductModal, setActiveProductModal] = useState<Product | null>(null);
@@ -1217,7 +1254,7 @@ const INITIAL_LOGS: AuditLog[] = [];
             setCurrentUserToken(prev => (prev === currentUserToken ? null : prev));
             if (getLocalUserToken() === null) {
               setIsUserAuthenticated(false);
-              setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+              setUser(prev => ({ ...prev, phone: '', coins: 0, isBlocked: false }));
               if (!silentRetryRef.current) {
                 silentRetryRef.current = true;
                 silentLoginRef.current().catch(() => {});
@@ -1231,6 +1268,7 @@ const INITIAL_LOGS: AuditLog[] = [];
               phone: data.user.phone || prev.phone,
               firstName: data.user.name || prev.firstName,
               coins: data.user.coins ?? prev.coins,
+              isBlocked: Boolean(data.user.isBlocked),
             }));
             setIsUserAuthenticated(true);
             saveUserToken(currentUserToken);
@@ -1251,6 +1289,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       phone: receivedUser.phone || prev.phone,
       firstName: receivedUser.name || prev.firstName,
       coins: receivedUser.coins ?? prev.coins,
+      isBlocked: false,
     }));
   };
 
@@ -1344,7 +1383,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     try { sessionStorage.setItem('jangoo_logged_out', '1'); } catch {}
     setCurrentUserToken(null);
     setIsUserAuthenticated(false);
-    setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+    setUser(prev => ({ ...prev, phone: '', coins: 0, isBlocked: false }));
     // Orders (with addresses) must not stay for the next user of this device
     ordersMutRef.current++;
     setActiveOrderId(null);
@@ -1851,12 +1890,18 @@ const INITIAL_LOGS: AuditLog[] = [];
   };
 
   // Customer Management (Admin only)
-  // The server has no "blocked" column yet: say so instead of pretending it worked.
-  const toggleCustomerBlock = async (_customerId: number | string): Promise<ActionResult> => {
-    hapticImpact('light');
-    const result: ActionResult = { ok: false, error: "Bloklash hali serverda qo'llab-quvvatlanmaydi" };
-    showAppAlert(result.error);
-    return result;
+  // The server records the block and writes the audit row itself, so the log is re-read instead of logged here.
+  const toggleCustomerBlock = async (customerId: number | string, blocked: boolean): Promise<ActionResult> => {
+    hapticImpact('medium');
+    const r = await runStaffAction(`customer:block:${customerId}`, `/api/customers/${encodeURIComponent(String(customerId))}`, 'PATCH', { isBlocked: blocked });
+    if (r.ok) {
+      setCustomers(prev => prev.map(c => (c.id === customerId ? { ...c, isBlocked: blocked } : c)));
+      fetch('/api/audit-logs')
+        .then(x => (x.ok ? x.json() : null))
+        .then(data => { if (Array.isArray(data)) setAuditLogs(data); })
+        .catch(() => {});
+    }
+    return r;
   };
 
   const addCustomer = async (newCustData: Omit<CustomerData, 'id' | 'registeredAt'>): Promise<ActionResult<CustomerData>> => {
@@ -2150,13 +2195,6 @@ const INITIAL_LOGS: AuditLog[] = [];
     }).catch(console.error);
   };
 
-  const clearAuditLogs = async (): Promise<ActionResult> => {
-    hapticImpact('heavy');
-    const r = await runStaffAction('audit:clear', '/api/audit-logs', 'DELETE');
-    if (r.ok) setAuditLogs([]);
-    return r;
-  };
-
   const adminUpdateOrder = async (orderId: string, updates: Partial<Order> & { reopen?: boolean }): Promise<ActionResult> => {
     hapticImpact('medium');
     const r = await patchStaffOrder(orderId, updates);
@@ -2165,16 +2203,6 @@ const INITIAL_LOGS: AuditLog[] = [];
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, ...localUpdates } : o)));
       logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
       refreshOrdersNow();
-    }
-    return r;
-  };
-
-  const deleteOrder = async (orderId: string): Promise<ActionResult> => {
-    hapticImpact('heavy');
-    const r = await runStaffAction(`order:delete:${orderId}`, `/api/orders/${encodeURIComponent(orderId)}`, 'DELETE');
-    if (r.ok) {
-      setOrders(prev => prev.filter(o => o.id !== orderId));
-      logAction('admin', 'Super Admin', "Buyurtma o'chirildi", `Buyurtma #${orderId} butunlay o'chirildi`, 'alert');
     }
     return r;
   };
@@ -2362,7 +2390,14 @@ const INITIAL_LOGS: AuditLog[] = [];
           setIsAuthModalOpen(true);
           return { ok: false, error: lang === 'uz' ? "Sessiya muddati tugadi. Iltimos, qayta kiring." : 'Сессия истекла. Войдите снова.' };
         }
-        return { ok: false, error: data.error || (lang === 'uz' ? "Buyurtmani yuborib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось отправить заказ. Попробуйте ещё раз.') };
+        const code: string | undefined = typeof data.code === 'string' ? data.code : undefined;
+        if (code === 'CUSTOMER_BLOCKED') setUser(prev => ({ ...prev, isBlocked: true }));
+        if (code === 'MAINTENANCE' || code === 'BRANCH_CLOSED' || code === 'MIN_ORDER' || code === 'CUSTOMER_BLOCKED') {
+          // The screen may be out of date: read the real state (the saved checkout attempt is kept for a retry)
+          void refreshShopState();
+        }
+        const text = lang === 'ru' && data.errorRu ? data.errorRu : data.error;
+        return { ok: false, error: text || (lang === 'uz' ? "Buyurtmani yuborib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось отправить заказ. Попробуйте ещё раз.'), ...(code ? { code } : {}) };
       }
 
       noteServerDate(res);
@@ -2386,6 +2421,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         setUser(prev => ({ ...prev, coins: Math.max(0, prev.coins - coinsUsed) }));
       }
       try { localStorage.removeItem('jangoo_checkout_attempt'); } catch {}
+      setUser(prev => (prev.isBlocked ? { ...prev, isBlocked: false } : prev));
       clearCart();
       hapticNotification('success');
       return { ok: true, order: saved };
@@ -2674,6 +2710,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         addStory,
         deleteStory,
         appSettings,
+        refreshShopState,
         updateAppSettings,
         branches,
         activeBranchId,
@@ -2749,12 +2786,10 @@ const INITIAL_LOGS: AuditLog[] = [];
         generatePromoCode,
         auditLogs,
         logAction,
-        clearAuditLogs,
         profitForecast,
         adminUpdateOrder,
         cancelOrder,
         cancelMyOrder,
-        deleteOrder,
         resetStaffPassword,
         favoriteProductIds,
         favoriteBranchIds,

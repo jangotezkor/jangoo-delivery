@@ -4,6 +4,11 @@
 // LOCAL ONLY. Needs `wrangler dev --var OTP_DEV_MODE:true` (demoCode in the send-otp response)
 // and users seeded with the phones below.
 //   node scripts/loadtest-500.mjs [BASE=http://127.0.0.1:8787] [N=500]
+//
+// REQUIREMENT: the shop must accept orders before the run. The server rejects an order when the first branch is
+// closed (hours, manual close, status not active), when maintenance mode is on, or when the cart is below the
+// minimum order. Open the branch and set the minimum order to 0 (or low) first; this script does not change settings
+// and stops with a clear message at the first 409 / 503 in phase 4.
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const N = Number(process.argv[3] || 500);
@@ -92,6 +97,12 @@ const ordered = await Promise.all(
 report('4 POST /api/orders', ordered);
 const firstErr4 = ordered.find(r => r.status !== 200 && r.status !== 201 && r.status !== 'SKIP');
 if (firstErr4) console.log('  first non-2xx:', firstErr4.status, JSON.stringify(firstErr4.json || firstErr4.error));
+const refused = ordered.find(r => r.status === 409 || r.status === 503);
+if (refused) {
+  console.error(`\nSTOP: the shop refused orders (${refused.status} ${refused.json?.code || ''}: ${refused.json?.error || ''}).`);
+  console.error('Open the first branch, turn maintenance off and set the minimum order low, then run the load test again.');
+  process.exit(1);
+}
 console.log('');
 
 // 5) Poll orders, 3 rounds

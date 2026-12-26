@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openShop } from './lib/open-shop.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -66,6 +67,7 @@ async function main() {
 
   const cleanup = [];
   const originalSettings = (await api('/api/settings')).data || {};
+  const shop = await openShop({ baseUrl: BASE_URL, adminToken: admin });
   try {
     const uid = Date.now().toString(36);
 
@@ -199,13 +201,9 @@ async function main() {
     const br = ((await api('/api/branches')).data || []).find(x => x.id === branchId);
     check('branch rating saved on edit', Number(br?.rating) === 3.5, String(br?.rating));
   } finally {
-    // settings back to the original values
-    await api('/api/settings', {
-      method: 'POST',
-      token: admin,
-      body: { maintenanceMode: Boolean(originalSettings.maintenanceMode), minOrderAmount: Number(originalSettings.minOrderAmount || 0) },
-    }).catch(() => {});
     for (const fn of cleanup.reverse()) await fn().catch(() => {});
+    // shop and settings back to the original values
+    await shop.restore();
   }
 
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll admin rules passed');

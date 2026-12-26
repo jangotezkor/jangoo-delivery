@@ -368,6 +368,21 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
           .bind(`u_${randomToken(9)}`, phone, String(message.from?.first_name || 'Mijoz').slice(0, 50), chatId, 10000, `unused_${randomToken(24)}`, Date.now())
           .run();
       }
+      // A Telegram account that belongs to a blocked customer blocks every number linked to it, BEFORE the old
+      // links are cleared (otherwise changing the number A -> B -> C would drop the block).
+      try {
+        const tgBlocked = await env.DB.prepare('SELECT 1 AS ok FROM blocked_customers WHERE telegram_id = ? LIMIT 1').bind(chatId).first();
+        if (tgBlocked) {
+          await env.DB
+            .prepare("INSERT OR IGNORE INTO blocked_customers (phone, user_id, telegram_id, blocked_at, blocked_by) SELECT phone, id, telegram_id, ?, 'telegram' FROM users WHERE telegram_id = ?")
+            .bind(Date.now(), chatId)
+            .run();
+        }
+        // A blocked number remembers the Telegram account that was linked to it (never replaces a stored one)
+        await env.DB.prepare('UPDATE blocked_customers SET telegram_id = ? WHERE phone = ? AND telegram_id IS NULL').bind(chatId, phone).run();
+      } catch (e) {
+        console.error('Telegram block sync failed:', e);
+      }
       // A Telegram account can only be linked to one phone
       await env.DB.prepare('UPDATE users SET telegram_id = NULL WHERE telegram_id = ? AND phone != ?').bind(chatId, phone).run();
       await deliverTelegram(

@@ -275,6 +275,17 @@ export async function ensureSecuritySchema(db: D1Database): Promise<void> {
         updated_at INTEGER NOT NULL
       )`,
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS blocked_customers (
+        phone TEXT PRIMARY KEY,
+        user_id TEXT,
+        telegram_id INTEGER,
+        blocked_at INTEGER NOT NULL,
+        blocked_by TEXT
+      )`,
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_blocked_customers_user ON blocked_customers(user_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_blocked_customers_tg ON blocked_customers(telegram_id)'),
   ]);
   schemaReady = true;
 }

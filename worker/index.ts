@@ -2,6 +2,7 @@
 // JanGO DELIVERY — Cloudflare Worker (API + Telegram bots + static SPA)
 // =========================================================================
 
+import { getBranchState } from '../src/utils/branchHours';
 import { HttpError, STAFF_ROLES, formatSum, json, num, readJson, requireRole, requireSession } from './http';
 import { handlePaymentRoutes } from './payments';
 import {
@@ -146,7 +147,7 @@ export default {
         response = await handleApi(request, env, url, session, ctx);
       } catch (err) {
         if (err instanceof HttpError) {
-          response = json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
+          response = json({ ...(err.extra || {}), error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
         } else {
           // Never leak internal error details to clients
           console.error('API error:', url.pathname, err);
@@ -372,13 +373,25 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     try {
       const tgId = await verifyTelegramInitData(body.initData, env.BOT_TOKEN);
       if (tgId) {
-        await db
+        const linked = await db
           .prepare('UPDATE users SET telegram_id = ? WHERE id = ? AND telegram_id IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE telegram_id = ?)')
           .bind(tgId, user.id, tgId)
           .run();
+        if (linked.meta?.changes) {
+          // A Telegram account that belongs to a blocked customer blocks this number as well
+          const tgBlocked = await db.prepare('SELECT 1 AS ok FROM blocked_customers WHERE telegram_id = ? LIMIT 1').bind(tgId).first();
+          if (tgBlocked) {
+            await db
+              .prepare("INSERT OR IGNORE INTO blocked_customers (phone, user_id, telegram_id, blocked_at, blocked_by) VALUES (?, ?, ?, ?, 'telegram')")
+              .bind(user.phone || phone, user.id, tgId, Date.now())
+              .run();
+          }
+          // A blocked number remembers the Telegram account that logged in (never replaces a stored one)
+          await db.prepare('UPDATE blocked_customers SET telegram_id = ? WHERE telegram_id IS NULL AND (phone = ? OR user_id = ?)').bind(tgId, user.phone || phone, user.id).run();
+        }
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      console.error('Telegram link / block sync failed:', e);
     }
 
     const { token } = await createSession(db, {
@@ -427,7 +440,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       .bind(s.subjectId)
       .first();
     if (!user) throw new HttpError(401, 'Foydalanuvchi topilmadi');
-    return json({ success: true, user });
+    const isBlocked = await isCustomerBlocked(db, String((user as any).phone || ''), String((user as any).id));
+    return json({ success: true, user: { ...user, isBlocked } });
   }
 
   if (path === '/api/auth/session' && method === 'GET') {
@@ -855,9 +869,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (!ANY_ORDER_ID_RE.test(id)) throw new HttpError(400, "Buyurtma ID noto'g'ri");
     if (method === 'PATCH' || method === 'PUT') return updateOrder(request, env, id, session, ctx);
     if (method === 'DELETE') {
-      requireRole(session, ['admin']);
-      await db.prepare('DELETE FROM orders WHERE id = ?').bind(id).run();
-      return json({ success: true, deletedId: id });
+      // Orders are never deleted: they can be cancelled instead
+      return json({ error: "Buyurtmani o'chirib bo'lmaydi. Uni bekor qilish mumkin." }, 405, { Allow: 'PATCH, PUT' });
     }
   }
 
@@ -1006,7 +1019,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           'SELECT id, name_uz as nameUz, name_ru as nameRu, address_uz as addressUz, address_ru as addressRu, phone, manager_name as managerName, work_hours as workHours, is_open as isOpen, status, rating FROM branches',
         )
         .all<any>();
-      const mapped = results.map(r => ({ ...r, isOpen: Boolean(r.isOpen) }));
+      const mapped = results.map(r => ({ ...r, isOpen: r.isOpen === null || r.isOpen === undefined ? true : Boolean(r.isOpen) }));
       cachedBranches = { data: mapped, expiresAt: now + 60_000 };
       return json(mapped);
     }
@@ -1216,9 +1229,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       return json({ success: true });
     }
     if (method === 'DELETE') {
-      requireRole(session, ['admin']);
-      await db.prepare('DELETE FROM audit_logs').run();
-      return json({ success: true });
+      // The action history is never erased
+      return json({ error: "Harakatlar tarixini o'chirib bo'lmaydi." }, 405, { Allow: 'GET, POST' });
     }
   }
 
@@ -1357,7 +1369,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         .prepare(
           `SELECT u.id, u.phone, u.name, u.telegram_id as telegramId, u.coins, u.created_at as createdAt,
                   COUNT(o.id) as ordersCount,
-                  COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total ELSE 0 END), 0) as totalSpent
+                  COALESCE(SUM(CASE WHEN o.status != 'cancelled' THEN o.total ELSE 0 END), 0) as totalSpent,
+                  EXISTS (SELECT 1 FROM blocked_customers b WHERE b.phone = u.phone OR b.user_id = u.id OR (u.telegram_id IS NOT NULL AND b.telegram_id = u.telegram_id)) as isBlocked
              FROM users u
              LEFT JOIN orders o ON (o.phone = u.phone OR o.customer_phone = u.phone)
             GROUP BY u.id
@@ -1374,7 +1387,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           coins: Number(u.coins) || 0,
           ordersCount: Number(u.ordersCount) || 0,
           totalSpent: Number(u.totalSpent) || 0,
-          isBlocked: false,
+          isBlocked: Boolean(Number(u.isBlocked)),
           username: u.telegramId ? `tg:${u.telegramId}` : '',
           registeredAt: new Date(Number(u.createdAt) || Date.now()).toISOString().split('T')[0],
         })),
@@ -1416,8 +1429,11 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     requireRole(session, ['admin']);
     const id = decodeURIComponent(path.slice('/api/customers/'.length)).slice(0, 80);
     if (method === 'DELETE') {
-      const u = await db.prepare('SELECT id FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
+      const u = await db.prepare('SELECT id, phone FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
       if (u) {
+        if (await isCustomerBlocked(db, u.phone, u.id)) {
+          throw new HttpError(409, "Bloklangan mijozni o'chirib bo'lmaydi. Avval blokdan chiqaring.");
+        }
         await db.prepare('DELETE FROM users WHERE id = ?').bind(u.id).run();
         await deleteSessionsForSubject(db, u.id);
       }
@@ -1425,6 +1441,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     }
     if (method === 'PUT' || method === 'PATCH') {
       const body = await readJson(request, 10_000);
+      if (body.isBlocked !== undefined && typeof body.isBlocked !== 'boolean') throw new HttpError(400, "isBlocked true yoki false bo'lishi kerak");
       const updates: string[] = [];
       const bindings: unknown[] = [];
       if (body.name) { updates.push('name = ?'); bindings.push(str(body.name, 50)); }
@@ -1439,11 +1456,43 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         if (!Number.isFinite(delta) || Math.abs(delta) > 10_000_000) throw new HttpError(400, "Bonus miqdori noto'g'ri");
         updates.push('coins = MAX(0, coins + ?)'); bindings.push(delta);
       } else if (body.coins !== undefined) { updates.push('coins = ?'); bindings.push(num(body.coins, 0, 0, 10_000_000)); }
-      const u = await db.prepare('SELECT id, phone FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
+      const u = await db.prepare('SELECT id, phone, name, telegram_id FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
       if (!u) throw new HttpError(404, 'Mijoz topilmadi');
-      if (updates.length > 0) {
-        await db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, u.id).run();
+      const wasBlocked = await isCustomerBlocked(db, u.phone, u.id);
+      const tg = u.telegram_id ? Number(u.telegram_id) : null;
+      const statements: D1PreparedStatement[] = [];
+      if (updates.length > 0) statements.push(db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, u.id));
+      const now = Date.now();
+      const audit = (action: string, level: string) =>
+        db
+          .prepare('INSERT INTO audit_logs (id, timestamp, role, actor_name, action, details, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(`log-${randomToken(12)}`, new Date(now).toLocaleTimeString(), 'admin', session?.name || 'Admin', action, `${u.name || 'Mijoz'}, ${u.phone}, ${u.id}`, level, now);
+      if (body.isBlocked === true) {
+        if (!wasBlocked) {
+          statements.push(
+            db
+              .prepare(
+                'INSERT INTO blocked_customers (phone, user_id, telegram_id, blocked_at, blocked_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(phone) DO UPDATE SET user_id = excluded.user_id, telegram_id = COALESCE(excluded.telegram_id, blocked_customers.telegram_id)',
+              )
+              .bind(u.phone, u.id, tg, now, session?.name || 'admin'),
+            audit('Mijoz bloklandi', 'alert'),
+          );
+        }
+      } else if (body.isBlocked === false && wasBlocked) {
+        statements.push(
+          db.prepare('DELETE FROM blocked_customers WHERE phone = ? OR user_id = ? OR (? IS NOT NULL AND telegram_id = ?)').bind(u.phone, u.id, tg, tg),
+          audit('Mijoz blokdan chiqarildi', 'warning'),
+        );
       }
+      // A blocked customer must not escape by changing the number: the new number is blocked in the same batch
+      if (body.phone && normalizePhone(body.phone) !== u.phone && body.isBlocked !== false && (wasBlocked || body.isBlocked === true)) {
+        statements.push(
+          db
+            .prepare('INSERT OR IGNORE INTO blocked_customers (phone, user_id, telegram_id, blocked_at, blocked_by) VALUES (?, ?, ?, ?, ?)')
+            .bind(normalizePhone(body.phone), u.id, tg, now, session?.name || 'admin'),
+        );
+      }
+      if (statements.length > 0) await db.batch(statements);
       // A new phone number means the old sessions (bound to the old phone) must end
       if (body.phone && normalizePhone(body.phone) !== u.phone) await deleteSessionsForSubject(db, u.id);
       return json({ success: true, customer: body });
@@ -1672,6 +1721,23 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
   return json(formatted, 200, headers);
 }
 
+/**
+ * A customer is blocked when their phone, their user id or their CURRENT Telegram account is in blocked_customers.
+ * For a staff session only the order phone is checked (userId is null).
+ */
+async function isCustomerBlocked(db: D1Database, phone: string, userId: string | null): Promise<boolean> {
+  let tg: number | null = null;
+  if (userId) {
+    const u = await db.prepare('SELECT telegram_id FROM users WHERE id = ?').bind(userId).first<any>();
+    tg = u?.telegram_id ? Number(u.telegram_id) : null;
+  }
+  const row = await db
+    .prepare('SELECT 1 AS ok FROM blocked_customers WHERE phone = ? OR (? IS NOT NULL AND user_id = ?) OR (? IS NOT NULL AND telegram_id = ?) LIMIT 1')
+    .bind(phone, userId, userId, tg, tg)
+    .first();
+  return Boolean(row);
+}
+
 async function createOrder(request: Request, env: Env, session: Session | null, ctx: ExecutionContext): Promise<Response> {
   const db = env.DB;
   // Orders need a verified phone: a customer session (OTP via Telegram) or a staff session.
@@ -1700,10 +1766,85 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   const replayed = await replay();
   if (replayed) return replayed;
 
-  if (
-    !(await rateLimit(db, `order-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
-    !(await rateLimit(db, `order:${session.subjectId}`, 10, 10 * 60_000))
-  ) {
+  if (!(await rateLimit(db, `order-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000))) {
+    throw new HttpError(429, "Juda ko'p buyurtma yuborildi. Birozdan keyin urinib ko'ring.");
+  }
+
+  // ---- Shop rules (always read fresh from the database, never from a cached copy) ----
+  // A rejected attempt does not count towards the customer's order limit.
+  const settings = await loadSettings(db, true);
+  const tel = String(settings.supportPhone || '');
+  const reject = async (status: number, uz: string, ru: string, code: string, extra: Record<string, unknown> = {}): Promise<never> => {
+    const again = await replay();
+    if (again) throw again;
+    throw new HttpError(status, uz, code, { errorRu: ru, ...extra });
+  };
+  try {
+    if (await isCustomerBlocked(db, phone, session.kind === 'user' ? session.subjectId : null)) {
+      await reject(
+        403,
+        `Sizning raqamingizdan buyurtma qabul qilinmaydi. Savol bo'lsa, qo'ng'iroq qiling: ${tel}`,
+        `Заказы с вашего номера не принимаются. Если есть вопросы, позвоните: ${tel}`,
+        'CUSTOMER_BLOCKED',
+        { supportPhone: tel },
+      );
+    }
+    if (settings.maintenanceMode) {
+      await reject(
+        503,
+        `Hozir texnik ishlar ketmoqda, buyurtma vaqtincha qabul qilinmaydi. Savatingiz saqlanadi. Savollar uchun: ${tel}`,
+        `Сейчас идут технические работы, заказы временно не принимаются. Корзина сохранится. Вопросы: ${tel}`,
+        'MAINTENANCE',
+      );
+    }
+  } catch (e) {
+    if (e instanceof Response) return e;
+    throw e;
+  }
+
+  // Only real branches are accepted; an unknown one falls back to the main branch
+  let branchId = str(body.branchId, 80);
+  type BranchRow = { id: string; name_uz: string | null; name_ru: string | null; is_open: number | null; status: string | null; work_hours: string | null };
+  const loadBranch = (bid: string) =>
+    db.prepare('SELECT id, name_uz, name_ru, is_open, status, work_hours FROM branches WHERE id = ?').bind(bid).first<BranchRow>();
+  let branchRow: BranchRow | null = branchId && ID_RE.test(branchId) ? await loadBranch(branchId) : null;
+  if (!branchRow) {
+    branchId = 'b-buv-markaz';
+    branchRow = await loadBranch(branchId);
+  }
+  if (branchRow) {
+    const state = getBranchState(
+      { isOpen: branchRow.is_open === null || branchRow.is_open === undefined || Number(branchRow.is_open) !== 0, status: branchRow.status, workHours: branchRow.work_hours || '' },
+      Date.now(),
+    );
+    if (!state.open) {
+      const nameUz = branchRow.name_uz || branchRow.id;
+      const nameRu = branchRow.name_ru || nameUz;
+      try {
+        if (state.reason === 'hours' && state.opensAt) {
+          await reject(
+            409,
+            `"${nameUz}" hozir yopiq, soat ${state.opensAt} da ochiladi.`,
+            `«${nameRu}» сейчас закрыт, откроется в ${state.opensAt}.`,
+            'BRANCH_CLOSED',
+            { branchId: branchRow.id, opensAt: state.opensAt },
+          );
+        }
+        await reject(
+          409,
+          `"${nameUz}" vaqtincha yopiq. Boshqa oshxonani tanlang yoki keyinroq urinib ko'ring.`,
+          `«${nameRu}» временно закрыт. Выберите другую кухню или попробуйте позже.`,
+          'BRANCH_CLOSED',
+          { branchId: branchRow.id },
+        );
+      } catch (e) {
+        if (e instanceof Response) return e;
+        throw e;
+      }
+    }
+  }
+
+  if (!(await rateLimit(db, `order:${session.subjectId}`, 10, 10 * 60_000))) {
     throw new HttpError(429, "Juda ko'p buyurtma yuborildi. Birozdan keyin urinib ko'ring.");
   }
 
@@ -1755,8 +1896,25 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     };
   });
 
+  // ---- Minimum order: the dish total before promo, coins and delivery (pickup too) ----
+  const minOrder = Math.max(0, Number(settings.minOrderAmount) || 0);
+  if (minOrder > 0 && subtotal < minOrder) {
+    const missing = minOrder - subtotal;
+    const again = await replay();
+    if (again) return again;
+    throw new HttpError(
+      409,
+      `Minimal buyurtma: ${formatSum(minOrder)} so'm. Yana ${formatSum(missing)} so'mlik taom qo'shing.`,
+      'MIN_ORDER',
+      {
+        errorRu: `Минимальный заказ: ${formatSum(minOrder)} сум. Добавьте блюд ещё на ${formatSum(missing)} сум.`,
+        minOrderAmount: minOrder,
+        missing,
+      },
+    );
+  }
+
   // ---- Delivery fee, promo code and coins are recomputed server-side ----
-  const settings = await loadSettings(db);
   const deliveryType = body.deliveryType === 'pickup' ? 'pickup' : 'delivery';
   const la = Number(body.lat);
   const lo = Number(body.lng);
@@ -1820,11 +1978,6 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   const createdAt = Date.now();
   // Only methods that are actually configured (an order can't be "paid" by an unconnected provider)
   const paymentMethod = PAYMENT_METHODS.includes(body.paymentMethod) && availablePaymentMethods(env).includes(body.paymentMethod) ? body.paymentMethod : 'cash';
-  // Only real branches are accepted
-  let branchId = str(body.branchId, 80);
-  if (!branchId || !ID_RE.test(branchId) || !(await db.prepare('SELECT id FROM branches WHERE id = ?').bind(branchId).first())) {
-    branchId = 'b-buv-markaz';
-  }
   const order = {
     id,
     date: 'Hozir',

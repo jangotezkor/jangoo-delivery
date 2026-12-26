@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openShop } from './lib/open-shop.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -61,9 +62,12 @@ async function login(login, pass, label) {
   return r.data.token;
 }
 
+let shop = null;
+
 async function main() {
   console.log('Target:', BASE_URL, '\n');
   const admin = await login(creds.admin.login, creds.admin.pass, 'admin');
+  shop = await openShop({ baseUrl: BASE_URL, adminToken: admin });
   const kitchen = await login(creds.restaurant.login, creds.restaurant.pass, 'restaurant');
   const c1 = await login(creds.courier.login, creds.courier.pass, 'courier');
 
@@ -215,11 +219,13 @@ async function main() {
   await api(`/api/products/${pid}`, { method: 'DELETE', token: admin });
 
   await api(`/api/staff/${c2id}`, { method: 'DELETE', token: admin });
+  await shop.restore();
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);
 }
 
-main().catch(err => {
+main().catch(async err => {
   console.error('Test error:', err.message);
+  await shop?.restore().catch(() => {});
   process.exit(1);
 });

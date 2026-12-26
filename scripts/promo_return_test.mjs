@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openShop } from './lib/open-shop.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -78,9 +79,12 @@ async function newCustomer() {
   return { phone, token };
 }
 
+let shop = null;
+
 async function main() {
   console.log('Target:', BASE_URL, '\n');
   const admin = await staffLogin('admin');
+  shop = await openShop({ baseUrl: BASE_URL, adminToken: admin });
   const kitchen = await staffLogin('restaurant');
   const courier = await staffLogin('courier');
 
@@ -338,11 +342,13 @@ async function main() {
   for (const id of extraPromos) await api(`/api/promos/${id}`, { method: 'DELETE', token: admin });
   await api(`/api/promos/${promoId}`, { method: 'DELETE', token: admin });
 
+  await shop.restore();
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);
 }
 
-main().catch(err => {
+main().catch(async err => {
   console.error('Test error:', err.message);
+  await shop?.restore().catch(() => {});
   process.exit(1);
 });

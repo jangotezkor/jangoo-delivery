@@ -11,6 +11,7 @@
     "test:promo": "node scripts/promo_return_test.mjs",
     "test:courier": "node scripts/courier_flow_test.mjs",
     "test:admin": "node scripts/admin_rules_test.mjs",
+    "test:rules": "node scripts/order_rules_test.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

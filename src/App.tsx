@@ -128,7 +128,7 @@ const PortalLoader: React.FC = () => (
 );
 
 const AppContent: React.FC = () => {
-  const { activeTab, setActiveTab, currentRole, isAdminLoggedIn } = useApp();
+  const { activeTab, setActiveTab, currentRole, isAdminLoggedIn, appSettings, lang } = useApp();
   usePrefetchCustomerChunks(currentRole === 'customer');
   // Back from any other tab returns to the menu (registered first, so open modals close before it)
   useBackLayer(currentRole === 'customer' && activeTab !== 'menu', () => setActiveTab('menu'), 0);
@@ -157,6 +157,12 @@ const AppContent: React.FC = () => {
         <>
           {/* Top Header with Brand, Search, Lang, Notifications, Address */}
           <Header />
+
+          {appSettings.maintenanceMode && (
+            <div role="status" className="mx-4 mt-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs font-semibold text-amber-900 dark:text-amber-200">
+              {lang === 'ru' ? 'Идут технические работы. Заказы пока не принимаются.' : "Texnik ishlar ketmoqda. Hozircha buyurtma qabul qilinmaydi."}
+            </div>
+          )}
 
           {/* Main Tab Views */}
           <main className="flex-1 pb-[env(safe-area-inset-bottom)] bg-gray-50 dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors">

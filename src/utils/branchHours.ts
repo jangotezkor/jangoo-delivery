@@ -28,8 +28,9 @@ export interface BranchState {
 }
 
 /** Whether a branch accepts orders now. `isOpen === false` always wins; hours use Tashkent time. */
-export function getBranchState(branch: Pick<Branch, 'isOpen' | 'workHours'>, now: number): BranchState {
+export function getBranchState(branch: Pick<Branch, 'isOpen' | 'workHours'> & { status?: string | null }, now: number): BranchState {
   if (branch.isOpen === false) return { open: false, reason: 'manual' };
+  if (branch.status && branch.status !== 'active') return { open: false, reason: 'manual' };
   const h = parseWorkHours(branch.workHours);
   if (!h) return { open: true, reason: 'unknown' };
   if (h.open === h.close) return { open: true, reason: 'hours' }; // round the clock
