@@ -21,6 +21,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useBackLayer } from '../../hooks/useBackStack';
 import { useTelegram } from '../../hooks/useTelegram';
 import { formatSum, openTelegramLink, telLink, telegramUrl } from '../../utils/format';
 
@@ -51,6 +52,7 @@ export const ProfileTab: React.FC = () => {
     products,
     branches,
     setIsOnboardingOpen,
+    setActiveTab,
     isAdminLoggedIn,
     setCurrentRole,
     isLiveEditMode,
@@ -62,6 +64,9 @@ export const ProfileTab: React.FC = () => {
   const uz = lang === 'uz';
   const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
+  // System back / Escape / Telegram BackButton close these modals first
+  useBackLayer(isCardsModalOpen, () => setIsCardsModalOpen(false));
+  useBackLayer(isTermsOpen, () => setIsTermsOpen(false));
 
   const payMethods = (appSettings.availablePaymentMethods && appSettings.availablePaymentMethods.length
     ? appSettings.availablePaymentMethods
@@ -80,7 +85,7 @@ export const ProfileTab: React.FC = () => {
 
       {/* Auth Banner if not authenticated */}
       {!isUserAuthenticated && !isAuthResolving && (
-        <div className="p-4 bg-gradient-to-r from-brand-600 to-green-700 text-white rounded-3xl shadow-lg relative overflow-hidden">
+        <div className="p-4 bg-gradient-to-r from-brand-700 to-green-800 text-white rounded-3xl shadow-lg relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div className="space-y-1">
               <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold text-xs">
@@ -485,6 +490,27 @@ export const ProfileTab: React.FC = () => {
 
       </div>
 
+      {/* J-Coins explainer (visible to guests too) */}
+      <div className="p-4 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200/80 dark:border-amber-800/60 rounded-3xl space-y-2">
+        <div className="flex items-center space-x-2 text-amber-900 dark:text-amber-200">
+          <Sparkles className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+          <h4 className="font-bold text-sm">
+            {uz ? 'J-Coins qanday ishlaydi?' : 'Как работают J-Coins?'}
+          </h4>
+        </div>
+        <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+          {uz
+            ? `Har bir yetkazilgan buyurtmadan ${appSettings.cashbackPercent ?? 5}% J-Coins keshbek hisobingizga tushadi (taomlar summasidan). 1 J-Coin = 1 so'm. Keyingi buyurtmada taomlar summasining 30% gacha (bir buyurtmada ko'pi bilan 10 000) J-Coins bilan to'lashingiz mumkin.`
+            : `С каждого доставленного заказа на счёт поступает ${appSettings.cashbackPercent ?? 5}% J-Coins (от стоимости блюд). 1 J-Coin = 1 сум. В следующем заказе J-Coins можно оплатить до 30% стоимости блюд (не более 10 000 за заказ).`}
+        </p>
+        <button
+          onClick={() => setActiveTab('menu')}
+          className="min-h-11 text-xs font-bold text-brand-700 dark:text-brand-400 hover:underline inline-flex items-center"
+        >
+          {uz ? 'Hozir buyurtma berish →' : 'Заказать сейчас →'}
+        </button>
+      </div>
+
       {/* App Version Footer */}
       <div className="text-center pt-4 pb-8 space-y-1">
         <p className="text-xs font-bold text-gray-400 dark:text-gray-400">JanGO Fast Food • Buvayda</p>
@@ -541,7 +567,7 @@ export const ProfileTab: React.FC = () => {
             {uz ? (
               <>
                 <p>JanGO orqali buyurtma berish uchun Telegram botga telefon raqamingizni ulashasiz. Buyurtma narxi, yetkazish va chegirmalar server tomonidan hisoblanadi; ilovada ko'rsatilgan jami summa yakuniy hisoblanadi.</p>
-                <p>Buyurtmani oshxona tayyorlashni boshlaguncha bekor qilishingiz mumkin. J-Coins faqat JanGO ichida ishlatiladi, naqd pulga almashtirilmaydi; keshbek buyurtma yetkazilgach beriladi.</p>
+                <p>Buyurtmani yuborgandan keyin 30 soniya ichida (oshxona qabul qilmaguncha) bekor qilishingiz mumkin; keyin bekor qilish uchun oshxonaga qo'ng'iroq qiling. J-Coins faqat JanGO ichida ishlatiladi, naqd pulga almashtirilmaydi; keshbek buyurtma yetkazilgach beriladi.</p>
                 <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Maxfiylik siyosati</h4>
                 <p>Biz faqat buyurtma uchun kerakli ma'lumotlarni saqlaymiz: ismingiz, telefon raqamingiz, yetkazish manzili va buyurtmalar tarixi. Ular faqat buyurtmani bajarish va siz bilan bog'lanish uchun ishlatiladi va uchinchi shaxslarga sotilmaydi.</p>
                 <p>Ma'lumotlaringizni o'chirish yoki savollar uchun: {supportPhone}.</p>
@@ -549,7 +575,7 @@ export const ProfileTab: React.FC = () => {
             ) : (
               <>
                 <p>Чтобы заказать в JanGO, вы делитесь номером телефона с Telegram-ботом. Цены, доставку и скидки рассчитывает сервер; итоговая сумма в приложении является окончательной.</p>
-                <p>Заказ можно отменить, пока кухня не начала готовить. J-Coins используются только в JanGO и не обмениваются на деньги; кэшбэк начисляется после доставки заказа.</p>
+                <p>Заказ можно отменить в течение 30 секунд после отправки (пока кухня его не приняла); позже для отмены позвоните на кухню. J-Coins используются только в JanGO и не обмениваются на деньги; кэшбэк начисляется после доставки заказа.</p>
                 <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Политика конфиденциальности</h4>
                 <p>Мы храним только данные, нужные для заказа: имя, номер телефона, адрес доставки и историю заказов. Они используются только для выполнения заказа и связи с вами и не продаются третьим лицам.</p>
                 <p>Удалить данные или задать вопрос: {supportPhone}.</p>

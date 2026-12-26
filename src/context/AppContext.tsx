@@ -27,7 +27,8 @@ import { useTelegram, setClosingGuard } from '../hooks/useTelegram';
 import { clearUserToken, getLocalUserToken, restoreUserTokenFromCloud, saveUserToken } from '../utils/userTokenStore';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
 import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
-import { cancelMsLeft } from '../utils/orderRules';
+import { cancelMsLeft, isActiveOrder } from '../utils/orderRules';
+import { noteServerDate, serverNow } from '../utils/serverTime';
 
 // One-time cleanup of demo data that older versions stored for every user (fake cards,
 // addresses, favourites, cached demo settings/promos/logs). Runs once per device.
@@ -102,6 +103,7 @@ export interface PromoState {
   code: string;
   discountPercent?: number;
   discountFixed?: number;
+  minOrderAmount?: number;
 }
 
 export interface CustomerData {
@@ -151,8 +153,8 @@ interface AppContextType {
   toggleStaffAccountStatus: (id: string) => void;
 
   // Active Customer Tab
-  activeTab: 'menu' | 'orders' | 'cart' | 'promos' | 'profile';
-  setActiveTab: (tab: 'menu' | 'orders' | 'cart' | 'promos' | 'profile') => void;
+  activeTab: 'menu' | 'orders' | 'cart' | 'kitchens' | 'profile';
+  setActiveTab: (tab: 'menu' | 'orders' | 'cart' | 'kitchens' | 'profile') => void;
   selectedCategory: CategoryId;
   setSelectedCategory: (cat: CategoryId) => void;
 
@@ -230,6 +232,17 @@ interface AppContextType {
   orders: Order[];
   createOrder: (paymentMethod: Order['paymentMethod'], comment?: string, customTotal?: number, coinsUsed?: number) => Promise<PlaceOrderResult>;
   isPlacingOrder: boolean;
+  /** Order shown on the full-screen status page (null = closed). */
+  activeOrderId: string | null;
+  openOrderStatus: (id: string) => void;
+  closeOrderStatus: () => void;
+  /** Customer's in-progress orders, newest first (empty for staff sessions). */
+  activeOrders: Order[];
+  /** True once an orders sync has finished (success or not). */
+  ordersSynced: boolean;
+  ordersOffline: boolean;
+  /** Ask for an orders sync now (e.g. "Retry" on the status page). */
+  refreshOrders: () => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
 
   // Real notifications: status changes of the customer's own orders
@@ -470,6 +483,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         // Plain visit: Always Customer!
         setCurrentRole('customer');
+        // Deep links from the bot: ?tab=orders[&order=JG-...]
+        const tabParam = params.get('tab');
+        if (tabParam === 'orders' || tabParam === 'cart' || tabParam === 'kitchens' || tabParam === 'profile') setActiveTab(tabParam);
+        const orderParam = params.get('order');
+        if (orderParam && /^JG-[A-Z0-9]{8,24}$/.test(orderParam)) {
+          setActiveTab('orders');
+          setActiveOrderId(orderParam);
+        }
       }
     } catch {
       setCurrentRole('customer');
@@ -516,11 +537,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 5. Fetch promos from D1
     fetch('/api/promos')
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setPromoCodes(data);
-        }
+        // An empty list is valid: removed promos must disappear from the cache
+        if (Array.isArray(data)) setPromoCodes(data);
       })
       .catch(() => {});
 
@@ -546,11 +566,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 9. Fetch stories from D1
     fetch('/api/stories')
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setStories(data);
-        }
+        if (Array.isArray(data)) setStories(data);
       })
       .catch(() => {});
 
@@ -591,87 +609,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
-  const syncOrdersRef = useRef<((force?: boolean) => void) | null>(null);
-
-  // Smart adaptive orders polling. Staff get all orders; a logged-in customer gets
-  // their own; an anonymous customer polls only the order ids they placed.
-  useEffect(() => {
-    let lastOrdersEtag = '';
-    const isStaffRole = currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier';
-
-    let syncedOnce = false;
-    const syncOrders = (force = false) => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      // Customers only need updates while an order is in progress
-      if (!force && syncedOnce && !isStaffRole && !getStaffToken()) {
-        const hasActive = ordersRef.current.some(o => !['completed', 'cancelled'].includes(String(o.status)));
-        if (!hasActive) return;
-      }
-      syncedOnce = true;
-
-      let url = '/api/orders';
-      if (!getStaffToken() && !localStorage.getItem('jangoo_user_token')) {
-        const ids = ordersRef.current.map(o => o.id).filter(id => /^JG-[A-Z0-9]{8,24}$/.test(id)).slice(0, 20);
-        if (ids.length === 0) return;
-        url += `?ids=${encodeURIComponent(ids.join(','))}`;
-      }
-
-      const headers: Record<string, string> = {};
-      if (!getStaffToken()) {
-        const ut = localStorage.getItem('jangoo_user_token');
-        if (ut) headers['Authorization'] = `Bearer ${ut}`;
-      }
-      if (lastOrdersEtag) headers['If-None-Match'] = lastOrdersEtag;
-
-      fetch(url, { headers })
-        .then(r => {
-          if (r.status === 304 || !r.ok) return null;
-          const etag = r.headers.get('ETag');
-          if (etag) lastOrdersEtag = etag;
-          return r.json();
-        })
-        .then(data => {
-          if (!Array.isArray(data)) return;
-          const sanitized = data.map((o: any) => {
-            let addr = o.address;
-            let bId = o.branchId;
-            if (addr && (addr.includes('Chilonzor') || addr.includes('Novza') || addr.includes('Amir Temur'))) {
-              addr = "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24-uy";
-            }
-            if (bId === 'b-chil' || bId === 'b-amir' || bId === 'b-yunus' || !bId) {
-              bId = 'b-buv-markaz';
-            }
-            return { ...o, address: addr, branchId: bId };
-          });
-          if (isStaffRole || getStaffToken()) {
-            setOrders(sanitized);
-          } else {
-            // Merge server state into the customer's own orders (keeps not-yet-synced ones)
-            setOrders(prev => {
-              const byId = new Map(sanitized.map((o: Order) => [o.id, o]));
-              // Spread-merge: anonymous polls return status only, so keep the local address/phone
-              const merged = prev.map(o => (byId.has(o.id) ? { ...o, ...(byId.get(o.id) as Order) } : o));
-              const known = new Set(prev.map(o => o.id));
-              return [...sanitized.filter((o: Order) => !known.has(o.id)), ...merged];
-            });
-          }
-        })
-        .catch(() => {});
-    };
-
-    syncOrdersRef.current = syncOrders;
-    syncOrders(true);
-    const timer = setInterval(() => syncOrders(), isStaffRole ? 8000 : 60000);
-    const handleVisibilityChange = () => {
-      if (!document.hidden) syncOrders(true);
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      syncOrdersRef.current = null;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [currentRole, isAdminLoggedIn]);
+  // Latest order sync (set by the polling effect further below)
+  const syncOrdersRef = useRef<(() => void) | null>(null);
+  // Bumped by every local order change: a poll that started before it is discarded
+  const ordersMutRef = useRef(0);
 
   // Categories CMS (stateful for Admin)
   const [categories, setCategories] = useState<Category[]>(() => {
@@ -796,7 +737,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem('jangoo_admin_login');
       localStorage.removeItem('jangoo_staff_auth');
     } catch {}
+    // Staff polls loaded other customers' orders: none of them may reach the customer screens
+    ordersMutRef.current++;
+    ordersRef.current = []; // the sync below runs before the re-render
+    setOrders([]);
+    setActiveOrderId(null);
+    etagsRef.current.clear();
+    knownStatusesRef.current = null;
+    try { localStorage.removeItem('jangoo_my_orders'); } catch {}
     setCurrentRole('customer');
+    // Polling deps may not change (already a customer): reload the customer's own orders
+    syncOrdersRef.current?.();
   };
 
   const staffLoginRequest = async (
@@ -870,12 +821,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     clearStaffSession();
     if (window.history && window.history.replaceState) {
-      window.history.replaceState({}, '', window.location.pathname);
+      // Keep history.state: it marks the back-stack sentinel entry
+      window.history.replaceState(window.history.state, '', window.location.pathname);
     }
   };
 
   // Active tab for Customer
-  const [activeTab, setActiveTab] = useState<'menu' | 'orders' | 'cart' | 'promos' | 'profile'>('menu');
+  const [activeTab, setActiveTab] = useState<'menu' | 'orders' | 'cart' | 'kitchens' | 'profile'>('menu');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('chizzi');
 
   // Products (stateful for live updates)
@@ -1048,6 +1000,10 @@ const INITIAL_LOGS: AuditLog[] = [];
     }
   });
   const [selectedBranch, setSelectedBranch] = useState<Branch>(BRANCHES[0]);
+  // Keep the selected branch fresh when /api/branches answers (hours, open flag)
+  useEffect(() => {
+    setSelectedBranch(prev => branches.find(b => b.id === prev.id) ?? prev);
+  }, [branches]);
   const [appliedPromo, setAppliedPromo] = useState<PromoState | null>(null);
 
   const [activeStory, setActiveStory] = useState<Story | null>(null);
@@ -1373,6 +1329,16 @@ const INITIAL_LOGS: AuditLog[] = [];
     setCurrentUserToken(null);
     setIsUserAuthenticated(false);
     setUser(prev => ({ ...prev, phone: '', coins: 0 }));
+    // Orders (with addresses) must not stay for the next user of this device
+    ordersMutRef.current++;
+    setActiveOrderId(null);
+    setOrders([]);
+    knownStatusesRef.current = null;
+    setNotifications([]);
+    try {
+      localStorage.removeItem('jangoo_my_orders');
+      localStorage.removeItem('jangoo_notifications');
+    } catch {}
   };
 
   // Payment Operations
@@ -1428,6 +1394,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         return { success: false, error: data.error || 'SMS kod noto\'g\'ri' };
       }
       // The server already moved the order to 'cooking'; mirror it locally.
+      ordersMutRef.current++;
       setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
@@ -1447,6 +1414,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         // Never pretend a payment succeeded.
         return { success: false, error: data.error || "To'lovni amalga oshirib bo'lmadi" };
       }
+      ordersMutRef.current++;
       setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
@@ -1465,6 +1433,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       if (!res.ok || data.error) {
         return { success: false, error: data.error || 'Google Pay to\'lovida xatolik' };
       }
+      ordersMutRef.current++;
       setOrders(prev => prev.map(o => o.id === orderId && o.status === 'received' ? { ...o, status: 'cooking' } : o));
       return { success: true };
     } catch (e: any) {
@@ -1494,6 +1463,196 @@ const INITIAL_LOGS: AuditLog[] = [];
       else localStorage.removeItem('jangoo_my_orders');
     } catch {}
   }, [orders]);
+
+
+  // ---- Customer order tracking state ----
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [ordersSynced, setOrdersSynced] = useState(false);
+  const [ordersOffline, setOrdersOffline] = useState(false);
+  const openOrderStatus = (id: string) => setActiveOrderId(id);
+  const closeOrderStatus = () => setActiveOrderId(null);
+
+  // The customer's in-progress orders, newest first. Staff polls return other people's orders, so none there.
+  const activeOrders = useMemo(() => {
+    if (currentRole !== 'customer' || isAdminLoggedIn || getStaffToken()) return [];
+    return orders
+      .filter(isActiveOrder)
+      .sort((a, b) => (b.createdAt ?? b.placedAt ?? 0) - (a.createdAt ?? a.placedAt ?? 0));
+  }, [orders, currentRole, isAdminLoggedIn]);
+  const hasActiveOrder = activeOrders.length > 0;
+  const trackedId = activeOrderId && activeOrders.some(o => o.id === activeOrderId) ? activeOrderId : null;
+
+  // One ETag per URL; reset whenever the identity changes
+  const etagsRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    etagsRef.current.clear();
+    setOrdersSynced(false);
+  }, [currentRole, isAdminLoggedIn, currentUserToken]);
+
+  // Orders polling. Staff: all orders every 8 s. Customers: only while an order is in progress
+  // (10 s for the order open on the status page, 30 s otherwise), plus one sync on load, login
+  // and return to the app. Paused while the page is hidden.
+  useEffect(() => {
+    const isStaffRole = currentRole === 'admin' || currentRole === 'restaurant' || currentRole === 'courier';
+    let stopped = false;
+    let inFlight = false;
+    let pending = false; // a sync was requested while one was running
+    let errors = 0;
+    let abort: AbortController | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const sync = async () => {
+      if (stopped) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (inFlight) {
+        pending = true;
+        return;
+      }
+      const hasStaffToken = Boolean(getStaffToken());
+      const userToken = hasStaffToken ? null : localStorage.getItem('jangoo_user_token');
+
+      let url = '/api/orders';
+      if (!hasStaffToken) {
+        if (trackedId) {
+          url += `?ids=${encodeURIComponent(trackedId)}`;
+        } else if (!userToken) {
+          const ids = ordersRef.current.map(o => o.id).filter(id => /^JG-[A-Z0-9]{8,24}$/.test(id)).slice(0, 20);
+          if (ids.length === 0) {
+            // A guest with nothing to look up; only "not found" once the Telegram sign-in attempt is over
+            if (!isAuthResolving) setOrdersSynced(true);
+            return;
+          }
+          url += `?ids=${encodeURIComponent(ids.join(','))}`;
+        }
+      }
+      const isFullCustomerList = !hasStaffToken && Boolean(userToken) && !trackedId;
+
+      inFlight = true;
+      const startedAt = ordersMutRef.current;
+      abort = new AbortController();
+      const ctl = abort;
+      // A request that never answers must not freeze polling
+      const timeout = setTimeout(() => ctl.abort(), 15000);
+      try {
+        const headers: Record<string, string> = {};
+        if (userToken) headers['Authorization'] = `Bearer ${userToken}`;
+        const knownTag = etagsRef.current.get(url);
+        if (knownTag) headers['If-None-Match'] = knownTag;
+
+        const r = await fetch(url, { headers, signal: ctl.signal });
+        noteServerDate(r);
+        if (r.status === 304) {
+          errors = 0;
+          setOrdersOffline(false);
+          setOrdersSynced(true);
+          return;
+        }
+        if (r.status === 401) {
+          // Stale token: keep local orders; /api/auth/me clears the session
+          setOrdersOffline(false);
+          setOrdersSynced(true);
+          return;
+        }
+        if (!r.ok) {
+          errors++;
+          setOrdersOffline(true);
+          return;
+        }
+        errors = 0;
+        setOrdersOffline(false);
+        const etag = r.headers.get('ETag');
+        const fromCustomerSession = r.headers.get('X-Orders-Scope') === 'customer';
+        const data = await r.json();
+        // A local change (cancel, payment) happened while this request was in flight: its answer is stale
+        if (stopped || startedAt !== ordersMutRef.current) return;
+        if (!Array.isArray(data)) return;
+        setOrdersSynced(true);
+        const serverIds = new Set<string>(data.map((o: any) => o.id));
+        // Missing-but-young active orders are kept: do not cache this answer, so the next poll re-checks them
+        const keepsYoung =
+          isFullCustomerList &&
+          fromCustomerSession &&
+          ordersRef.current.some(o => isActiveOrder(o) && !serverIds.has(o.id));
+        if (etag && !keepsYoung) etagsRef.current.set(url, etag);
+
+        const sanitized: Order[] = data.map((o: any) => {
+          let addr = o.address;
+          let bId = o.branchId;
+          if (addr && (addr.includes('Chilonzor') || addr.includes('Novza') || addr.includes('Amir Temur'))) {
+            addr = "Buvayda tumani, Yangiqo'rg'on shaharchasi, Mustaqillik shoh ko'chasi, 24-uy";
+          }
+          if (bId === 'b-chil' || bId === 'b-amir' || bId === 'b-yunus' || !bId) {
+            bId = 'b-buv-markaz';
+          }
+          return { ...o, address: addr, branchId: bId };
+        });
+        if (isStaffRole || hasStaffToken) {
+          setOrders(sanitized);
+        } else {
+          // Merge server state into the customer's own orders (keeps not-yet-synced ones)
+          setOrders(prev => {
+            const byId = new Map(sanitized.map(o => [o.id, o]));
+            let base = prev;
+            if (isFullCustomerList && fromCustomerSession && sanitized.length < 50) {
+              // Orders deleted on the server: drop local active ones that are missing (and not brand new)
+              base = prev.filter(o => {
+                if (byId.has(o.id) || !isActiveOrder(o)) return true;
+                const age = o.createdAt ? serverNow() - o.createdAt : o.placedAt ? Date.now() - o.placedAt : Infinity;
+                return age < 120_000;
+              });
+            }
+            // Spread-merge: anonymous polls return status only, so keep the local address/phone
+            const merged = base.map(o => (byId.has(o.id) ? { ...o, ...(byId.get(o.id) as Order) } : o));
+            const known = new Set(base.map(o => o.id));
+            return [...sanitized.filter(o => !known.has(o.id)), ...merged];
+          });
+        }
+      } catch {
+        // Aborted by cleanup: not a connection problem
+        if (!stopped) {
+          errors++;
+          setOrdersOffline(true);
+        }
+      } finally {
+        clearTimeout(timeout);
+        inFlight = false;
+        if (pending && !stopped) {
+          pending = false;
+          sync();
+        }
+      }
+    };
+
+    const nextDelay = (): number | null => {
+      if (isStaffRole) return 8000;
+      if (!hasActiveOrder) return null;
+      if (errors >= 3) return 30000;
+      return trackedId ? 10000 : 30000;
+    };
+    const loop = () => {
+      const d = nextDelay();
+      if (d === null || stopped) return;
+      timer = setTimeout(async () => {
+        await sync();
+        loop();
+      }, d);
+    };
+
+    syncOrdersRef.current = sync;
+    sync();
+    loop();
+    const handleVisibilityChange = () => {
+      if (!document.hidden) sync();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stopped = true;
+      abort?.abort();
+      syncOrdersRef.current = null;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [currentRole, isAdminLoggedIn, currentUserToken, trackedId, hasActiveOrder, isAuthResolving]);
 
   // Persist cart
   useEffect(() => {
@@ -1771,17 +1930,40 @@ const INITIAL_LOGS: AuditLog[] = [];
     }));
   };
 
+  // Staff PATCH. On failure the optimistic local state is rolled back by a forced resync
+  // (ETags cleared, otherwise the next poll gets a 304 and the fake state stays).
+  const patchStaffOrder = async (orderId: string, body: unknown): Promise<boolean> => {
+    const failed = async (res?: Response) => {
+      let msg = '';
+      if (res) {
+        try { msg = String((await res.json())?.error || ''); } catch { /* not JSON */ }
+      }
+      etagsRef.current.clear();
+      syncOrdersRef.current?.();
+      showAppAlert(msg || (lang === 'uz' ? "Buyurtmani o'zgartirib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось изменить заказ. Попробуйте ещё раз.'));
+      return false;
+    };
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return await failed(res);
+      return true;
+    } catch (err) {
+      console.error(err);
+      return await failed();
+    }
+  };
+
   // Order Status update (Restaurant & Admin)
   const updateOrderStatus = (orderId: string, status: OrderStatus) => {
     hapticImpact('medium');
     setOrders(prev => prev.map(o => 
       o.id === orderId ? { ...o, status } : o
     ));
-    fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    }).catch(console.error);
+    void patchStaffOrder(orderId, { status });
   };
 
   const rateOrder = (orderId: string, rating: number, comment?: string) => {
@@ -1865,6 +2047,8 @@ const INITIAL_LOGS: AuditLog[] = [];
 
   const discountAmount = useMemo(() => {
     if (!appliedPromo) return 0;
+    // Below the promo's minimum the server gives no discount either
+    if (appliedPromo.minOrderAmount && cartSubtotal < appliedPromo.minOrderAmount) return 0;
     if (appliedPromo.discountPercent) {
       return Math.round((cartSubtotal * appliedPromo.discountPercent) / 100);
     }
@@ -1891,11 +2075,12 @@ const INITIAL_LOGS: AuditLog[] = [];
     const clean = code.trim().toUpperCase();
     const found = promoCodes.find(p => p.code.toUpperCase() === clean && p.isActive);
     if (!found) return { ok: false, reason: 'notfound' };
+    if (found.maxUses && found.usedCount >= found.maxUses) return { ok: false, reason: 'notfound' };
     if (cartSubtotal < found.minOrderAmount) return { ok: false, reason: 'minimum', minOrderAmount: found.minOrderAmount };
     if (found.discountType === 'percentage') {
-      setAppliedPromo({ code: found.code, discountPercent: found.discountValue });
+      setAppliedPromo({ code: found.code, discountPercent: found.discountValue, minOrderAmount: found.minOrderAmount });
     } else {
-      setAppliedPromo({ code: found.code, discountFixed: found.discountValue });
+      setAppliedPromo({ code: found.code, discountFixed: found.discountValue, minOrderAmount: found.minOrderAmount });
     }
     return { ok: true };
   };
@@ -1998,11 +2183,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     hapticImpact('medium');
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
     logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
-    fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }).catch(console.error);
+    void patchStaffOrder(orderId, updates);
   };
 
   const deleteOrder = (orderId: string) => {
@@ -2057,6 +2238,18 @@ const INITIAL_LOGS: AuditLog[] = [];
     return { success: true };
   };
 
+  // The server refunds J-Coins on cancel: re-read the balance
+  const refreshCoins = () => {
+    const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+    if (!token) return;
+    fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d?.success && typeof d.user?.coins === 'number') setUser(prev => ({ ...prev, coins: d.user.coins }));
+      })
+      .catch(() => {});
+  };
+
   /** Customer cancel: the server decides (30 s window, kitchen not yet accepted); local state changes only on success. */
   const cancelMyOrder = async (
     orderId: string,
@@ -2066,6 +2259,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    ordersMutRef.current++;
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -2074,15 +2268,30 @@ const INITIAL_LOGS: AuditLog[] = [];
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) {
-        syncOrdersRef.current?.(true);
+        ordersMutRef.current++;
+        if (res.status === 401) {
+          // Session expired: sign in again, then retry
+          setIsAuthModalOpen(true);
+          return { ok: false, error: data.error || 'Qayta kiring', code: 'AUTH' };
+        }
+        syncOrdersRef.current?.();
         return { ok: false, error: data.error || "Buyurtmani bekor qilib bo'lmadi", code: data.code };
       }
-      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy: 'customer' } : o)));
+      // Any poll that started before this answer is stale now
+      ordersMutRef.current++;
+      if (data.alreadyApplied) {
+        // Someone else already cancelled it: keep who/why from the server
+        setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled' } : o)));
+        syncOrdersRef.current?.();
+      } else {
+        setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy: 'customer' } : o)));
+      }
+      refreshCoins();
       logAction('customer', user.firstName || 'Mijoz', 'Buyurtma bekor qilindi', `Buyurtma #${orderId} bekor qilindi. Sabab: ${reason}`, 'alert');
       hapticImpact('medium');
       return { ok: true };
     } catch {
-      return { ok: false, error: "Internet aloqasi yo'q. Qayta urinib ko'ring." };
+      return { ok: false, error: "Internet aloqasi yo'q. Qayta urinib ko'ring.", code: 'NETWORK' };
     }
   };
 
@@ -2193,13 +2402,17 @@ const INITIAL_LOGS: AuditLog[] = [];
         return { ok: false, error: data.error || (lang === 'uz' ? "Buyurtmani yuborib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось отправить заказ. Попробуйте ещё раз.') };
       }
 
+      noteServerDate(res);
+      const createdAt: number = data.order.createdAt ?? serverNow();
       const saved: Order = {
         ...draft,
         ...data.order,
         id: data.orderId || data.order.id,
-        placedAt: data.replayed ? undefined : Date.now(),
-        createdAt: data.order.createdAt ?? Date.now(),
+        // Device time of the server's creation moment, so a slow response doesn't extend the 30 s window
+        placedAt: Date.now() - Math.max(0, serverNow() - createdAt),
+        createdAt,
       };
+      ordersMutRef.current++;
       if (Number.isFinite(Number(saved.total)) && Number(saved.total) !== finalTotal) {
         showAppAlert(lang === 'uz' ? `Buyurtma summasi yangilandi: ${formatSum(saved.total)} so'm` : `Сумма заказа обновлена: ${formatSum(saved.total)} сум`);
       }
@@ -2242,7 +2455,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     const fresh: AppNotification[] = [];
     for (const o of orders) {
       const before = prev.get(o.id);
-      if (before !== String(o.status)) {
+      // An order we have never seen is news only if it was just placed (not old history after a login)
+      const brandNew = before === undefined && o.status === 'received' && !!o.createdAt && serverNow() - o.createdAt < 120_000;
+      if (before === undefined ? brandNew : before !== String(o.status)) {
         fresh.push({ id: `${o.id}:${o.status}`, orderId: o.id, status: String(o.status), at: Date.now() });
       }
     }
@@ -2314,11 +2529,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     setOrders(prev => prev.map(o => 
       o.id === orderId ? { ...o, status: 'delivering', eta: '15-20 daqiqa' } : o
     ));
-    fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'delivering' }),
-    }).catch(console.error);
+    void patchStaffOrder(orderId, { status: 'delivering' });
   };
 
   const deliverOrderAsCourier = (orderId: string) => {
@@ -2326,13 +2537,11 @@ const INITIAL_LOGS: AuditLog[] = [];
     setOrders(prev => prev.map(o => 
       o.id === orderId ? { ...o, status: 'completed', eta: 'Yetkazilgan' } : o
     ));
-    setCourierEarnings(prev => prev + 15000); // 15 000 so'm per delivery
-    setCourierDeliveriesCount(prev => prev + 1);
-    fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'completed' }),
-    }).catch(console.error);
+    void patchStaffOrder(orderId, { status: 'completed' }).then(ok => {
+      if (!ok) return;
+      setCourierEarnings(prev => prev + 15000); // 15 000 so'm per delivery
+      setCourierDeliveriesCount(prev => prev + 1);
+    });
   };
 
   const courierStats = useMemo(() => ({
@@ -2477,6 +2686,13 @@ const INITIAL_LOGS: AuditLog[] = [];
         orders,
         createOrder,
         isPlacingOrder,
+        activeOrderId,
+        openOrderStatus,
+        closeOrderStatus,
+        activeOrders,
+        ordersSynced,
+        ordersOffline,
+        refreshOrders: () => syncOrdersRef.current?.(),
         notifications,
         unreadNotificationsCount,
         markNotificationsRead,

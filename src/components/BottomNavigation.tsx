@@ -1,9 +1,9 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Utensils, ReceiptText, ShoppingCart, Zap, User } from 'lucide-react';
+import { Utensils, ReceiptText, ShoppingCart, Store, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const BottomNavigation: React.FC = () => {
-  const { activeTab, setActiveTab, cartCount, lang } = useApp();
+  const { activeTab, setActiveTab, cartCount, activeOrders, lang } = useApp();
   const navRef = useRef<HTMLElement | null>(null);
 
   // Publish the nav height so floating bars can sit exactly above it
@@ -33,6 +33,7 @@ export const BottomNavigation: React.FC = () => {
       labelUz: 'Buyurtmalar',
       labelRu: 'Заказы',
       icon: ReceiptText,
+      badge: activeOrders.length > 0 ? activeOrders.length : undefined,
     },
     {
       id: 'cart' as const,
@@ -42,10 +43,10 @@ export const BottomNavigation: React.FC = () => {
       badge: cartCount > 0 ? cartCount : undefined,
     },
     {
-      id: 'promos' as const,
-      labelUz: 'Aksiyalar',
-      labelRu: 'Акции',
-      icon: Zap,
+      id: 'kitchens' as const,
+      labelUz: 'Oshxonalar',
+      labelRu: 'Кухни',
+      icon: Store,
     },
     {
       id: 'profile' as const,
@@ -66,7 +67,8 @@ export const BottomNavigation: React.FC = () => {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className="flex-auto min-w-0 flex flex-col items-center justify-center py-1.5 relative group focus:outline-hidden active:scale-90 transition-all"
+              aria-current={isActive ? 'page' : undefined}
+              className="flex-auto min-w-0 min-h-11 flex flex-col items-center justify-center py-1.5 relative group focus:outline-hidden active:scale-90 transition-all"
             >
               {/* Icon Container with subtle active pill glow */}
               <div className={`relative px-2.5 min-[360px]:px-3 py-1 rounded-2xl transition-all ${
@@ -82,7 +84,7 @@ export const BottomNavigation: React.FC = () => {
 
                 {/* Cart Badge */}
                 {item.badge !== undefined && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-brand-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 shadow-sm border-2 border-white dark:border-app-border">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-brand-700 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-sm border-2 border-white dark:border-app-border">
                     {item.badge}
                   </span>
                 )}

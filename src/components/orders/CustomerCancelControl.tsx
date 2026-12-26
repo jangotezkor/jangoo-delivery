@@ -14,9 +14,9 @@ function formatLeft(ms: number): string {
 /** 30 s cancel button for fresh cash orders; afterwards a "call the kitchen" box. */
 export const CustomerCancelControl: React.FC<{ order: Order; onRequestCancel: (order: Order) => void }> = ({ order, onRequestCancel }) => {
   const { lang, branches, appSettings } = useApp();
-  const ticking = cancelMsLeft(order, Date.now()) > 0;
-  const now = useNow(1000, ticking);
-  const msLeft = cancelMsLeft(order, now);
+  // The interval keeps running while the order can still be cancelled; the value is always read fresh
+  useNow(1000, order.status === 'received' && order.paymentMethod === 'cash');
+  const msLeft = cancelMsLeft(order, Date.now());
 
   if (msLeft > 0) {
     return (
@@ -44,7 +44,7 @@ export const CustomerCancelControl: React.FC<{ order: Order; onRequestCancel: (o
         <a
           href={telLink(phone)}
           aria-label={lang === 'uz' ? "Oshxonaga qo'ng'iroq qilish" : 'Позвонить на кухню'}
-          className="min-h-11 min-w-11 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold flex items-center justify-center space-x-1.5 shrink-0"
+          className="min-h-11 min-w-11 px-3 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold flex items-center justify-center space-x-1.5 shrink-0"
         >
           <Phone className="w-4 h-4" />
           <span>{lang === 'uz' ? "Qo'ng'iroq" : 'Позвонить'}</span>

@@ -4,7 +4,7 @@ import { Category, CategoryId } from '../types';
 import { Plus, Edit2, Trash2, X, Check, Layers } from 'lucide-react';
 import { categoryIcon } from '../utils/categoryIcons';
 
-export const CategoryBar: React.FC<{ spyEnabled?: boolean }> = ({ spyEnabled = false }) => {
+export const CategoryBar: React.FC<{ spyEnabled?: boolean; onResetFilter?: () => void }> = ({ spyEnabled = false, onResetFilter }) => {
   const { 
     lang, 
     categories,
@@ -58,14 +58,24 @@ export const CategoryBar: React.FC<{ spyEnabled?: boolean }> = ({ spyEnabled = f
     row.scrollTo({ left: chip.offsetLeft - row.clientWidth / 2 + chip.clientWidth / 2, behavior: 'smooth' });
   };
 
-  const handleSelect = (catId: CategoryId) => {
-    setSelectedCategory(catId);
-    centerChip(catId);
+  const scrollToSection = (catId: CategoryId) => {
     const element = document.getElementById(`section-${catId}`);
     if (element) {
       suppressSpyUntil.current = Date.now() + 1500;
       element.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  };
+
+  const handleSelect = (catId: CategoryId) => {
+    setSelectedCategory(catId);
+    centerChip(catId);
+    if (!spyEnabled && onResetFilter) {
+      // A quick filter hides the category sections: clear it, then scroll once they are rendered
+      onResetFilter();
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollToSection(catId)));
+      return;
+    }
+    scrollToSection(catId);
   };
 
   // Scroll-spy: the topmost section under the sticky bars decides the active chip
@@ -165,7 +175,7 @@ export const CategoryBar: React.FC<{ spyEnabled?: boolean }> = ({ spyEnabled = f
         className="sticky z-20 bg-white dark:bg-app-bg border-b border-gray-100 dark:border-app-border transition-colors"
         style={{ top: 'var(--app-header-h, 0px)' }}
       >
-        <div ref={rowRef} role="tablist" className="flex gap-2 overflow-x-auto no-scrollbar px-4 py-2 items-center">
+        <div ref={rowRef} role="tablist" className="flex gap-2 overflow-x-auto no-scrollbar px-4 py-0.5 items-center">
           {visibleCategories.map((cat) => {
             const isSelected = selectedCategory === cat.id;
             const Icon = categoryIcon(cat.id);
@@ -176,21 +186,24 @@ export const CategoryBar: React.FC<{ spyEnabled?: boolean }> = ({ spyEnabled = f
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => handleSelect(cat.id)}
-                  className={`h-9 shrink-0 inline-flex items-center gap-1.5 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors active:scale-95 ${
-                    isSelected
-                      ? 'bg-brand-600 dark:bg-brand-500 text-white border-transparent shadow-sm'
-                      : 'bg-gray-100 dark:bg-app-surface text-gray-700 dark:text-app-text border-transparent hover:bg-gray-200 dark:hover:bg-app-raised'
-                  }`}
+                  className="min-h-11 shrink-0 inline-flex items-center active:scale-95 transition-transform"
                 >
-                  <Icon className="w-4 h-4" strokeWidth={2.2} />
-                  <span>{lang === 'uz' ? cat.nameUz : cat.nameRu}</span>
-                  {cat.badge && (
-                    <span className={`ml-0.5 text-[10px] font-black px-1.5 rounded-full text-white ${
-                      cat.id === 'aksiyalar' ? 'bg-red-500' : cat.id === 'yangiliklar' ? 'bg-brand-500' : 'bg-amber-500'
-                    }`}>
-                      {cat.badge}
-                    </span>
-                  )}
+                  {/* 36px visible chip inside a 44px tap area */}
+                  <span className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors ${
+                    isSelected
+                      ? 'bg-brand-700 text-white border-transparent shadow-sm'
+                      : 'bg-gray-100 dark:bg-app-surface text-gray-700 dark:text-app-text border-transparent hover:bg-gray-200 dark:hover:bg-app-raised'
+                  }`}>
+                    <Icon className="w-4 h-4" strokeWidth={2.2} />
+                    <span>{lang === 'uz' ? cat.nameUz : cat.nameRu}</span>
+                    {cat.badge && (
+                      <span className={`ml-0.5 text-xs font-black px-1.5 rounded-full text-white ${
+                        cat.id === 'aksiyalar' ? 'bg-red-700' : cat.id === 'yangiliklar' ? 'bg-brand-800' : 'bg-amber-700'
+                      }`}>
+                        {cat.badge}
+                      </span>
+                    )}
+                  </span>
                 </button>
 
                 {/* Admin Quick Edit Trigger */}

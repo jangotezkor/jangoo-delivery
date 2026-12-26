@@ -46,6 +46,7 @@ export const AddressSelectorModal: React.FC = () => {
     addSavedAddress,
     deleteSavedAddress,
     setDefaultAddress,
+    selectedCoords,
     setSelectedCoords
   } = useApp();
   const { hapticImpact, hapticNotification } = useTelegram();
@@ -69,12 +70,25 @@ export const AddressSelectorModal: React.FC = () => {
   // True once the user really placed the pin (GPS fix, drag or map tap)
   const [pinSet, setPinSet] = useState(false);
   const lastGeocodedRef = useRef('');
+  // The prefilled (current) address text, so a moved pin can tell it is now stale
+  const prefilledRef = useRef('');
+  // Latest street text for handlers created once inside the map effect
+  const streetRef = useRef('');
+  // Only the newest reverse-geocoding answer may write the text
+  const geoReqRef = useRef(0);
+  // The text was edited after the pin was placed: the courier still goes to the pin
+  const [textEdited, setTextEdited] = useState(false);
+  // The user typed the street themselves: late geocoding answers must not overwrite it
+  const userTypedRef = useRef(false);
   const [undoAddr, setUndoAddr] = useState<(typeof user.savedAddresses)[number] | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Geolocation and map states (Buvayda markazi koordinatalari)
   const [isLocating, setIsLocating] = useState(false);
   const [gpsCoordinates, setGpsCoordinates] = useState<{ lat: number; lng: number }>({ lat: 40.5847, lng: 71.0425 });
+  // Latest pin for the delayed map init (the modal reset sets it in the same render)
+  const gpsRef = useRef(gpsCoordinates);
+  gpsRef.current = gpsCoordinates;
   const [geoSuccessMessage, setGeoSuccessMessage] = useState<string | null>(null);
   const [geoErrorMessage, setGeoErrorMessage] = useState<string | null>(null);
   const [showLocationSettings, setShowLocationSettings] = useState(false);
@@ -91,13 +105,28 @@ export const AddressSelectorModal: React.FC = () => {
   // Bumped whenever the map is torn down; late geocoding results of an older map are ignored
   const geoEpochRef = useRef(0);
 
+  streetRef.current = streetAddress;
+
   // Every time the modal opens: saved list first, or the form when there is nothing saved yet
   useEffect(() => {
     if (isAddressModalOpen) {
       setShowNewAddressForm(user.savedAddresses.length === 0);
       setDraftType(deliveryType);
-      setPinSet(false);
       lastGeocodedRef.current = '';
+      prefilledRef.current = selectedAddress;
+      setTextEdited(false);
+      if (selectedAddress && selectedCoords) {
+        // Reopened with the current address: keep its pin so confirming does not lose it
+        setStreetAddress(selectedAddress);
+        setGpsCoordinates(selectedCoords);
+        setPinSet(true);
+      } else {
+        setPinSet(false);
+        // Nothing to restore: drop an unsaved draft pin/text from an earlier open
+        setStreetAddress(selectedAddress || '');
+        setGpsCoordinates({ lat: 40.5847, lng: 71.0425 });
+      }
+      userTypedRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAddressModalOpen]);
@@ -133,7 +162,21 @@ export const AddressSelectorModal: React.FC = () => {
     setGpsAccuracy(null);
   };
 
+  // The pin moved: the old street text (from the last geocode or the prefill) no longer describes it
+  const dropStaleStreet = (resetTyped = true) => {
+    if (resetTyped) userTypedRef.current = false;
+    const cur = streetRef.current;
+    if (cur && (cur === lastGeocodedRef.current || cur === prefilledRef.current)) {
+      setStreetAddress('');
+      prefilledRef.current = '';
+    }
+    lastGeocodedRef.current = ''; // also when the text was cleared: the old name must not follow a new pin
+    setTextEdited(false);
+    geoReqRef.current += 1; // answers for older pin positions are obsolete
+  };
+
   const showFix = (lat: number, lng: number, accuracy?: number) => {
+    dropStaleStreet(false);
     setPinSet(true);
     setGpsCoordinates({ lat, lng });
     const map = mapInstanceRef.current;
@@ -161,6 +204,7 @@ export const AddressSelectorModal: React.FC = () => {
   // Reverse Geocoding helper
   const reverseGeocode = async (lat: number, lng: number) => {
     const epoch = geoEpochRef.current;
+    const req = ++geoReqRef.current;
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
@@ -169,7 +213,8 @@ export const AddressSelectorModal: React.FC = () => {
       if (response.ok) {
         const data = await response.json();
         // The form/map was closed or recreated while the request was in flight
-        if (epoch !== geoEpochRef.current) return;
+        if (epoch !== geoEpochRef.current || req !== geoReqRef.current) return;
+        setTextEdited(false);
         const addr = data.address || {};
         const road = addr.road || addr.street || addr.neighbourhood || addr.suburb || '';
         const house = addr.house_number ? `, ${addr.house_number}-uy` : '';
@@ -206,8 +251,8 @@ export const AddressSelectorModal: React.FC = () => {
         mapInstanceRef.current = null;
       }
 
-      const initialLat = gpsCoordinates.lat || 40.5847;
-      const initialLng = gpsCoordinates.lng || 71.0425;
+      const initialLat = gpsRef.current.lat || 40.5847;
+      const initialLng = gpsRef.current.lng || 71.0425;
 
       // Create custom sharp SVG pin icon with JanGO Delivery branding (Scooter & Brand colors)
       const customPinIcon = L.divIcon({
@@ -304,6 +349,7 @@ export const AddressSelectorModal: React.FC = () => {
       marker.on('dragend', () => {
         clearAccuracy();
         const pos = marker.getLatLng();
+        dropStaleStreet();
         setPinSet(true);
         setGpsCoordinates({ lat: pos.lat, lng: pos.lng });
         reverseGeocode(pos.lat, pos.lng);
@@ -315,6 +361,7 @@ export const AddressSelectorModal: React.FC = () => {
         const { lat, lng } = e.latlng;
         clearAccuracy();
         marker.setLatLng([lat, lng]);
+        dropStaleStreet();
         setPinSet(true);
         setGpsCoordinates({ lat, lng });
         reverseGeocode(lat, lng);
@@ -343,6 +390,7 @@ export const AddressSelectorModal: React.FC = () => {
     setGeoSuccessMessage(null);
     setShowLocationSettings(false);
     clearAccuracy();
+    userTypedRef.current = false; // pressing "locate me" is a new intent
     hapticImpact('medium');
 
     const result = await getCurrentLocation();
@@ -365,7 +413,7 @@ export const AddressSelectorModal: React.FC = () => {
           if (cancelled) return;
           cancelled = true;
           stopRefineRef.current = null;
-          reverseGeocode(best.lat, best.lng);
+          if (!userTypedRef.current) reverseGeocode(best.lat, best.lng);
         },
       );
       if (!cancelled) {
@@ -744,7 +792,12 @@ export const AddressSelectorModal: React.FC = () => {
                     <input
                       type="text"
                       value={streetAddress}
-                      onChange={(e) => setStreetAddress(e.target.value)}
+                      onChange={(e) => {
+                        setStreetAddress(e.target.value);
+                        userTypedRef.current = true;
+                        geoReqRef.current += 1;
+                        if (pinSet) setTextEdited(true);
+                      }}
                       placeholder={lang === 'uz' ? "Masalan: Mustaqillik ko'chasi, 24-uy" : 'Например: ул. Мустакиллик, 24'}
                       className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-app-surface border-2 border-brand-500 dark:border-brand-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
                     />
@@ -753,7 +806,7 @@ export const AddressSelectorModal: React.FC = () => {
                     {streetAddress && (
                       <button
                         type="button"
-                        onClick={() => setStreetAddress('')}
+                        onClick={() => { setStreetAddress(''); setTextEdited(false); }}
                         className="w-6 h-6 rounded-full bg-gray-100 dark:bg-app-hover flex items-center justify-center text-gray-500 dark:text-app-muted absolute right-3 top-1/2 -translate-y-1/2 hover:text-gray-900 dark:hover:text-white"
                         title="Tozalash"
                       >
@@ -761,6 +814,22 @@ export const AddressSelectorModal: React.FC = () => {
                       </button>
                     )}
                   </div>
+
+                  {/* The street text was typed after the pin: the courier still goes to the pin */}
+                  {pinSet && textEdited && streetAddress.trim() && (
+                    <div role="status" className="mt-2 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 leading-snug min-w-0">
+                        {lang === 'uz' ? 'Kuryer xaritadagi nuqtaga boradi' : 'Курьер поедет к точке на карте'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setPinSet(false); setTextEdited(false); }}
+                        className="min-h-11 px-3 rounded-xl border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 shrink-0"
+                      >
+                        {lang === 'uz' ? 'Nuqtani olib tashlash' : 'Убрать точку'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. DEDICATED PROMINENT LANDMARK (MO'LJAL) FIELD */}

@@ -44,7 +44,7 @@ export const Header: React.FC = () => {
   const showUnreadDot = !isNotificationsOpen && unreadNotificationsCount > 0;
 
   const displayAddress = deliveryType === 'delivery' 
-    ? (selectedAddress || (lang === 'uz' ? 'Manzilini belgilang' : 'Укажите адрес'))
+    ? (selectedAddress || (lang === 'uz' ? 'Manzilni belgilang' : 'Укажите адрес'))
     : (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu);
 
   return (

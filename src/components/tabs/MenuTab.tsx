@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { 
-  Star, 
   Clock, 
   ShieldCheck, 
   Sparkles, 
@@ -15,7 +14,6 @@ import {
   Search, 
   SlidersHorizontal, 
   Heart, 
-  MapPin, 
   ArrowUp, 
   ChevronRight, 
   Sunrise, 
@@ -24,18 +22,14 @@ import {
   Plus
 } from 'lucide-react';
 import { HeroBanners } from '../HeroBanners';
+import { StoriesCarousel } from '../StoriesCarousel';
+import { ActiveOrderCard } from '../orders/ActiveOrderCard';
+import { branchImage } from '../../data/branchImages';
 import { LoyaltyCard } from '../LoyaltyCard';
 import { CategoryBar } from '../CategoryBar';
 import { ProductCard } from '../ProductCard';
 import { useApp } from '../../context/AppContext';
 import { categoryIcon } from '../../utils/categoryIcons';
-
-const BRANCH_COVERS: Record<string, string> = {
-  'b-buv-markaz': 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=700&auto=format&fit=crop&q=80',
-  'b-jaloyir': 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=700&auto=format&fit=crop&q=80',
-  'b-bachqir': 'https://images.unsplash.com/photo-1552566626-52f8b828add9?w=700&auto=format&fit=crop&q=80',
-  'b-qum': 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=700&auto=format&fit=crop&q=80',
-};
 
 export const MenuTab: React.FC = () => {
   const { 
@@ -53,11 +47,12 @@ export const MenuTab: React.FC = () => {
     setIsFilterModalOpen,
     advancedFilter,
     setAdvancedFilter,
+    setActiveTab,
+    activeOrders,
+    openOrderStatus,
     setActiveBranchModal,
     favoriteBranchIds,
     toggleFavoriteBranch,
-    setIsAddressModalOpen,
-    selectedAddress,
     addProduct
   } = useApp();
   const [quickFilter, setQuickFilter] = useState<'all' | 'popular' | 'discount' | 'fast' | 'combos' | 'drinks'>('all');
@@ -163,8 +158,8 @@ export const MenuTab: React.FC = () => {
     <div ref={topAnchorRef} style={{ paddingBottom: 'calc(var(--bottom-nav-h, calc(5.5rem + env(safe-area-inset-bottom))) + var(--cart-bar-h, 0px) + 1rem)' }} className="bg-[#EFF0F0] dark:bg-app-bg text-gray-900 dark:text-app-text transition-colors w-full">
 
       {/* 0. UberEatsClone Time-of-Day Dynamic Hero + Floating Search & Filter */}
-      <div className="relative overflow-hidden">
-        <div className={`px-4 pt-5 pb-10 text-white relative ${
+      <div className="relative">
+        <div className={`px-4 pt-5 pb-10 text-white relative overflow-hidden ${
           timeOfDay === 'morning'
             ? 'bg-gradient-to-br from-brand-600 via-brand-500 to-teal-700'
             : timeOfDay === 'afternoon'
@@ -173,17 +168,6 @@ export const MenuTab: React.FC = () => {
         }`}>
           <div className="flex items-start justify-between relative z-10">
             <div className="space-y-1">
-              <div
-                onClick={() => setIsAddressModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/25 transition-colors"
-              >
-                <MapPin className="w-3 h-3 text-amber-300" />
-                <span className="truncate max-w-[230px]">
-                  {selectedAddress
-                    ? selectedAddress.replace('Buvayda tumani, ', '')
-                    : (lang === 'uz' ? 'Manzilni tanlang' : 'Выберите адрес')}
-                </span>
-              </div>
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight flex items-center space-x-2 pt-1">
                 <span>{user.firstName ? `${greetingText}, ${user.firstName}!` : `${greetingText}!`}</span>
                 {timeOfDay === 'morning' && <Sunrise className="w-6 h-6 text-amber-300" />}
@@ -200,7 +184,7 @@ export const MenuTab: React.FC = () => {
         </div>
 
         {/* Overlapping Search Bar + Filter Button (UberEatsClone HomeSearchField + HomeFilterButton) */}
-        <div className="px-4 -mt-5 relative z-20 flex items-center space-x-2">
+        <div className="px-4 pb-1 -mt-5 relative z-20 flex items-center space-x-2">
           <button
             type="button"
             onClick={() => setIsSearchOpen(true)}
@@ -230,11 +214,27 @@ export const MenuTab: React.FC = () => {
         </div>
       </div>
 
+      {/* Active order shortcut (newest first, +N for the others) */}
+      {activeOrders.length > 0 && (
+        <div className="px-4 pt-4">
+          <ActiveOrderCard order={activeOrders[0]} extraCount={activeOrders.length > 1 ? activeOrders.length - 1 : undefined} onOpen={openOrderStatus} />
+        </div>
+      )}
+
+      {/* Compact stories strip: promo codes first, then admin stories */}
+      <StoriesCarousel />
+
       {/* 3. Hero Promotional Carousel */}
       <HeroBanners />
 
       {/* 5. Sticky Category Bar */}
-      <CategoryBar spyEnabled={quickFilter === 'all' && !hasAdvancedFilter} />
+      <CategoryBar
+        spyEnabled={quickFilter === 'all' && !hasAdvancedFilter}
+        onResetFilter={() => {
+          setQuickFilter('all');
+          setAdvancedFilter({ categories: [], sortBy: 'default' });
+        }}
+      />
 
       {/* Admin Quick Add Product Button */}
       {isAdminLoggedIn && (
@@ -372,8 +372,8 @@ export const MenuTab: React.FC = () => {
           </h2>
           <button
             type="button"
-            onClick={() => setActiveBranchModal(activeBranches[0])}
-            className="text-xs font-bold text-[#2680eb] dark:text-blue-400 uppercase flex items-center space-x-0.5 hover:underline"
+            onClick={() => setActiveTab('kitchens')}
+            className="min-h-11 px-1 text-xs font-bold text-brand-800 dark:text-brand-400 uppercase flex items-center space-x-0.5 hover:underline"
           >
             <span>{lang === 'uz' ? 'Barchasi' : 'Все'}</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -383,7 +383,7 @@ export const MenuTab: React.FC = () => {
         <div className="flex space-x-3 overflow-x-auto no-scrollbar pb-1">
           {activeBranches.map(branch => {
             const isFav = favoriteBranchIds.includes(branch.id);
-            const cover = BRANCH_COVERS[branch.id] || BRANCH_COVERS['b-buv-markaz'];
+            const cover = branchImage(branch.id, 700);
             return (
               <div
                 key={branch.id}
@@ -419,19 +419,12 @@ export const MenuTab: React.FC = () => {
                 </div>
 
                 {/* Cobalt-Blue Metric Strip (UberEatsClone RestaurantPreview style) */}
-                <div className="px-3 py-2 flex items-center justify-between text-xs font-bold text-[#2680eb] dark:text-blue-400">
+                <div className="px-3 py-2 flex items-center justify-between text-xs font-bold text-brand-800 dark:text-brand-400">
                   <span className="flex items-center space-x-1">
                     <Clock className="w-3.5 h-3.5" />
-                    <span>{lang === 'uz' ? '~30 daq' : '~30 мин'}</span>
+                    <span>{lang === 'uz' ? `~${appSettings.estimatedDeliveryMinutes || 30} daq` : `~${appSettings.estimatedDeliveryMinutes || 30} мин`}</span>
                   </span>
-                  <span className="flex items-center space-x-1">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
-                    <span>{branch.rating}/5</span>
-                  </span>
-                  <span className="flex items-center space-x-1">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>{branch.distance}</span>
-                  </span>
+
                 </div>
               </div>
             );

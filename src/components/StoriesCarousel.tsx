@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Story } from '../types';
-import { Plus, Edit2, Trash2, X, Check, Sparkles } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Check, Sparkles, Tag } from 'lucide-react';
+import { useStoryPlaylist } from '../utils/promoStories';
+import { formatSum } from '../utils/format';
 
 export const StoriesCarousel: React.FC = () => {
   const { 
     lang, 
     setActiveStory, 
-    stories, 
+    promoCodes,
     isAdminLoggedIn,
     addStory,
     updateStory,
     deleteStory 
   } = useApp();
 
+  const playlist = useStoryPlaylist();
   const [isAddingStory, setIsAddingStory] = useState(false);
   const [newTitleUz, setNewTitleUz] = useState('');
   const [newTitleRu, setNewTitleRu] = useState('');
@@ -73,10 +76,20 @@ export const StoriesCarousel: React.FC = () => {
     setNewSlideSub('');
   };
 
+  // Promo tiles already show the discount: their label is the code to use
+  const title = (s: Story) => {
+    const promo = s.id.startsWith('promo-') ? promoCodes.find(p => `promo-${p.id}` === s.id) : undefined;
+    if (promo) return promo.code;
+    return lang === 'ru' ? s.titleRu || s.titleUz : s.titleUz;
+  };
+
+  // Nothing to show for customers: no empty strip
+  if (playlist.length === 0 && !isAdminLoggedIn) return null;
+
   return (
     <>
-      <div className="py-2.5 px-4 bg-white dark:bg-app-bg border-b border-gray-100 dark:border-app-border transition-colors">
-        <div className="flex space-x-3 overflow-x-auto no-scrollbar scroll-smooth py-1 items-center">
+      <div className="py-3 px-4 transition-colors">
+        <div className="flex gap-3 overflow-x-auto no-scrollbar scroll-smooth py-1 items-start">
           
           {/* Admin Add Story Tile */}
           {isAdminLoggedIn && (
@@ -85,42 +98,55 @@ export const StoriesCarousel: React.FC = () => {
               className="flex flex-col items-center shrink-0 group focus:outline-hidden"
               title="Yangi Story qo'shish"
             >
-              <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-2xl p-[2px] border-2 border-dashed border-purple-500 bg-purple-50 dark:bg-purple-950/40 group-active:scale-95 transition-transform flex items-center justify-center">
+              <div className="w-16 h-16 rounded-2xl p-[2px] border-2 border-dashed border-purple-500 bg-purple-50 dark:bg-purple-950/40 group-active:scale-95 transition-transform flex items-center justify-center">
                 <div className="w-8 h-8 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-md">
                   <Plus className="w-4 h-4" />
                 </div>
               </div>
-              <span className="text-xs font-bold text-purple-600 dark:text-purple-300 mt-1.5 max-w-[76px] truncate text-center">
+              <span className="text-xs font-bold text-purple-700 dark:text-purple-300 mt-1 max-w-[68px] truncate text-center">
                 + Story
               </span>
             </button>
           )}
 
-          {stories.map((story) => (
+          {playlist.map((story) => {
+            const isPromo = story.id.startsWith('promo-');
+            const promo = isPromo ? promoCodes.find(p => `promo-${p.id}` === story.id) : undefined;
+            const badge = promo ? (promo.discountType === 'percentage' ? `${promo.discountValue}%` : formatSum(promo.discountValue)) : '';
+            return (
             <div key={story.id} className="relative group shrink-0">
               <button
+                type="button"
                 onClick={() => setActiveStory(story)}
+                aria-label={title(story)}
                 className="flex flex-col items-center shrink-0 focus:outline-hidden"
               >
-                {/* Story Thumbnail with green gradient ring */}
-                <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-2xl p-[2px] bg-gradient-to-tr from-brand-500 via-green-400 to-amber-400 group-active:scale-95 transition-transform shadow-xs">
+                {/* Story tile with a brand ring */}
+                <div className="w-16 h-16 rounded-2xl p-[2px] bg-gradient-to-tr from-brand-700 to-brand-400 group-active:scale-95 motion-reduce:group-active:scale-100 transition-transform shadow-xs">
                   <div className="w-full h-full rounded-[14px] overflow-hidden bg-gray-900 border-2 border-white dark:border-app-border">
-                    <img
-                      src={story.thumbnail}
-                      alt={lang === 'uz' ? story.titleUz : story.titleRu}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                    />
+                    {isPromo ? (
+                      <div className="w-full h-full bg-gradient-to-br from-brand-800 to-brand-950 flex flex-col items-center justify-center text-white">
+                        <Tag className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                        <span className="text-xs font-black leading-tight">{badge}</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={story.thumbnail}
+                        alt=""
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    )}
                   </div>
                 </div>
-                {/* Story Title */}
-                <span className="text-xs font-semibold text-gray-700 dark:text-app-muted mt-1.5 max-w-[76px] truncate text-center">
-                  {lang === 'uz' ? story.titleUz : story.titleRu}
+                {/* Story title */}
+                <span className="text-xs font-semibold text-gray-700 dark:text-app-muted mt-1 max-w-[72px] truncate text-center">
+                  {title(story)}
                 </span>
               </button>
 
-              {/* Admin Quick Edit Trigger */}
-              {isAdminLoggedIn && (
+              {/* Admin Quick Edit Trigger (not for generated promo stories) */}
+              {isAdminLoggedIn && !isPromo && (
                 <button
                   type="button"
                   onClick={(e) => openEdit(story, e)}
@@ -131,7 +157,8 @@ export const StoriesCarousel: React.FC = () => {
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

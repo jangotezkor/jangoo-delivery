@@ -15,7 +15,8 @@ import { OnboardingModal } from './components/OnboardingModal';
 // so opening them stays instant. The map library (Leaflet) is only in those chunks.
 const loadCartTab = () => import('./components/tabs/CartTab');
 const loadOrdersTab = () => import('./components/tabs/OrdersTab');
-const loadPromosTab = () => import('./components/tabs/PromosTab');
+const loadKitchensTab = () => import('./components/tabs/KitchensTab');
+const loadOrderStatusPage = () => import('./components/orders/OrderStatusPage');
 const loadProfileTab = () => import('./components/tabs/ProfileTab');
 const loadAddressModal = () => import('./components/AddressSelectorModal');
 const loadPaymentModal = () => import('./components/payment/PaymentModal');
@@ -30,7 +31,8 @@ const loadRestaurantDetailModal = () => import('./components/RestaurantDetailMod
 
 const CartTab = React.lazy(() => loadCartTab().then(m => ({ default: m.CartTab })));
 const OrdersTab = React.lazy(() => loadOrdersTab().then(m => ({ default: m.OrdersTab })));
-const PromosTab = React.lazy(() => loadPromosTab().then(m => ({ default: m.PromosTab })));
+const KitchensTab = React.lazy(() => loadKitchensTab().then(m => ({ default: m.KitchensTab })));
+const OrderStatusPage = React.lazy(() => loadOrderStatusPage().then(m => ({ default: m.OrderStatusPage })));
 const ProfileTab = React.lazy(() => loadProfileTab().then(m => ({ default: m.ProfileTab })));
 const AddressSelectorModal = React.lazy(() => loadAddressModal().then(m => ({ default: m.AddressSelectorModal })));
 const PaymentModal = React.lazy(() => loadPaymentModal().then(m => ({ default: m.PaymentModal })));
@@ -44,7 +46,7 @@ const FavoritesModal = React.lazy(() => loadFavoritesModal().then(m => ({ defaul
 const RestaurantDetailModal = React.lazy(() => loadRestaurantDetailModal().then(m => ({ default: m.RestaurantDetailModal })));
 
 const CUSTOMER_CHUNKS = [
-  loadCartTab, loadOrdersTab, loadProfileTab, loadPromosTab, loadAddressModal, loadUserAuthModal,
+  loadCartTab, loadOrdersTab, loadProfileTab, loadKitchensTab, loadOrderStatusPage, loadAddressModal, loadUserAuthModal,
   loadPaymentModal, loadStoryViewerModal, loadSearchModal, loadNotificationsModal, loadFilterModal,
   loadFavoritesModal, loadRestaurantDetailModal, loadStaffLoginModal,
 ];
@@ -90,19 +92,23 @@ const LazyModals: React.FC = () => {
   const filter = useOpenedOnce(app.isFilterModalOpen);
   const favorites = useOpenedOnce(app.isFavoritesOpen);
   const branch = useOpenedOnce(Boolean(app.activeBranchModal));
+  const orderStatus = useOpenedOnce(Boolean(app.activeOrderId));
   return (
     <>
+      {/* First, so auth / payment / story modals opened from it stack above (same z-index) */}
+      {orderStatus && <React.Suspense fallback={null}><OrderStatusPage /></React.Suspense>}
       {staffLogin && <React.Suspense fallback={null}><StaffLoginModal /></React.Suspense>}
       {userAuth && <React.Suspense fallback={null}><UserAuthModal /></React.Suspense>}
       {payment && <React.Suspense fallback={null}><PaymentModal /></React.Suspense>}
       {story && <React.Suspense fallback={null}><StoryViewerModal /></React.Suspense>}
-      <ProductDetailModal />
       {address && <React.Suspense fallback={null}><AddressSelectorModal /></React.Suspense>}
       {search && <React.Suspense fallback={null}><SearchModal /></React.Suspense>}
       {notifications && <React.Suspense fallback={null}><NotificationsModal /></React.Suspense>}
       {filter && <React.Suspense fallback={null}><FilterModal /></React.Suspense>}
       {favorites && <React.Suspense fallback={null}><FavoritesModal /></React.Suspense>}
       {branch && <React.Suspense fallback={null}><RestaurantDetailModal /></React.Suspense>}
+      {/* Rendered after the branch page and search so a dish opened from them sits on top (same z-index) */}
+      <ProductDetailModal />
       <OnboardingModal />
     </>
   );
@@ -158,7 +164,7 @@ const AppContent: React.FC = () => {
             <React.Suspense fallback={<TabLoader />}>
               {activeTab === 'orders' && <OrdersTab />}
               {activeTab === 'cart' && <CartTab />}
-              {activeTab === 'promos' && <PromosTab />}
+              {activeTab === 'kitchens' && <KitchensTab />}
               {activeTab === 'profile' && <ProfileTab />}
             </React.Suspense>
           </main>

@@ -78,7 +78,7 @@ export const HeroBanners: React.FC = () => {
   if (banners.length === 0) return null;
 
   return (
-    <div className="py-2.5 px-4 bg-white dark:bg-app-bg transition-colors">
+    <div className="pb-2.5 px-4 transition-colors">
       {/* Banner Card Container */}
       <div className={`relative overflow-hidden rounded-3xl shadow-sm transition-all ${
         isAdminLoggedIn && isLiveEditMode ? 'ring-2 ring-purple-500/40' : ''
@@ -91,32 +91,30 @@ export const HeroBanners: React.FC = () => {
             <div
               key={banner.id}
               onClick={() => handleBannerClick(banner)}
-              className="w-full shrink-0 relative h-36 sm:h-52 md:h-64 bg-gradient-to-r from-brand-600 via-teal-700 to-green-800 cursor-pointer overflow-hidden flex items-center"
+              className="w-full shrink-0 relative min-h-44 sm:min-h-52 md:min-h-64 bg-brand-950 cursor-pointer overflow-hidden flex items-center"
             >
-              {/* Background food image with right alignment */}
-              <div className="absolute right-0 top-0 bottom-0 w-1/2 sm:w-1/2 md:w-2/5 overflow-hidden">
-                <img
-                  src={banner.image}
-                  alt={banner.titleUz}
-                  className="w-full h-full object-cover object-center"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-brand-600 sm:from-teal-700 via-transparent to-transparent" />
-              </div>
+              {/* Full-bleed image with one overlay gradient for the text */}
+              <img
+                src={banner.image}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-brand-950/95 via-brand-950/70 to-brand-950/10" />
 
               {/* Text content on left */}
-              <div className="relative z-10 w-3/5 sm:w-3/5 min-w-0 p-4 sm:p-6 text-white flex flex-col justify-center">
-                <span className="inline-block max-w-full truncate px-2.5 py-0.5 mb-1.5 text-[11px] min-[360px]:text-xs font-bold uppercase tracking-wide min-[360px]:tracking-wider rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
+              <div className="relative z-10 w-4/5 sm:w-3/5 min-w-0 px-4 py-5 sm:p-6 text-white flex flex-col justify-center">
+                <span className="inline-block max-w-full truncate px-2.5 py-1 mb-2 text-xs font-bold uppercase tracking-wide rounded-md bg-white/20 text-white backdrop-blur-sm self-start shadow-xs">
                   {lang === 'uz' ? banner.badgeUz : banner.badgeRu}
                 </span>
-                <h3 className="text-base sm:text-xl md:text-2xl font-black leading-tight line-clamp-2">
+                <h3 className="text-lg sm:text-xl md:text-2xl font-black leading-tight line-clamp-2">
                   {lang === 'uz' ? banner.titleUz : banner.titleRu}
                 </h3>
-                <p className="text-xs sm:text-sm text-green-100/90 mt-1 line-clamp-2">
+                <p className="text-xs sm:text-sm text-white/90 mt-1 line-clamp-1">
                   {lang === 'uz' ? banner.subtitleUz : banner.subtitleRu}
                 </p>
-                <div className="mt-2.5 sm:mt-4">
-                  <span className="inline-flex items-center text-xs sm:text-sm font-bold text-white bg-white/25 hover:bg-white/35 px-3.5 py-1.5 rounded-full transition-colors shadow-xs">
-                    {lang === 'uz' ? banner.buttonTextUz : banner.buttonTextRu} &rarr;
+                <div className="mt-3 sm:mt-4">
+                  <span className="inline-flex items-center min-h-10 text-xs sm:text-sm font-bold text-white bg-brand-700 px-4 rounded-full shadow-xs">
+                    {(lang === 'uz' ? banner.buttonTextUz : banner.buttonTextRu || banner.buttonTextUz) || (lang === 'uz' ? 'Buyurtma berish' : 'Заказать')}
                   </span>
                 </div>
               </div>

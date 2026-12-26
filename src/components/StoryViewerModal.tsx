@@ -1,192 +1,237 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useBackLayer } from '../hooks/useBackStack';
-import { X, ChevronLeft, ChevronRight, ShoppingBag, Eye, Trash2 } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, ShoppingBag, Eye, Trash2, Tag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
+import { isPromoUsable, useStoryPlaylist } from '../utils/promoStories';
+import { formatSum } from '../utils/format';
+
+const SLIDE_MS = 5000;
+const HOLD_MS = 200;
+
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 export const StoryViewerModal: React.FC = () => {
-  const { 
-    activeStory, 
-    setActiveStory, 
-    stories, 
-    lang, 
-    setActiveProductModal, 
+  const {
+    activeStory,
+    setActiveStory,
+    lang,
+    setActiveProductModal,
     products,
     isAdminLoggedIn,
-    deleteStory
+    deleteStory,
+    promoCodes,
+    applyPromoCode,
+    setActiveTab,
   } = useApp();
+  const playlist = useStoryPlaylist();
   const { hapticImpact } = useTelegram();
-  const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
-  const [progress, setProgress] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const pressStartTimeRef = useRef<number>(0);
-  const isHoldingRef = useRef<boolean>(false);
+  const ru = lang === 'ru';
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [holding, setHolding] = useState(false);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  const [notice, setNotice] = useState<string | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const holdFiredRef = useRef(false);
+  const elapsedRef = useRef(0);
+  const startedRef = useRef(0);
+  const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const paused = holding || hidden;
+
+  const storyId = activeStory?.id;
+  const slides = activeStory?.slides ?? [];
+
+  // New story: start from its first slide (state reset during render, no extra effect pass)
+  const [shownStoryId, setShownStoryId] = useState(storyId);
+  if (shownStoryId !== storyId) {
+    setShownStoryId(storyId);
+    setSlideIdx(0);
+    setHolding(false);
+    setNotice(null);
+  }
+
+  // A story without slides cannot be shown
+  useEffect(() => {
+    if (activeStory && slides.length === 0) setActiveStory(null);
+  }, [activeStory, slides.length, setActiveStory]);
 
   useEffect(() => {
-    setCurrentSlideIndex(0);
-    setProgress(0);
-    setIsPaused(false);
-  }, [activeStory]);
+    const onVis = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const handleNext = useCallback(() => {
     if (!activeStory) return;
     hapticImpact('light');
-    if (currentSlideIndex < activeStory.slides.length - 1) {
-      setCurrentSlideIndex((c) => c + 1);
-      setProgress(0);
-    } else {
-      // Find next story in playlist
-      const currentStoryIdx = stories.findIndex((s) => s.id === activeStory.id);
-      if (currentStoryIdx >= 0 && currentStoryIdx < stories.length - 1) {
-        setActiveStory(stories[currentStoryIdx + 1]);
-      } else {
-        setActiveStory(null);
-      }
+    setNotice(null);
+    if (slideIdx < slides.length - 1) {
+      setSlideIdx(i => i + 1);
+      return;
     }
-  }, [activeStory, currentSlideIndex, stories, setActiveStory, hapticImpact]);
+    const at = playlist.findIndex(s => s.id === activeStory.id);
+    if (at >= 0 && at < playlist.length - 1) setActiveStory(playlist[at + 1]);
+    else setActiveStory(null);
+  }, [activeStory, slideIdx, slides.length, playlist, setActiveStory, hapticImpact]);
 
   const handlePrev = useCallback(() => {
     if (!activeStory) return;
     hapticImpact('light');
-    if (currentSlideIndex > 0) {
-      setCurrentSlideIndex((c) => c - 1);
-      setProgress(0);
-    } else {
-      // Go to previous story if available
-      const currentStoryIdx = stories.findIndex((s) => s.id === activeStory.id);
-      if (currentStoryIdx > 0) {
-        const prevStory = stories[currentStoryIdx - 1];
-        setActiveStory(prevStory);
-      }
+    setNotice(null);
+    if (slideIdx > 0) {
+      setSlideIdx(i => i - 1);
+      return;
     }
-  }, [activeStory, currentSlideIndex, stories, setActiveStory, hapticImpact]);
+    const at = playlist.findIndex(s => s.id === activeStory.id);
+    if (at > 0) setActiveStory(playlist[at - 1]);
+  }, [activeStory, slideIdx, playlist, setActiveStory, hapticImpact]);
 
-  // Auto-play timer (pauses when user holds down)
+  const nextRef = useRef(handleNext);
   useEffect(() => {
-    if (!activeStory || isPaused) return;
+    nextRef.current = handleNext;
+  });
 
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          handleNext();
-          return 0;
-        }
-        return prev + 1.25; // ~4 seconds per slide (80 * 50ms)
-      });
-    }, 50);
+  // Slide change: the clock starts again (declared before the timer effect on purpose)
+  useEffect(() => {
+    elapsedRef.current = 0;
+  }, [storyId, slideIdx]);
 
-    return () => clearInterval(interval);
-  }, [activeStory, isPaused, handleNext]);
+  // One timeout per slide; pausing keeps the time already spent. No auto-advance with reduced motion.
+  useEffect(() => {
+    if (!storyId || paused || reducedMotion) return;
+    startedRef.current = performance.now();
+    const t = setTimeout(() => nextRef.current(), Math.max(0, SLIDE_MS - elapsedRef.current));
+    return () => {
+      clearTimeout(t);
+      elapsedRef.current += performance.now() - startedRef.current;
+    };
+  }, [storyId, slideIdx, paused, reducedMotion]);
 
   // System back / Escape / Telegram BackButton close this modal
   useBackLayer(!!activeStory, () => setActiveStory(null));
 
+  useEffect(() => () => clearTimeout(holdTimerRef.current), []);
+
   if (!activeStory) return null;
+  const currentSlide = slides[slideIdx] || slides[0];
+  if (!currentSlide) return null;
 
-  const currentSlide = activeStory.slides[currentSlideIndex] || activeStory.slides[0];
+  const isPromo = activeStory.id.startsWith('promo-');
+  const pick = (uz?: string, rus?: string) => (ru ? rus || uz || '' : uz || '');
 
-  const handlePointerDown = () => {
-    pressStartTimeRef.current = Date.now();
-    isHoldingRef.current = false;
-    // Set pause after brief threshold (150ms) so user can tap without pausing flicker
-    const timer = setTimeout(() => {
-      if (pressStartTimeRef.current > 0) {
-        isHoldingRef.current = true;
-        setIsPaused(true);
-      }
-    }, 150);
-    (window as any)._storyHoldTimer = timer;
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Keep the release even when a mouse button is let go outside the story
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    holdFiredRef.current = false;
+    clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      holdFiredRef.current = true;
+      setHolding(true);
+    }, HOLD_MS);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((window as any)._storyHoldTimer) {
-      clearTimeout((window as any)._storyHoldTimer);
-    }
-    const elapsed = Date.now() - pressStartTimeRef.current;
-    pressStartTimeRef.current = 0;
-    setIsPaused(false);
-
-    // If held for more than 200ms, it was a long-press pause -> don't switch slide
-    if (elapsed > 200 || isHoldingRef.current) {
-      isHoldingRef.current = false;
+    clearTimeout(holdTimerRef.current);
+    setHolding(false);
+    // A long press only pauses: it never switches the slide
+    if (holdFiredRef.current) {
+      holdFiredRef.current = false;
       return;
     }
-
-    // Otherwise it was a quick tap: check tap position
     const rect = e.currentTarget.getBoundingClientRect();
-    const tapX = e.clientX - rect.left;
-    const width = rect.width;
-
-    if (tapX < width * 0.35) {
-      handlePrev();
-    } else {
-      handleNext();
-    }
+    if (e.clientX - rect.left < rect.width * 0.35) handlePrev();
+    else handleNext();
   };
 
-  const handleAction = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handlePointerCancel = () => {
+    clearTimeout(holdTimerRef.current);
+    holdFiredRef.current = false;
+    setHolding(false);
+  };
+
+  const handleAction = () => {
     hapticImpact('medium');
+    if (currentSlide.promoCode) {
+      const code = currentSlide.promoCode;
+      const promo = promoCodes.find(p => p.code === code);
+      if (!promo || !isPromoUsable(promo)) {
+        setNotice(ru ? 'Промокод недоступен' : 'Promokod tugagan');
+        return;
+      }
+      const result = applyPromoCode(code);
+      if (result.ok) {
+        setActiveStory(null);
+        setActiveTab('cart');
+      } else if (result.reason === 'minimum') {
+        try { navigator.clipboard?.writeText(code).catch(() => {}); } catch { /* ignore */ }
+        const min = formatSum(result.minOrderAmount);
+        setNotice(ru ? `Код скопирован. Действует от ${min} сум` : `Kod nusxalandi. ${min} so'mdan qo'llanadi`);
+      } else {
+        setNotice(ru ? 'Промокод недоступен' : 'Promokod tugagan');
+      }
+      return;
+    }
     if (currentSlide.productId) {
-      const prod = products.find((p) => p.id === currentSlide.productId);
+      const prod = products.find(p => p.id === currentSlide.productId);
       if (prod) {
         setActiveStory(null);
         setActiveProductModal(prod);
         return;
       }
     }
+    // No product to open: back to the menu
     setActiveStory(null);
+    setActiveTab('menu');
   };
 
+  const actionText = pick(currentSlide.actionTextUz, currentSlide.actionTextRu);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center select-none backdrop-blur-md">
-      <div 
-        className="relative w-full max-w-md h-full max-h-[860px] bg-gray-950 flex flex-col justify-between overflow-hidden sm:rounded-3xl shadow-2xl cursor-pointer"
+    <div role="dialog" aria-modal="true" aria-label={pick(activeStory.titleUz, activeStory.titleRu)} className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center select-none backdrop-blur-md">
+      <div
+        className="relative w-full max-w-md h-full max-h-[860px] bg-gray-950 flex flex-col justify-between overflow-hidden sm:rounded-3xl shadow-2xl cursor-pointer touch-manipulation"
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
-        onPointerCancel={() => {
-          setIsPaused(false);
-          pressStartTimeRef.current = 0;
-        }}
+        onPointerCancel={handlePointerCancel}
       >
-        {/* Top Progress Bars (Fades slightly when paused) */}
-        <div className={`absolute top-3 left-0 right-0 z-20 px-3 flex space-x-1.5 transition-opacity duration-200 ${isPaused ? 'opacity-20' : 'opacity-100'}`}>
-          {activeStory.slides.map((slide, idx) => (
+        {/* Progress bars */}
+        <div className={`absolute left-0 right-0 z-20 px-3 flex gap-1.5 transition-opacity duration-200 top-[calc(0.75rem+env(safe-area-inset-top))] ${holding ? 'opacity-20' : 'opacity-100'}`}>
+          {slides.map((slide, idx) => (
             <div key={slide.id} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
               <div
-                className="h-full bg-white transition-all duration-75 ease-linear"
-                style={{
-                  width:
-                    idx < currentSlideIndex
-                      ? '100%'
-                      : idx === currentSlideIndex
-                      ? `${progress}%`
-                      : '0%',
-                }}
+                key={idx === slideIdx ? `${activeStory.id}-${slideIdx}` : undefined}
+                className="h-full w-full bg-white origin-left"
+                style={
+                  idx < slideIdx || (idx === slideIdx && reducedMotion)
+                    ? { transform: 'scaleX(1)' }
+                    : idx === slideIdx
+                      ? { animation: `story-progress ${SLIDE_MS}ms linear forwards`, animationPlayState: paused ? 'paused' : 'running' }
+                      : { transform: 'scaleX(0)' }
+                }
               />
             </div>
           ))}
         </div>
 
-        {/* Top Header with title & close (Hides when long-pressing) */}
-        <div className={`absolute top-6 left-0 right-0 z-20 px-4 flex items-center justify-between text-white transition-opacity duration-200 ${isPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-          <div className="flex items-center space-x-2">
-            <span className="font-bold text-sm tracking-wide bg-black/40 px-3 py-1 rounded-full backdrop-blur-md">
-              {lang === 'uz' ? activeStory.titleUz : activeStory.titleRu}
-            </span>
-          </div>
-          <div className="flex items-center space-x-2">
-            {isAdminLoggedIn && (
+        {/* Title and close */}
+        <div className={`absolute left-0 right-0 z-20 px-4 flex items-center justify-between gap-2 text-white transition-opacity duration-200 top-[calc(1.5rem+env(safe-area-inset-top))] ${holding ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+          <span className="min-w-0 truncate font-bold text-sm tracking-wide bg-black/40 px-3 py-1.5 rounded-full backdrop-blur-md">
+            {pick(activeStory.titleUz, activeStory.titleRu)}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdminLoggedIn && !isPromo && (
               <button
                 type="button"
-                onClick={(e) => {
+                onPointerDown={stop}
+                onPointerUp={stop}
+                onClick={e => {
                   e.stopPropagation();
                   if (confirm(`Haqiqatan ham "${activeStory.titleUz}" storysini o'chirmoqchimisiz?`)) {
                     deleteStory(activeStory.id);
                     setActiveStory(null);
                   }
                 }}
-                className="px-2.5 py-1 rounded-full bg-red-600/80 hover:bg-red-700 text-white font-bold text-xs backdrop-blur-md flex items-center space-x-1"
+                className="min-h-11 px-3 rounded-full bg-red-700 hover:bg-red-800 text-white font-bold text-xs flex items-center gap-1"
                 title="Storyni o'chirish"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -194,30 +239,34 @@ export const StoryViewerModal: React.FC = () => {
               </button>
             )}
             <button
-              onClick={(e) => {
+              type="button"
+              onPointerDown={stop}
+              onPointerUp={stop}
+              onClick={e => {
                 e.stopPropagation();
                 hapticImpact('light');
                 setActiveStory(null);
               }}
-              className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center hover:bg-black/60 active:scale-95 transition-all"
+              aria-label={ru ? 'Закрыть' : 'Yopish'}
+              className="min-h-11 min-w-11 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center hover:bg-black/60 active:scale-95 motion-reduce:active:scale-100 transition-all"
             >
               <X className="w-5 h-5 text-white" />
             </button>
           </div>
         </div>
 
-        {/* Background Image & Slide Content */}
+        {/* Slide */}
         <div className="relative flex-1 w-full h-full">
-          <img
-            src={currentSlide.image}
-            alt="Story Slide"
-            className="w-full h-full object-cover"
-            draggable={false}
-          />
-          <div className={`absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40 transition-opacity duration-200 ${isPaused ? 'opacity-30' : 'opacity-100'}`} />
+          {currentSlide.image ? (
+            <img src={currentSlide.image} alt="" className="w-full h-full object-cover" draggable={false} />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-brand-800 to-brand-950 flex items-center justify-center">
+              <Tag className="w-24 h-24 text-white/10" aria-hidden="true" />
+            </div>
+          )}
+          <div className={`absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40 transition-opacity duration-200 ${holding ? 'opacity-30' : 'opacity-100'}`} />
 
-          {/* Pause Indicator overlay (optional subtle icon when holding) */}
-          {isPaused && (
+          {holding && (
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none">
               <div className="p-3 bg-black/40 backdrop-blur-md rounded-full text-white/80">
                 <Eye className="w-6 h-6" />
@@ -225,38 +274,47 @@ export const StoryViewerModal: React.FC = () => {
             </div>
           )}
 
-          {/* Slide Text & Action (Hides when paused so image is clearly visible) */}
-          <div className={`absolute bottom-6 left-0 right-0 z-20 px-5 text-white transition-opacity duration-200 ${isPaused ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-            <h3 className="text-2xl font-black leading-tight drop-shadow-md">
-              {lang === 'uz' ? currentSlide.titleUz : currentSlide.titleRu}
-            </h3>
-            <p className="text-sm text-gray-200 mt-2 leading-relaxed drop-shadow-sm font-medium">
-              {lang === 'uz' ? currentSlide.subtitleUz : currentSlide.subtitleRu}
-            </p>
+          <div className={`absolute bottom-6 left-0 right-0 z-20 px-5 pb-[env(safe-area-inset-bottom)] text-white transition-opacity duration-200 ${holding ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+            <h3 className="text-2xl font-black leading-tight drop-shadow-md break-words">{pick(currentSlide.titleUz, currentSlide.titleRu)}</h3>
+            <p className="text-sm text-gray-100 mt-2 leading-relaxed drop-shadow-sm font-medium break-words">{pick(currentSlide.subtitleUz, currentSlide.subtitleRu)}</p>
 
-            {currentSlide.actionTextUz && (
+            {notice && (
+              <p role="status" className="mt-3 px-3 py-2 rounded-xl bg-black/60 text-white text-sm font-semibold">
+                {notice}
+              </p>
+            )}
+
+            {actionText && (
               <button
-                onClick={handleAction}
-                className="mt-5 w-full py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-xl flex items-center justify-center space-x-2"
+                type="button"
+                onPointerDown={stop}
+                onPointerUp={stop}
+                onClick={e => {
+                  e.stopPropagation();
+                  handleAction();
+                }}
+                className="mt-4 w-full min-h-12 py-3 px-4 bg-brand-700 hover:bg-brand-800 active:scale-98 motion-reduce:active:scale-100 transition-all text-white font-extrabold text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>
-                  {lang === 'uz' ? currentSlide.actionTextUz : (currentSlide.actionTextRu || currentSlide.actionTextUz)}
-                </span>
+                <span>{actionText}</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Desktop Side Arrows */}
+        {/* Desktop side arrows */}
         <div className="hidden sm:flex absolute inset-y-0 left-2 items-center z-20 pointer-events-none">
-          {currentSlideIndex > 0 && (
+          {(slideIdx > 0 || playlist.findIndex(s => s.id === activeStory.id) > 0) && (
             <button
-              onClick={(e) => {
+              type="button"
+              onPointerDown={stop}
+              onPointerUp={stop}
+              onClick={e => {
                 e.stopPropagation();
                 handlePrev();
               }}
-              className="pointer-events-auto p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white backdrop-blur-xs transition-colors"
+              aria-label={ru ? 'Назад' : 'Oldingi'}
+              className="pointer-events-auto min-h-11 min-w-11 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/40 text-white backdrop-blur-xs transition-colors"
             >
               <ChevronLeft className="w-6 h-6" />
             </button>
@@ -264,11 +322,15 @@ export const StoryViewerModal: React.FC = () => {
         </div>
         <div className="hidden sm:flex absolute inset-y-0 right-2 items-center z-20 pointer-events-none">
           <button
-            onClick={(e) => {
+            type="button"
+            onPointerDown={stop}
+            onPointerUp={stop}
+            onClick={e => {
               e.stopPropagation();
               handleNext();
             }}
-            className="pointer-events-auto p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white backdrop-blur-xs transition-colors"
+            aria-label={ru ? 'Далее' : 'Keyingi'}
+            className="pointer-events-auto min-h-11 min-w-11 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/40 text-white backdrop-blur-xs transition-colors"
           >
             <ChevronRight className="w-6 h-6" />
           </button>

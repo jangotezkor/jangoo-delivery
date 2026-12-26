@@ -82,6 +82,8 @@ export interface StorySlide {
   actionTextUz?: string;
   actionTextRu?: string;
   productId?: string;
+  /** Set on generated promo stories: the code the CTA applies. */
+  promoCode?: string;
 }
 
 export interface Story {
@@ -206,6 +208,7 @@ export interface PromoCode {
   isActive: boolean;
   expiryDate?: string;
   descriptionUz?: string;
+  oncePerUser?: boolean;
   createdAt: string;
 }
 

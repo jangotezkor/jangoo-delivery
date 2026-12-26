@@ -187,7 +187,7 @@ const CourierDashboard: React.FC = () => {
 
   // Available orders waiting for courier pickup (ready, cooking or received)
   const { hapticNotification } = useTelegram();
-  const availableOrders = orders.filter(o => o.status === 'ready' || o.status === 'cooking' || o.status === 'received');
+  const availableOrders = orders.filter(o => o.deliveryType !== 'pickup' && (o.status === 'ready' || o.status === 'cooking' || o.status === 'received'));
   const prevAvailableCountRef = useRef(availableOrders.length);
 
   // Live GPS state & WakeLock state

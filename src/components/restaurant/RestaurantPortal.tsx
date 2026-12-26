@@ -676,11 +676,11 @@ const RestaurantDashboard: React.FC = () => {
                       {isCooking && (
                         <>
                           <button
-                            onClick={() => updateOrderStatus(order.id, order.deliveryType === 'pickup' ? 'completed' : 'ready')}
+                            onClick={() => updateOrderStatus(order.id, 'ready')}
                             className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black text-xs transition-all shadow-md shadow-purple-500/20 active:scale-98 flex items-center justify-center space-x-1.5"
                           >
                             <PackageCheck className="w-4 h-4" />
-                            <span>{order.deliveryType === 'pickup' ? "🛍 Olib ketildi" : "🤝 Kuryerga tayyor"}</span>
+                            <span>{order.deliveryType === 'pickup' ? '📦 Tayyor' : '🤝 Kuryerga tayyor'}</span>
                           </button>
                           <button
                             onClick={() => {
@@ -696,7 +696,16 @@ const RestaurantDashboard: React.FC = () => {
                         </>
                       )}
 
-                      {isReady && (
+                      {isReady && order.deliveryType === 'pickup' && (
+                        <button
+                          onClick={() => updateOrderStatus(order.id, 'completed')}
+                          className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black text-xs transition-all shadow-md active:scale-98 flex items-center justify-center space-x-1.5"
+                        >
+                          <span>Mijozga topshirildi</span>
+                        </button>
+                      )}
+
+                      {isReady && order.deliveryType !== 'pickup' && (
                         <div className="flex-1 py-2.5 px-3 rounded-2xl bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-300 text-xs font-black flex items-center justify-between">
                           <div className="flex items-center space-x-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse" />

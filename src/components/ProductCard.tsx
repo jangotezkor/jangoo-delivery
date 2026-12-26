@@ -149,15 +149,14 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
 
             {/* Halal / Fresh indicator + Badge */}
             <div className="absolute top-2 left-2 z-10 flex items-center space-x-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-brand-500 ring-2 ring-white dark:ring-app-surface shadow-sm inline-block" title="100% Halol" />
-              {product.badge && (
+              {product.badge && (product.badgeTextUz || product.badgeTextRu) && (
                 <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow-sm text-white ${
                   product.badge === 'discount' ? 'bg-gradient-to-r from-red-500 to-rose-600' :
                   product.badge === 'chizzi' ? 'bg-gradient-to-r from-amber-500 to-orange-500' :
                   product.badge === 'new' ? 'bg-gradient-to-r from-brand-600 to-green-600' :
                   'bg-brand-600'
                 }`}>
-                  {lang === 'uz' ? product.badgeTextUz : product.badgeTextRu}
+                  {lang === 'uz' ? product.badgeTextUz || product.badgeTextRu : product.badgeTextRu || product.badgeTextUz}
                 </span>
               )}
             </div>
@@ -173,7 +172,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
           </div>
 
           {/* Title & Description */}
-          <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white leading-snug line-clamp-1 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
+          <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white leading-snug line-clamp-2 min-h-[2.75em] group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
             {lang === 'uz' ? product.titleUz : product.titleRu}
           </h3>
         </div>

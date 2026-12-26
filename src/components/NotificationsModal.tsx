@@ -4,7 +4,7 @@ import { X, Bell, Clock, CheckCircle2, ChefHat, Bike, XCircle, Package } from 'l
 import { useApp } from '../context/AppContext';
 
 const STATUS_TEXT: Record<string, { uz: string; ru: string; icon: React.ElementType; color: string }> = {
-  received: { uz: 'Buyurtma qabul qilindi', ru: 'Заказ принят', icon: Clock, color: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400' },
+  received: { uz: 'Buyurtma yuborildi', ru: 'Заказ отправлен', icon: Clock, color: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400' },
   cooking: { uz: 'Oshxona tayyorlashni boshladi', ru: 'Кухня начала готовить', icon: ChefHat, color: 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400' },
   ready: { uz: 'Buyurtma tayyor', ru: 'Заказ готов', icon: Package, color: 'bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400' },
   delivering: { uz: "Kuryer yo'lda", ru: 'Курьер в пути', icon: Bike, color: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400' },
@@ -25,7 +25,7 @@ function timeAgo(at: number, uz: boolean): string {
 
 /** Real notifications only: status changes of the customer's own orders. */
 export const NotificationsModal: React.FC = () => {
-  const { isNotificationsOpen, setIsNotificationsOpen, lang, notifications, markNotificationsRead, setActiveTab } = useApp();
+  const { isNotificationsOpen, setIsNotificationsOpen, lang, notifications, markNotificationsRead, setActiveTab, openOrderStatus, orders } = useApp();
   const uz = lang === 'uz';
 
   useEffect(() => {
@@ -66,18 +66,21 @@ export const NotificationsModal: React.FC = () => {
           ) : (
             notifications.map(n => {
               const info = STATUS_TEXT[n.status] || STATUS_TEXT.received;
+              const pickupDone = n.status === 'completed' && orders.find(o => o.id === n.orderId)?.deliveryType === 'pickup';
               const Icon = info.icon;
               return (
                 <button
                   key={n.id}
-                  onClick={() => { setIsNotificationsOpen(false); setActiveTab('orders'); }}
+                  onClick={() => { setIsNotificationsOpen(false); setActiveTab('orders'); openOrderStatus(n.orderId); }}
                   className="w-full text-left p-3.5 rounded-2xl bg-gray-50 dark:bg-app-raised/70 border border-gray-100 dark:border-app-border/60 flex items-start space-x-3"
                 >
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${info.color}`}>
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-bold text-gray-900 dark:text-white">{uz ? info.uz : info.ru}</h4>
+                    <h4 className="text-xs font-bold text-gray-900 dark:text-white">
+                      {pickupDone ? (uz ? 'Buyurtma topshirildi' : 'Заказ выдан') : uz ? info.uz : info.ru}
+                    </h4>
                     <p className="text-xs text-gray-500 dark:text-app-muted mt-1">#{n.orderId}</p>
                     <span className="text-xs text-gray-400 dark:text-gray-400 mt-1 block font-medium">{timeAgo(n.at, uz)}</span>
                   </div>

@@ -57,6 +57,8 @@ function onPop() {
   // browser / Android WebView back
   if (ignorePops > 0) {
     ignorePops--;
+    // Trust the real history state: a layer may have opened before this pop arrived
+    armed = history.state?.jgBack === 1;
     if (stack.length) arm();
     return;
   }
@@ -73,6 +75,8 @@ function onUiBack() {
 function install() {
   if (installed) return;
   installed = true;
+  // After a reload the sentinel entry may already be the current one
+  armed = history.state?.jgBack === 1;
   window.addEventListener('popstate', onPop);
   try {
     tgBack()?.onClick(onUiBack);

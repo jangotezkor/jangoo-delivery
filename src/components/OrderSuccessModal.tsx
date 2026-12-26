@@ -12,7 +12,7 @@ interface OrderSuccessModalProps {
 }
 
 export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onClose }) => {
-  const { lang, setActiveTab, appSettings } = useApp();
+  const { lang, setActiveTab, appSettings, openOrderStatus } = useApp();
 
   useEffect(() => {
     if (order) {
@@ -20,7 +20,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
         confetti({
           particleCount: 80,
           spread: 70,
-          origin: { y: 0.6 }
+          origin: { y: 0.6 },
+          disableForReducedMotion: true
         });
       } catch (e) {}
     }
@@ -35,8 +36,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const earnedCoins = cashbackFor(Number(order.subtotal) || 0, Number(order.discount) || 0, appSettings.cashbackPercent);
 
   const handleTrack = () => {
+    const id = order.id;
     onClose();
     setActiveTab('orders');
+    openOrderStatus(id);
   };
 
   return (
@@ -50,7 +53,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
 
         {/* Title */}
         <h3 className="text-xl font-black text-gray-900 dark:text-white leading-snug">
-          {lang === 'uz' ? 'Buyurtma qabul qilindi!' : 'Заказ принят!'}
+          {lang === 'uz' ? 'Buyurtma yuborildi!' : 'Заказ отправлен!'}
         </h3>
         <p className="text-xs text-gray-500 dark:text-app-muted mt-1">
           {lang === 'uz' ? 'Buyurtma raqami:' : 'Номер заказа:'} <span className="font-bold text-gray-900 dark:text-white">{order.id}</span>
@@ -89,7 +92,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
         {/* Action Button */}
         <button
           onClick={handleTrack}
-          className="mt-5 w-full py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm shadow-md shadow-brand-700/20 flex items-center justify-center space-x-2"
+          className="mt-5 w-full min-h-11 py-3.5 rounded-2xl bg-brand-700 hover:bg-brand-800 active:scale-98 transition-all text-white font-extrabold text-sm shadow-md shadow-brand-700/20 flex items-center justify-center space-x-2"
         >
           <span>{lang === 'uz' ? 'Buyurtmani kuzatish' : 'Отслеживать заказ'}</span>
           <ArrowRight className="w-4 h-4" />

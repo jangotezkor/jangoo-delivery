@@ -1279,7 +1279,8 @@ export const AdminPortal: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Quick Courier Assignment Select */}
+                        {/* Quick Courier Assignment Select (pickup orders never go to a courier) */}
+                        {order.deliveryType !== 'pickup' && (
                         <div className="flex items-center space-x-2 pt-2 border-t border-gray-100 dark:border-slate-800">
                           <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400 shrink-0">Kuryer:</span>
                           <select
@@ -1299,6 +1300,7 @@ export const AdminPortal: React.FC = () => {
                             ))}
                           </select>
                         </div>
+                        )}
 
                         {/* Admin Order Action Toolbar */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800">
@@ -1321,12 +1323,14 @@ export const AdminPortal: React.FC = () => {
                           >
                             📦 Tayyor
                           </button>
+                          {order.deliveryType !== 'pickup' && (
                           <button
                             onClick={() => adminUpdateOrder(order.id, { status: 'delivering' })}
                             className="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 text-[11px] font-bold active:scale-95"
                           >
                             🛵 Kuryerda
                           </button>
+                          )}
                           <button
                             onClick={() => adminUpdateOrder(order.id, { status: 'completed' })}
                             className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 text-[11px] font-bold active:scale-95"
