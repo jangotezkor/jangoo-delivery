@@ -37,22 +37,23 @@ export const StoriesCarousel: React.FC = () => {
     setDraftThumbnail(s.thumbnail);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStory) return;
-    updateStory({
+    const result = await updateStory({
       ...editingStory,
       titleUz: draftTitleUz,
       titleRu: draftTitleRu || draftTitleUz,
       thumbnail: draftThumbnail
     });
+    if (!result.ok) return;
     setEditingStory(null);
   };
 
-  const handleSaveNew = (e: React.FormEvent) => {
+  const handleSaveNew = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitleUz) return;
-    addStory({
+    const result = await addStory({
       id: `story-${Date.now()}`,
       titleUz: newTitleUz,
       titleRu: newTitleRu || newTitleUz,
@@ -69,6 +70,7 @@ export const StoriesCarousel: React.FC = () => {
         }
       ]
     });
+    if (!result.ok) return;
     setIsAddingStory(false);
     setNewTitleUz('');
     setNewTitleRu('');

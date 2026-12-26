@@ -140,28 +140,30 @@ export const CategoryBar: React.FC<{ spyEnabled?: boolean; onResetFilter?: () =>
     setDraftBadge(cat.badge || '');
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory) return;
-    updateCategory({
+    const result = await updateCategory({
       ...editingCategory,
       nameUz: draftNameUz,
       nameRu: draftNameRu,
       icon: draftIcon,
       badge: draftBadge || undefined
     });
+    if (!result.ok) return;
     setEditingCategory(null);
   };
 
-  const handleSaveNew = (e: React.FormEvent) => {
+  const handleSaveNew = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatId || !newNameUz) return;
-    addCategory({
+    const result = await addCategory({
       id: newCatId.toLowerCase().trim() as any,
       nameUz: newNameUz,
       nameRu: newNameRu || newNameUz,
       icon: newIcon || '🍔'
     });
+    if (!result.ok) return;
     setIsAddingCategory(false);
     setNewCatId('');
     setNewNameUz('');

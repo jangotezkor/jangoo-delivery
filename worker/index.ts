@@ -30,12 +30,13 @@ import {
   verifyPassword,
   verifyTelegramInitData,
 } from './security';
-import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, customerStatusText, ensureOrderColumns, recordStatusEvent } from './orderStatus';
+import { ORDER_STATUSES, applyOrderTransition, customerStatusText, ensureOrderColumns, performStaffTransition, recordStatusEvent } from './orderStatus';
 import {
   type TelegramJob,
   deliverTelegram,
   handleStaffTelegramWebhook,
   handleTelegramWebhook,
+  notifyCouriersOrderReady,
   notifyCustomer,
   notifyStaffBotNewOrder,
   notifyStaffOrderCancelled,
@@ -655,6 +656,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       const body = await readJson(request);
       const id = requireId(body.id);
       const nameUz = str(body.nameUz, 100);
+      if (!nameUz) throw new HttpError(400, 'Kategoriya nomi kiritilishi shart');
       await db
         .prepare('INSERT OR REPLACE INTO categories (id, name_uz, name_ru, icon, badge, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(id, nameUz, str(body.nameRu, 100, nameUz) || nameUz, str(body.icon, 10, '🍕') || '🍕', str(body.badge, 30) || null, num(body.sortOrder, 0, 0, 10_000))
@@ -674,6 +676,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     }
     if (method === 'PUT') {
       const body = await readJson(request);
+      if (!str(body.nameUz, 100)) throw new HttpError(400, 'Kategoriya nomi kiritilishi shart');
       await db
         .prepare('UPDATE categories SET name_uz = ?, name_ru = ?, icon = ?, badge = ? WHERE id = ?')
         .bind(str(body.nameUz, 100), str(body.nameRu, 100), str(body.icon, 10, '🍕'), str(body.badge, 30) || null, id)
@@ -697,6 +700,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       const body = await readJson(request);
       const titleUz = str(body.titleUz, 150);
       if (!titleUz) throw new HttpError(400, 'Mahsulot nomi kiritilishi shart');
+      const price = requirePrice(body.price);
       await db
         .prepare(
           'INSERT OR REPLACE INTO products (id, category_id, title_uz, title_ru, description_uz, description_ru, price, old_price, image, badge, in_stock, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -708,7 +712,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           str(body.titleRu, 150) || titleUz,
           str(body.descriptionUz, 2000),
           str(body.descriptionRu, 2000),
-          num(body.price, 0, 0, 100_000_000),
+          price,
           body.oldPrice ? num(body.oldPrice, 0, 0, 100_000_000) : null,
           imageValue(body.image),
           str(body.badge, 30) || null,
@@ -736,11 +740,14 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           throw new HttpError(403, "Oshxona faqat mahsulot mavjudligini o'zgartira oladi");
         }
       }
+      // Validate the price before ANY write, so a rejected request changes nothing
+      if (s.role === 'admin' && (body.titleUz || body.price !== undefined)) requirePrice(body.price);
       if (body.inStock !== undefined) {
         await db.prepare('UPDATE products SET in_stock = ? WHERE id = ?').bind(body.inStock ? 1 : 0, id).run();
       }
       if (s.role === 'admin') {
         if (body.titleUz) {
+          const price = requirePrice(body.price);
           await db
             .prepare(
               'UPDATE products SET category_id = ?, title_uz = ?, title_ru = ?, description_uz = ?, description_ru = ?, price = ?, image = ? WHERE id = ?',
@@ -751,13 +758,13 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
               str(body.titleRu, 150) || str(body.titleUz, 150),
               str(body.descriptionUz, 2000),
               str(body.descriptionRu, 2000),
-              num(body.price, 0, 0, 100_000_000),
+              price,
               imageValue(body.image),
               id,
             )
             .run();
         } else if (body.price !== undefined) {
-          await db.prepare('UPDATE products SET price = ? WHERE id = ?').bind(num(body.price, 0, 0, 100_000_000), id).run();
+          await db.prepare('UPDATE products SET price = ? WHERE id = ?').bind(requirePrice(body.price), id).run();
         }
       }
       return json({ success: true });
@@ -800,9 +807,15 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     return json(results);
   }
 
+  if (path === '/api/courier/stats' && method === 'GET') {
+    // The courier id always comes from the session, never from the query string
+    const s = requireRole(session, ['courier']);
+    return courierStats(db, s.subjectId);
+  }
+
   if (path === '/api/orders/auto-dispatch' && method === 'POST') {
     requireRole(session, ['admin']);
-    return autoDispatch(env);
+    return autoDispatch(env, ctx);
   }
 
   if (path.startsWith('/api/orders/')) {
@@ -865,7 +878,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   if (path.startsWith('/api/staff/')) {
     const s = requireRole(session, ['admin']);
     const id = requireId(decodeURIComponent(path.slice('/api/staff/'.length)));
-    const target = await db.prepare('SELECT id, role FROM staff_accounts WHERE id = ?').bind(id).first<any>();
+    const target = await db.prepare('SELECT id, role, branch_id, is_active FROM staff_accounts WHERE id = ?').bind(id).first<any>();
     if (!target) throw new HttpError(404, 'Xodim topilmadi');
     if (target.role === 'admin' && id !== s.subjectId) throw new HttpError(403, "Boshqa admin hisobini bu yerda o'zgartirib bo'lmaydi");
 
@@ -898,19 +911,28 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         revokeSessions = true;
       }
       if (body.phone !== undefined) { updates.push('phone = ?'); bindings.push(str(body.phone, 30)); }
+      // Sessions and the bot link end only when role, branch, password or activity REALLY change
       if (body.role && target.role !== 'admin') {
         if (body.role !== 'restaurant' && body.role !== 'courier') throw new HttpError(400, "Rol noto'g'ri");
-        updates.push('role = ?'); bindings.push(body.role);
-        revokeSessions = true;
+        if (body.role !== target.role) {
+          updates.push('role = ?'); bindings.push(body.role);
+          revokeSessions = true;
+        }
       }
       if (body.branchId !== undefined) {
-        updates.push('branch_id = ?'); bindings.push(str(body.branchId, 80) || null);
-        revokeSessions = true; // the session carries the branch
+        const nextBranch = str(body.branchId, 80) || null;
+        if (nextBranch !== (target.branch_id || null)) {
+          updates.push('branch_id = ?'); bindings.push(nextBranch);
+          revokeSessions = true; // the session carries the branch
+        }
       }
       if (body.branchName !== undefined) { updates.push('branch_name = ?'); bindings.push(str(body.branchName, 150) || null); }
       if (body.isActive !== undefined && id !== s.subjectId) {
-        updates.push('is_active = ?'); bindings.push(body.isActive ? 1 : 0);
-        if (!body.isActive) revokeSessions = true;
+        const nextActive = body.isActive ? 1 : 0;
+        if (nextActive !== (Number(target.is_active) ? 1 : 0)) {
+          updates.push('is_active = ?'); bindings.push(nextActive);
+          if (!nextActive) revokeSessions = true;
+        }
       }
       if (updates.length > 0) {
         await db.prepare(`UPDATE staff_accounts SET ${updates.join(', ')} WHERE id = ?`).bind(...bindings, id).run();
@@ -1197,7 +1219,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     }
     if (method === 'PUT') {
       const body = await readJson(request);
-      await db
+      const upd = await db
         .prepare('UPDATE banners SET image = ?, title_uz = ?, title_ru = ?, subtitle_uz = ?, subtitle_ru = ?, badge_uz = ?, badge_ru = ? WHERE id = ?')
         .bind(
           imageValue(body.image),
@@ -1210,6 +1232,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           id,
         )
         .run();
+      if (!upd.meta?.changes) throw new HttpError(404, 'Topilmadi');
       return json({ success: true });
     }
   }
@@ -1258,7 +1281,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     }
     if (method === 'PUT') {
       const body = await readJson(request);
-      await db
+      const upd = await db
         .prepare('UPDATE stories SET title_uz = ?, title_ru = ?, thumbnail = ?, slides_json = ? WHERE id = ?')
         .bind(
           str(body.titleUz, 200),
@@ -1268,6 +1291,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           id,
         )
         .run();
+      if (!upd.meta?.changes) throw new HttpError(404, 'Topilmadi');
       return json({ success: true });
     }
   }
@@ -1359,7 +1383,12 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         if (!/^\+\d{9,15}$/.test(phone)) throw new HttpError(400, "Telefon raqami noto'g'ri");
         updates.push('phone = ?'); bindings.push(phone);
       }
-      if (body.coins !== undefined) { updates.push('coins = ?'); bindings.push(num(body.coins, 0, 0, 10_000_000)); }
+      if (body.coinsDelta !== undefined) {
+        // Relative change, applied atomically in SQL so it can't overwrite a newer balance
+        const delta = Math.trunc(Number(body.coinsDelta));
+        if (!Number.isFinite(delta) || Math.abs(delta) > 10_000_000) throw new HttpError(400, "Bonus miqdori noto'g'ri");
+        updates.push('coins = MAX(0, coins + ?)'); bindings.push(delta);
+      } else if (body.coins !== undefined) { updates.push('coins = ?'); bindings.push(num(body.coins, 0, 0, 10_000_000)); }
       const u = await db.prepare('SELECT id, phone FROM users WHERE id = ? OR phone = ?').bind(id, id).first<any>();
       if (!u) throw new HttpError(404, 'Mijoz topilmadi');
       if (updates.length > 0) {
@@ -1377,6 +1406,13 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 // =========================================================================
 // HELPERS
 // =========================================================================
+
+/** Product prices are whole so'm amounts above zero. */
+function requirePrice(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0 || n > 100_000_000) throw new HttpError(400, "Narx 0 dan katta butun son bo'lishi kerak");
+  return n;
+}
 
 function requireId(value: unknown): string {
   const id = String(value ?? '');
@@ -1466,7 +1502,14 @@ function formatOrderRow(r: any) {
       },
     };
   });
-  const { itemsJson: _ignored, statusTimesJson, ...rest } = r;
+  const { itemsJson: _ignored, statusTimesJson, isPaid, courierId, courierName, courierPhone, courierPayout, ...rest } = r;
+  const courierFields: Record<string, unknown> = {};
+  if (courierId) {
+    courierFields.courierId = courierId;
+    if (courierName) courierFields.courierName = courierName;
+    if (courierPhone) courierFields.courierPhone = courierPhone;
+  }
+  if (courierPayout !== null && courierPayout !== undefined) courierFields.courierPayout = Number(courierPayout) || 0;
   let statusTimes: Record<string, number> | undefined;
   if (statusTimesJson) {
     try {
@@ -1477,6 +1520,8 @@ function formatOrderRow(r: any) {
   }
   return {
     ...rest,
+    ...courierFields,
+    ...(isPaid !== undefined ? { isPaid: Boolean(Number(isPaid)) } : {}),
     ...(statusTimes ? { statusTimes } : {}),
     items: normalizedItems,
     total: Number(r.total) || 0,
@@ -1488,8 +1533,10 @@ function formatOrderRow(r: any) {
 
 const ORDER_COLUMNS =
   'id, date, items_json as itemsJson, subtotal, delivery_fee as deliveryFee, discount, total, status, delivery_type as deliveryType, address, customer_name as customerName, customer_phone as customerPhone, branch_id as branchId, payment_method as paymentMethod, phone, eta, note, cancel_reason as cancelReason, cancelled_by as cancelledBy, created_at as createdAt';
-const ORDER_COLUMNS_STAFF = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng`;
-const ORDER_COLUMNS_CUSTOMER = `${ORDER_COLUMNS_STAFF}, (SELECT json_group_object(status, at) FROM order_status_events e WHERE e.order_id = orders.id) as statusTimesJson`;
+const STATUS_TIMES_COLUMN = '(SELECT json_group_object(status, at) FROM order_status_events e WHERE e.order_id = orders.id) as statusTimesJson';
+// Customers never get courier details; staff also get payment state and status times.
+const ORDER_COLUMNS_STAFF = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng, courier_id as courierId, courier_name as courierName, courier_phone as courierPhone, courier_payout as courierPayout, EXISTS(SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.status = 'paid') as isPaid, ${STATUS_TIMES_COLUMN}`;
+const ORDER_COLUMNS_CUSTOMER = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng, ${STATUS_TIMES_COLUMN}`;
 
 /**
  * Admin sees all orders; kitchen staff see their branch; couriers see only
@@ -1513,9 +1560,12 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
     // Kitchen account without a branch (legacy): recent orders only
     stmt = db.prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE created_at > ? ORDER BY created_at DESC LIMIT 200`).bind(Date.now() - DAY_MS);
   } else if (session?.role === 'courier') {
-    stmt = db.prepare(
-      `SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE status IN ('received', 'cooking', 'ready', 'delivering') ORDER BY created_at DESC LIMIT 200`,
-    );
+    // Delivery orders being cooked / waiting for a courier, plus the ones this courier took. Never pickup.
+    stmt = db
+      .prepare(
+        `SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE COALESCE(delivery_type, 'delivery') != 'pickup' AND (status IN ('cooking', 'ready') OR (status = 'delivering' AND (courier_id = ? OR courier_id IS NULL OR courier_id = ''))) ORDER BY created_at DESC LIMIT 200`,
+      )
+      .bind(session.subjectId);
   } else if (session?.kind === 'user' && session.phone) {
     customerScope = true;
     // Optional `ids` narrows the poll to specific orders; the phone filter always stays.
@@ -1772,13 +1822,17 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   await recordStatusEvent(db, id, 'received', createdAt);
 
   if (promoId) {
-    await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
+    // One-per-customer codes count a use only when this order really got the redemption row
+    // (two parallel orders: the loser has none, so cancelling it must not be the only thing keeping the count right)
+    let counted = true;
     if (promoOncePerUser) {
-      await db
+      const ins = await db
         .prepare('INSERT OR IGNORE INTO promo_redemptions (promo_id, phone, order_id, created_at) VALUES (?, ?, ?, ?)')
         .bind(promoId, phone, id, createdAt)
         .run();
+      counted = Boolean(ins.meta?.changes);
     }
+    if (counted) await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
   }
   // Cashback is credited only when the order is completed (see orderStatus.ts)
 
@@ -1823,7 +1877,7 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
   const db = env.DB;
   const body = await readJson(request, 20_000);
   const order = await db
-    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type, created_at, payment_method FROM orders WHERE id = ?')
+    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type, created_at, payment_method, courier_id FROM orders WHERE id = ?')
     .bind(id)
     .first<any>();
   if (!order) throw new HttpError(404, 'Buyurtma topilmadi');
@@ -1840,18 +1894,27 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     if (s.role === 'restaurant' && s.branchId && order.branch_id && order.branch_id !== s.branchId) {
       throw new HttpError(403, 'Bu buyurtma boshqa filialga tegishli');
     }
-    if (status) {
-      const err = checkStaffTransition({ role: s.role, branchId: s.branchId }, order, status);
-      if (err) throw new HttpError(403, err);
-    }
     if (body.note !== undefined) { extraSets.push('note = ?'); extraBindings.push(str(body.note, 1000) || null); }
-    if (status === 'cancelled') {
-      extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
-      extraBindings.push(str(body.cancelReason, 300) || null, s.role);
+    if (s.role === 'courier') {
+      // Couriers only move their own order through its statuses: no notes, no status-less edits
+      if (!status || body.note !== undefined) throw new HttpError(403, "Kuryer faqat buyurtma holatini o'zgartira oladi");
     }
     if (s.role === 'admin') {
       if (body.address !== undefined) { extraSets.push('address = ?'); extraBindings.push(str(body.address, 300)); }
       if (body.eta !== undefined) { extraSets.push('eta = ?'); extraBindings.push(str(body.eta, 50)); }
+      if (body.courierId !== undefined) {
+        // Name and phone always come from the staff account, never from the request
+        const cid = String(body.courierId ?? '').trim();
+        if (!cid) {
+          extraSets.push('courier_id = NULL', 'courier_name = NULL', 'courier_phone = NULL');
+        } else {
+          if (order.delivery_type === 'pickup') throw new HttpError(400, "Olib ketiladigan buyurtmaga kuryer biriktirib bo'lmaydi");
+          const c = await db.prepare('SELECT id, role, name, phone, is_active FROM staff_accounts WHERE id = ?').bind(cid).first<any>();
+          if (!c || c.role !== 'courier' || !c.is_active) throw new HttpError(400, 'Kuryer topilmadi yoki faol emas');
+          extraSets.push('courier_id = ?', 'courier_name = ?', 'courier_phone = ?');
+          extraBindings.push(c.id, c.name || null, c.phone || null);
+        }
+      }
     }
   } else {
     // Customers may only cancel their own order before the kitchen starts cooking.
@@ -1881,6 +1944,25 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     }
     extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
     extraBindings.push(str(body.cancelReason, 300) || null, 'customer');
+  }
+
+  if (isStaff && status) {
+    // One conditional UPDATE decides who wins; the staff bot goes through the same function
+    const s = session!;
+    const r = await performStaffTransition(db, { role: s.role, branchId: s.branchId, staffId: s.subjectId }, id, status, {
+      extraSets,
+      extraBindings,
+      cancelBy: s.role,
+      cancelReason: str(body.cancelReason, 300) || null,
+    });
+    if (!r.ok) throw new HttpError(r.status, r.error);
+    if (r.changed && status !== r.order.status) {
+      const text = customerStatusText(escapeHtml(id), status, escapeHtml(str(body.cancelReason, 300)), r.order.delivery_type);
+      const phone = r.order.customer_phone || r.order.phone;
+      if (text && phone) ctx.waitUntil(notifyCustomer(env, phone, text, id).catch(e => console.error('Order status telegram update error:', e)));
+      if (status === 'ready') ctx.waitUntil(notifyCouriersOrderReady(env, id).catch(e => console.error('Courier ready notify error:', e)));
+    }
+    return json({ success: true, id, status, ...(r.alreadyApplied ? { alreadyApplied: true } : {}) });
   }
 
   // Pressing the same button twice ("Yetkazildi", "Bekor qilish"...) is not an error and must
@@ -1917,35 +1999,41 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
   return json({ success: true, id, status: status ?? order.status });
 }
 
-async function autoDispatch(env: Env): Promise<Response> {
+async function autoDispatch(env: Env, ctx: ExecutionContext): Promise<Response> {
   const db = env.DB;
   const now = Date.now();
-  // Only orders the kitchen marked as ready are handed to couriers.
+  // Only delivery orders the kitchen marked as ready and nobody has taken yet.
   const { results: candidateOrders } = await db
-    .prepare("SELECT id, branch_id FROM orders WHERE status = 'ready' AND COALESCE(delivery_type, 'delivery') != 'pickup' ORDER BY created_at ASC LIMIT 50")
+    .prepare(
+      "SELECT id, branch_id, phone, customer_phone, delivery_type FROM orders WHERE status = 'ready' AND COALESCE(delivery_type, 'delivery') != 'pickup' AND (courier_id IS NULL OR courier_id = '') ORDER BY created_at ASC LIMIT 50",
+    )
     .all<any>();
-
-  let pool: { courierId: string; name: string; lat: number; lng: number }[] = [];
-  const { results: live } = await db
-    .prepare("SELECT courier_id, name, lat, lng FROM courier_locations WHERE updated_at > ? AND status != 'offline'")
-    .bind(now - 20 * 60_000)
-    .all<any>();
-  pool = live.map(c => ({ courierId: c.courier_id, name: c.name || 'Kuryer', lat: Number(c.lat), lng: Number(c.lng) }));
-
-  if (pool.length === 0) {
-    const { results: staffCouriers } = await db
-      .prepare("SELECT id, name, branch_id FROM staff_accounts WHERE role = 'courier' AND is_active = 1")
-      .all<any>();
-    pool = staffCouriers.map(sc => {
-      const c = BRANCH_COORDS[sc.branch_id] || BRANCH_COORDS['b-buv-markaz'];
-      return { courierId: sc.id, name: sc.name || 'Kuryer', lat: c.lat, lng: c.lng };
-    });
+  const total = candidateOrders.length;
+  if (total === 0) {
+    return json({ success: true, assigned: 0, skipped: 0, reason: 'no_ready_orders', dispatchedCount: 0, assignments: [], totalActiveCouriers: 0 });
   }
 
+  // Only couriers that really are online right now (fresh GPS, not offline) and still active accounts
+  const { results: live } = await db
+    .prepare(
+      "SELECT l.courier_id, s.name, s.phone, l.lat, l.lng FROM courier_locations l JOIN staff_accounts s ON s.id = l.courier_id WHERE l.updated_at > ? AND l.status != 'offline' AND s.role = 'courier' AND s.is_active = 1",
+    )
+    .bind(now - 20 * 60_000)
+    .all<any>();
+  const pool = live.map(c => ({ courierId: c.courier_id as string, name: (c.name as string) || 'Kuryer', phone: (c.phone as string) || null, lat: Number(c.lat), lng: Number(c.lng) }));
+  if (pool.length === 0) {
+    return json({ success: true, assigned: 0, skipped: total, reason: 'no_live_couriers', dispatchedCount: 0, assignments: [], totalActiveCouriers: 0 });
+  }
+
+  // Start from the work each courier already carries
   const load = new Map<string, number>();
-  const assignments: { orderId: string; courierName: string; distanceKm: number }[] = [];
+  const { results: busy } = await db
+    .prepare("SELECT courier_id, COUNT(*) as n FROM orders WHERE status = 'delivering' AND courier_id IS NOT NULL GROUP BY courier_id")
+    .all<any>();
+  for (const b of busy) load.set(String(b.courier_id), Number(b.n) || 0);
+
+  const assignments: { orderId: string; courierId: string; courierName: string; distanceKm: number }[] = [];
   for (const order of candidateOrders) {
-    if (pool.length === 0) break;
     const branch = BRANCH_COORDS[order.branch_id] || BRANCH_COORDS['b-buv-markaz'];
     // Least-loaded courier first, then the closest one
     let best = pool[0];
@@ -1960,16 +2048,56 @@ async function autoDispatch(env: Env): Promise<Response> {
         bestDist = dist;
       }
     }
+    // Same atomic claim a courier uses; the note column is never touched
+    const claimed = await applyOrderTransition(
+      db,
+      order.id,
+      'ready',
+      'delivering',
+      ['courier_id = ?', 'courier_name = ?', 'courier_phone = ?'],
+      [best.courierId, best.name, best.phone],
+      "AND (courier_id IS NULL OR courier_id = '')",
+    );
+    if (!claimed) continue;
     load.set(best.courierId, (load.get(best.courierId) || 0) + 1);
-    const dispatched = await db
-      .prepare("UPDATE orders SET status = 'delivering', note = ? WHERE id = ? AND status = 'ready'")
-      .bind(`Kuryer: ${best.name} (~${bestDist.toFixed(1)} km)`, order.id)
-      .run();
-    if (dispatched.meta?.changes) await recordStatusEvent(db, order.id, 'delivering');
-    assignments.push({ orderId: order.id, courierName: best.name, distanceKm: Number(bestDist.toFixed(2)) });
+    assignments.push({ orderId: order.id, courierId: best.courierId, courierName: best.name, distanceKm: Number(bestDist.toFixed(2)) });
+    const phone = order.customer_phone || order.phone;
+    const text = customerStatusText(escapeHtml(order.id), 'delivering', '', order.delivery_type);
+    if (text && phone) ctx.waitUntil(notifyCustomer(env, phone, text, order.id).catch(e => console.error('Dispatch customer notify error:', e)));
   }
 
-  return json({ success: true, dispatchedCount: assignments.length, assignments, totalActiveCouriers: pool.length });
+  return json({
+    success: true,
+    assigned: assignments.length,
+    skipped: total - assignments.length,
+    reason: assignments.length === total ? 'ok' : 'partial',
+    dispatchedCount: assignments.length,
+    assignments,
+    totalActiveCouriers: pool.length,
+  });
+}
+
+/** Start of the current day in Asia/Tashkent (UTC+5, no DST) as a UTC timestamp. */
+function tashkentDayStart(nowMs: number): number {
+  const OFFSET = 5 * 3_600_000;
+  return Math.floor((nowMs + OFFSET) / DAY_MS) * DAY_MS - OFFSET;
+}
+
+async function courierStats(db: D1Database, courierId: string): Promise<Response> {
+  const start = tashkentDayStart(Date.now());
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as n, COALESCE(SUM(o.courier_payout), 0) as earned
+         FROM orders o JOIN order_status_events e ON e.order_id = o.id AND e.status = 'completed'
+        WHERE o.courier_id = ? AND o.status = 'completed' AND e.at >= ? AND e.at < ?`,
+    )
+    .bind(courierId, start, start + DAY_MS)
+    .first<any>();
+  return json(
+    { todayCount: Number(row?.n) || 0, todayEarnings: Number(row?.earned) || 0, dayStart: start, timezone: 'Asia/Tashkent' },
+    200,
+    { 'Cache-Control': 'no-store' },
+  );
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

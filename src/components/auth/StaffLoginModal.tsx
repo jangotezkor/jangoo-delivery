@@ -71,15 +71,11 @@ export const StaffLoginModal: React.FC = () => {
 
     try {
       if (activeTab === 'admin') {
-        const ok = await loginAdmin(cleanLogin, cleanPassword);
-        if (ok) {
+        const res = await loginAdmin(cleanLogin, cleanPassword);
+        if (res.success) {
           setSuccess(true);
         } else {
-          setError(
-            lang === 'uz'
-              ? "Login yoki parol noto'g'ri, yoki bu hisobda admin huquqi yo'q"
-              : 'Неверный логин/пароль или нет прав администратора'
-          );
+          setError(res.error || (lang === 'uz' ? "Login yoki parol noto'g'ri" : 'Неверный логин или пароль'));
         }
       } else {
         const res = await loginStaff(cleanLogin, cleanPassword);

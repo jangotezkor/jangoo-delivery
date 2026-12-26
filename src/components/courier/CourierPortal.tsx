@@ -402,23 +402,17 @@ const CourierDashboard: React.FC = () => {
         </div>
 
         {/* Fast Metrics Row */}
-        <div className="grid grid-cols-3 gap-2 mt-3">
+        <div className="grid grid-cols-2 gap-2 mt-3">
           <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-center shadow-2xs">
             <span className="text-[10px] text-gray-400 dark:text-slate-400 uppercase font-bold tracking-wider block">Bugungi Ish Haqi</span>
             <span className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5 block truncate">
-              {courierStats.todayEarnings.toLocaleString('ru-RU')} so'm
+              {courierStats ? `${courierStats.todayEarnings.toLocaleString('ru-RU')} so'm` : '—'}
             </span>
           </div>
           <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-center shadow-2xs">
             <span className="text-[10px] text-gray-400 dark:text-slate-400 uppercase font-bold tracking-wider block">Yetkazildi</span>
             <span className="text-xs sm:text-sm font-black text-gray-900 dark:text-white mt-0.5 block">
-              {courierStats.todayDeliveriesCount} ta
-            </span>
-          </div>
-          <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 text-center shadow-2xs">
-            <span className="text-[10px] text-gray-400 dark:text-slate-400 uppercase font-bold tracking-wider block">Reyting</span>
-            <span className="text-xs sm:text-sm font-black text-amber-500 mt-0.5 block">
-              ⭐ {courierStats.rating}
+              {courierStats ? `${courierStats.todayDeliveriesCount} ta` : '—'}
             </span>
           </div>
         </div>
@@ -738,11 +732,11 @@ const CourierDashboard: React.FC = () => {
             <div className="p-5 bg-gradient-to-br from-emerald-600 to-green-700 text-white rounded-3xl shadow-lg space-y-3">
               <span className="text-xs font-bold text-emerald-100 uppercase tracking-wider block">Kuryer Hamyoni</span>
               <div className="flex items-baseline space-x-2">
-                <span className="text-3xl font-black">{courierStats.todayEarnings.toLocaleString('ru-RU')}</span>
+                <span className="text-3xl font-black">{courierStats ? courierStats.todayEarnings.toLocaleString('ru-RU') : '—'}</span>
                 <span className="text-sm font-bold text-emerald-200">so'm</span>
               </div>
               <p className="text-xs text-emerald-100">
-                Bugun {courierStats.todayDeliveriesCount} ta muvaffaqiyatli yetkazib berish
+                {courierStats ? `Bugun ${courierStats.todayDeliveriesCount} ta muvaffaqiyatli yetkazib berish` : "Ma'lumot yuklanmadi"}
               </p>
             </div>
 
@@ -937,10 +931,11 @@ const CourierDashboard: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (!cancellingOrder) return;
                   const finalReason = customCancelReason.trim() ? customCancelReason.trim() : selectedCancelReason;
-                  cancelOrder(cancellingOrder.id, finalReason, 'courier');
+                  const result = await cancelOrder(cancellingOrder.id, finalReason, 'courier');
+                  if (!result.ok) return; // the error is shown; the dialog stays open
                   setCancellingOrder(null);
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs transition-colors shadow-md shadow-red-600/20 active:scale-95"

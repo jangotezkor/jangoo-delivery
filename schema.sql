@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS orders (
   eta TEXT,
   created_at INTEGER NOT NULL
 );
+-- Later columns (note, cancel_reason, courier_id, courier_name, courier_phone, courier_payout, ...) are NOT listed
+-- here on purpose: they come from migrations/*.sql and the Worker's ensureOrderColumns, and a column that is
+-- both here and in a migration would make "migrations apply" fail with "duplicate column name".
 
 CREATE TABLE IF NOT EXISTS branches (
   id TEXT PRIMARY KEY,

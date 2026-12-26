@@ -60,10 +60,10 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
     }
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    updateProduct({
+    const result = await updateProduct({
       ...product,
       titleUz: draftTitle,
       price: Number(draftPrice),
@@ -72,6 +72,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
       image: draftImage,
       inStock: draftInStock
     });
+    if (!result.ok) return;
     setIsEditing(false);
   };
 

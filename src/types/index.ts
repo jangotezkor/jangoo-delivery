@@ -155,8 +155,13 @@ export interface Order {
   note?: string;
   cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin';
   cancelReason?: string;
+  courierId?: string;
   courierName?: string;
   courierPhone?: string;
+  /** Frozen courier earning for this order (staff only). */
+  courierPayout?: number;
+  /** Staff only: a paid payment row exists for this order. */
+  isPaid?: boolean;
   customerRating?: number;
   customerReview?: string;
   isDelayed?: boolean;

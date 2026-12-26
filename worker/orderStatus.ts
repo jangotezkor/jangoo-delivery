@@ -23,43 +23,84 @@ const TRANSITIONS: Record<string, string[]> = {
   cancelled: [],
 };
 
+/** Uzbek status names shown to staff in error messages. */
+export const STATUS_LABEL_UZ: Record<string, string> = {
+  received: 'Yangi',
+  cooking: 'Tayyorlanmoqda',
+  ready: 'Tayyor',
+  delivering: "Yo'lda",
+  completed: 'Yakunlangan',
+  cancelled: 'Bekor qilingan',
+};
+const statusLabel = (s: string) => STATUS_LABEL_UZ[s] || s;
+
 export interface OrderForTransition {
   id: string;
   status: string;
   branch_id: string | null;
   delivery_type: string | null;
+  courier_id?: string | null;
 }
 
 export interface StaffActor {
   role: string;
   branchId: string | null;
+  /** staff_accounts.id (session subject); needed to tell couriers apart. */
+  staffId?: string | null;
+}
+
+export interface TransitionDenial {
+  status: 403 | 409;
+  message: string;
+}
+
+/** Same as checkStaffTransition but also says which HTTP status the refusal deserves. null = allowed. */
+export function staffTransitionDenial(actor: StaffActor, order: OrderForTransition, next: string): TransitionDenial | null {
+  const deny = (message: string, status: 403 | 409 = 403): TransitionDenial => ({ status, message });
+  if (!(STAFF_STATUS_PERMISSIONS[actor.role] || []).includes(next)) return deny("Bu holatni o'rnatishga ruxsatingiz yo'q");
+  // Pickup orders are never handed to a courier
+  if (next === 'delivering' && order.delivery_type === 'pickup') return deny("Olib ketiladigan buyurtmani yo'lga chiqarib bo'lmaydi");
+  if (actor.role === 'admin') return null;
+
+  if (actor.role === 'restaurant' && actor.branchId && order.branch_id && order.branch_id !== actor.branchId) {
+    return deny('Bu buyurtma boshqa filialga tegishli');
+  }
+  const ownerId = order.courier_id || null;
+  const isMine = Boolean(actor.staffId) && ownerId === actor.staffId;
+  if (next === order.status) {
+    // Repeating a courier's own step is harmless; somebody else's is not
+    if (actor.role === 'courier') {
+      if (next === 'delivering' && !isMine) return deny('Buyurtmani boshqa kuryer oldi', 409);
+      if (next !== 'delivering' && ownerId && !isMine) return deny('Bu buyurtma boshqa kuryerga tegishli');
+    }
+    return null; // no-op
+  }
+  if (!(TRANSITIONS[order.status] || []).includes(next)) {
+    return deny(`Buyurtmani "${statusLabel(order.status)}" holatidan "${statusLabel(next)}" holatiga o'tkazib bo'lmaydi`);
+  }
+  const isPickup = order.delivery_type === 'pickup';
+  if (actor.role === 'restaurant' && next === 'completed' && !isPickup) {
+    return deny("Oshxona faqat olib ketiladigan buyurtmani yakunlay oladi");
+  }
+  if (actor.role === 'courier') {
+    if (next === 'delivering') {
+      // Only a ready order can be taken (received/cooking cannot)
+      if (order.status !== 'ready') return deny('Buyurtma hali tayyor emas');
+      if (ownerId && !isMine) return deny('Buyurtmani boshqa kuryer oldi', 409);
+      return null;
+    }
+    // completed / cancelled: only the courier's own delivering order (legacy rows without courier_id allowed)
+    if (order.status !== 'delivering') {
+      return deny(next === 'completed' ? "Avval buyurtmani qabul qilib, yo'lga chiqing" : "Kuryer faqat o'zi olgan buyurtmani bekor qila oladi");
+    }
+    if (ownerId && !isMine) return deny('Bu buyurtma boshqa kuryerga tegishli');
+  }
+  return null;
 }
 
 /** Returns an error message (Uzbek) when the actor may not move the order to `next`, otherwise null. */
 export function checkStaffTransition(actor: StaffActor, order: OrderForTransition, next: string): string | null {
-  if (!(STAFF_STATUS_PERMISSIONS[actor.role] || []).includes(next)) return "Bu holatni o'rnatishga ruxsatingiz yo'q";
-  // Pickup orders are never handed to a courier
-  if (next === 'delivering' && order.delivery_type === 'pickup') return "Olib ketiladigan buyurtmani yo'lga chiqarib bo'lmaydi";
-  if (actor.role === 'admin') return null;
-
-  if (actor.role === 'restaurant' && actor.branchId && order.branch_id && order.branch_id !== actor.branchId) {
-    return 'Bu buyurtma boshqa filialga tegishli';
-  }
-  if (next === order.status) return null; // no-op
-  if (!(TRANSITIONS[order.status] || []).includes(next)) {
-    return `Buyurtma "${order.status}" holatidan "${next}" holatiga o'tkazib bo'lmaydi`;
-  }
-  const isPickup = order.delivery_type === 'pickup';
-  if (actor.role === 'restaurant' && next === 'completed' && !isPickup) {
-    return "Oshxona faqat olib ketiladigan buyurtmani yakunlay oladi";
-  }
-  if (actor.role === 'courier') {
-    if (next === 'completed' && order.status !== 'delivering') return "Avval buyurtmani qabul qilib, yo'lga chiqing";
-    if (next === 'cancelled' && !['ready', 'delivering'].includes(order.status)) {
-      return "Kuryer faqat o'zi olgan buyurtmani bekor qila oladi";
-    }
-  }
-  return null;
+  return staffTransitionDenial(actor, order, next)?.message ?? null;
 }
 
 let orderColumnsReady = false;
@@ -80,6 +121,11 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['client_request_id', 'TEXT'], // also added by migrations/0003_idempotency.sql
     ['delivery_lat', 'REAL'],
     ['delivery_lng', 'REAL'],
+    // Courier who took the order (also migrations/0005_order_courier.sql); NULL on older orders
+    ['courier_id', 'TEXT'],
+    ['courier_name', 'TEXT'],
+    ['courier_phone', 'TEXT'],
+    ['courier_payout', 'INTEGER'],
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
@@ -88,6 +134,24 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     .prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_request_id ON orders(client_request_id) WHERE client_request_id IS NOT NULL')
     .run()
     .catch(() => {});
+  // Same schema as schema_update.sql: staff order lists check payments (EXISTS), so it must exist
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS payments (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        transaction_id TEXT,
+        card_pan TEXT,
+        created_at INTEGER NOT NULL,
+        paid_at INTEGER
+      )`,
+    )
+    .run()
+    .catch(() => {});
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id)').run().catch(() => {});
   await db
     .prepare('CREATE TABLE IF NOT EXISTS order_status_events (order_id TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (order_id, status))')
     .run()
@@ -132,18 +196,143 @@ export async function applyOrderTransition(
   next: string,
   extraSets: string[] = [],
   extraBindings: unknown[] = [],
+  /** Extra WHERE conditions (e.g. "AND courier_id IS NULL") evaluated in the same atomic UPDATE. */
+  guardSql = '',
+  guardBindings: unknown[] = [],
 ): Promise<boolean> {
   const sets = ['status = ?', ...extraSets];
   const res = await db
-    .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ?`)
-    .bind(next, ...extraBindings, orderId, expectedStatus)
+    .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
+    .bind(next, ...extraBindings, orderId, expectedStatus, ...guardBindings)
     .run();
   if (!res.meta?.changes) return false;
   if (next !== expectedStatus) {
     await recordStatusEvent(db, orderId, next);
+    // Every path that cancels an order (customer, kitchen, courier, admin, bot) ends up here
+    if (next === 'cancelled') await releasePromoRedemption(db, orderId);
     await applyCoinEffects(db, orderId, next);
   }
   return true;
+}
+
+/**
+ * A cancelled order gives its one-per-customer promo code back: the redemption row of THIS order
+ * is removed and the code's used_count goes down once. Idempotent (no row, nothing to undo) and
+ * independent of user_id. Never lets a missing table break the cancellation itself.
+ */
+export async function releasePromoRedemption(db: D1Database, orderId: string): Promise<void> {
+  try {
+    await db.batch([
+      db
+        .prepare('UPDATE promo_codes SET used_count = MAX(0, COALESCE(used_count, 0) - 1) WHERE id IN (SELECT promo_id FROM promo_redemptions WHERE order_id = ?)')
+        .bind(orderId),
+      db.prepare('DELETE FROM promo_redemptions WHERE order_id = ?').bind(orderId),
+    ]);
+  } catch (e) {
+    console.error('Promo release failed:', e);
+  }
+}
+
+export type StaffTransitionResult =
+  | { ok: true; changed: boolean; alreadyApplied: boolean; order: any }
+  | { ok: false; status: number; error: string };
+
+const TRANSITION_ROW_SQL =
+  'SELECT id, status, phone, customer_phone, branch_id, delivery_type, courier_id, payment_method, created_at FROM orders WHERE id = ?';
+
+async function courierPayoutSetting(db: D1Database): Promise<number> {
+  const row = await db
+    .prepare("SELECT courier_payout_per_order as p FROM app_settings WHERE id = 'global'")
+    .first<{ p: number }>()
+    .catch(() => null);
+  const p = Math.round(Number(row?.p));
+  return Number.isFinite(p) && p >= 0 ? p : 15000;
+}
+
+/**
+ * The single entry point for a staff member changing an order's status (HTTP API and staff bot).
+ * Checks the rules, then writes status + courier fields in ONE conditional UPDATE so two couriers
+ * pressing "take" at the same time cannot both win. `order` in the result is the row before the change.
+ */
+export async function performStaffTransition(
+  db: D1Database,
+  actor: StaffActor,
+  orderId: string,
+  next: string,
+  opts: {
+    extraSets?: string[];
+    extraBindings?: unknown[];
+    /** Written only when the status really changes to 'cancelled' (a repeated cancel must not rewrite who/why). */
+    cancelBy?: string;
+    cancelReason?: string | null;
+  } = {},
+): Promise<StaffTransitionResult> {
+  const extraSets = [...(opts.extraSets || [])];
+  const extraBindings = [...(opts.extraBindings || [])];
+  const order = await db.prepare(TRANSITION_ROW_SQL).bind(orderId).first<any>();
+  if (!order) return { ok: false, status: 404, error: 'Buyurtma topilmadi' };
+  const denial = staffTransitionDenial(actor, order, next);
+  if (denial) return { ok: false, status: denial.status, error: denial.message };
+  if (next === order.status && extraSets.length === 0) return { ok: true, changed: false, alreadyApplied: true, order };
+  const changing = next !== order.status;
+  if (changing && next === 'cancelled') {
+    if (opts.cancelReason !== undefined) {
+      extraSets.push('cancel_reason = ?');
+      extraBindings.push(opts.cancelReason);
+    }
+    if (opts.cancelBy) {
+      extraSets.push('cancelled_by = ?');
+      extraBindings.push(opts.cancelBy);
+    }
+  }
+  // Sending an order back before "delivering" frees it, unless the same request assigns a courier
+  if (changing && actor.role === 'admin' && ['received', 'cooking', 'ready'].includes(next) && !extraSets.some(s => s.startsWith('courier_id'))) {
+    extraSets.push('courier_id = NULL', 'courier_name = NULL', 'courier_phone = NULL', 'courier_payout = NULL');
+  }
+
+  let guardSql = '';
+  const guardBindings: unknown[] = [];
+  let me: { name: string | null; phone: string | null } | null = null;
+  if (actor.role === 'courier' && actor.staffId) {
+    me = await db.prepare('SELECT name, phone FROM staff_accounts WHERE id = ?').bind(actor.staffId).first<any>();
+  }
+  if (actor.role === 'courier' && actor.staffId && next !== order.status) {
+    if (next === 'delivering') {
+      // Taking an order: status + courier in one UPDATE, only while nobody has it
+      extraSets.push('courier_id = ?', 'courier_name = ?', 'courier_phone = ?');
+      extraBindings.push(actor.staffId, me?.name || null, me?.phone || null);
+      // free, or already assigned to me (admin assigned this courier before the order was ready)
+      guardSql = "AND (courier_id IS NULL OR courier_id = '' OR courier_id = ?)";
+      guardBindings.push(actor.staffId);
+    } else {
+      // Finishing / cancelling: only my own order (legacy rows without courier become mine)
+      extraSets.push('courier_id = COALESCE(courier_id, ?)', 'courier_name = COALESCE(courier_name, ?)', 'courier_phone = COALESCE(courier_phone, ?)');
+      extraBindings.push(actor.staffId, me?.name || null, me?.phone || null);
+      guardSql = "AND (courier_id IS NULL OR courier_id = '' OR courier_id = ?)";
+      guardBindings.push(actor.staffId);
+    }
+  }
+  if (next === 'completed' && next !== order.status) {
+    // Freeze today's payout rate on the order so a later rate change doesn't rewrite old earnings
+    const payout = await courierPayoutSetting(db);
+    if (actor.role === 'courier') {
+      extraSets.push('courier_payout = COALESCE(courier_payout, ?)');
+    } else {
+      extraSets.push('courier_payout = CASE WHEN courier_id IS NOT NULL AND courier_payout IS NULL THEN ? ELSE courier_payout END');
+    }
+    extraBindings.push(payout);
+  }
+
+  const changed = await applyOrderTransition(db, orderId, order.status, next, extraSets, extraBindings, guardSql, guardBindings);
+  if (changed) return { ok: true, changed: true, alreadyApplied: false, order };
+
+  // Lost a race (or a double tap): look again and apply the same rules to what is there now
+  const now = await db.prepare(TRANSITION_ROW_SQL).bind(orderId).first<any>();
+  if (!now) return { ok: false, status: 404, error: 'Buyurtma topilmadi' };
+  const denial2 = staffTransitionDenial(actor, now, next);
+  if (denial2) return { ok: false, status: denial2.status, error: denial2.message };
+  if (now.status === next) return { ok: true, changed: false, alreadyApplied: true, order: now };
+  return { ok: false, status: 409, error: "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring." };
 }
 
 /** Stores the first time an order reached `status` (used by the customer tracking timeline). */

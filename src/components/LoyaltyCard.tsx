@@ -20,13 +20,14 @@ export const LoyaltyCard: React.FC = () => {
   const [draftSubtitle, setDraftSubtitle] = useState(appSettings.welcomeSubtitleUz || "J-coins to'plang va har bir buyurtmadan 5% keshbek oling!");
   const [draftCashback, setDraftCashback] = useState(appSettings.cashbackPercent || 5);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateAppSettings({
+    const result = await updateAppSettings({
       welcomeTitleUz: draftTitle,
       welcomeSubtitleUz: draftSubtitle,
       cashbackPercent: Number(draftCashback)
     });
+    if (!result.ok) return;
     setIsEditing(false);
   };
 

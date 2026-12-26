@@ -7,10 +7,9 @@ import { escapeHtml, normalizePhone, randomToken, safeEqual } from './security';
 import { formatSum } from './http';
 import {
   STAFF_STATUS_PERMISSIONS,
-  applyOrderTransition,
-  checkStaffTransition,
   claimTelegramUpdate,
   customerStatusText,
+  performStaffTransition,
 } from './orderStatus';
 
 export const DEFAULT_WEBAPP_URL = 'https://jangoo-delivery.jangotezkor.workers.dev';
@@ -692,46 +691,43 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
           await answerCallback(token, cb.id, "⛔ Bu holatni o'zgartirishga ruxsatingiz yo'q.", true);
           return new Response('OK');
         }
-        const order = await env.DB.prepare('SELECT id, status, branch_id, delivery_type, phone, customer_phone FROM orders WHERE id = ?')
-          .bind(orderId)
-          .first<any>();
-        if (!order) {
-          await answerCallback(token, cb.id, 'Buyurtma topilmadi (o\'chirilgan bo\'lishi mumkin).', true);
-          await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId));
-          return new Response('OK');
-        }
         const label = STAFF_STATUS_TEXT[nextStatus] || nextStatus;
-        if (order.status === nextStatus) {
-          await answerCallback(token, cb.id, `Bu buyurtma allaqachon: ${label}`);
-          await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, order.status));
-          return new Response('OK');
-        }
-        const denied = checkStaffTransition({ role: link.role, branchId: link.branch_id }, order, nextStatus);
-        if (denied) {
-          await answerCallback(token, cb.id, `⛔ ${denied}`, true);
-          if (['completed', 'cancelled'].includes(order.status)) {
-            await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, order.status));
+        // Same function as the HTTP API: rules + one conditional UPDATE
+        const r = await performStaffTransition(
+          env.DB,
+          { role: link.role, branchId: link.branch_id, staffId: link.staff_id },
+          orderId,
+          nextStatus,
+          nextStatus === 'cancelled' ? { cancelBy: link.role } : {},
+        );
+        if (!r.ok) {
+          if (r.status === 404) {
+            await answerCallback(token, cb.id, 'Buyurtma topilmadi (o\'chirilgan bo\'lishi mumkin).', true);
+            await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId));
+            return new Response('OK');
+          }
+          await answerCallback(token, cb.id, `⛔ ${r.error}`, true);
+          const cur = await env.DB.prepare('SELECT status FROM orders WHERE id = ?').bind(orderId).first<any>();
+          // Final orders, or an order another courier took: this message has nothing left to press
+          if (cur && (['completed', 'cancelled'].includes(cur.status) || r.status === 409)) {
+            await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, cur.status));
           }
           return new Response('OK');
         }
-        const extraSets = nextStatus === 'cancelled' ? ['cancelled_by = ?'] : [];
-        const extraBindings = nextStatus === 'cancelled' ? [link.role] : [];
-        const changed = await applyOrderTransition(env.DB, orderId, order.status, nextStatus, extraSets, extraBindings);
-        if (!changed) {
-          // Someone (or this same double tap) changed it a moment ago
-          const now = await env.DB.prepare('SELECT status FROM orders WHERE id = ?').bind(orderId).first<any>();
-          const nowLabel = STAFF_STATUS_TEXT[String(now?.status)] || String(now?.status || '?');
-          await answerCallback(token, cb.id, `Bu buyurtma allaqachon: ${nowLabel}`);
-          await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, now?.status));
+        if (r.alreadyApplied) {
+          await answerCallback(token, cb.id, `Bu buyurtma allaqachon: ${label}`);
+          await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, nextStatus));
           return new Response('OK');
         }
         await answerCallback(token, cb.id, `✅ #${orderId}: ${label}`);
         await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, nextStatus));
+        const order = r.order;
         const phone = order.customer_phone || order.phone;
         const customerText = customerStatusText(escapeHtml(orderId), nextStatus, '', order.delivery_type);
         if (phone && customerText) {
           await notifyCustomer(env, phone, customerText, orderId).catch(e => console.error('Customer status notify error:', e));
         }
+        if (nextStatus === 'ready') await notifyCouriersOrderReady(env, orderId).catch(e => console.error('Courier ready notify error:', e));
         return new Response('OK');
       }
 
@@ -876,7 +872,7 @@ function statusButtonsFor(role: string, orderId: string, currentStatus = 'receiv
   const all: Record<string, { text: string; callback_data: string }> = {
     cooking: { text: '🍳 Tayyorlash', callback_data: `staff_status|${id}|cooking` },
     ready: { text: '📦 Tayyor', callback_data: `staff_status|${id}|ready` },
-    delivering: { text: "🛵 Yo'lda", callback_data: `staff_status|${id}|delivering` },
+    delivering: { text: role === 'courier' ? '🛵 Olish' : "🛵 Yo'lda", callback_data: `staff_status|${id}|delivering` },
     completed: { text: pickup ? '✅ Olib ketildi' : '✅ Yetkazildi', callback_data: `staff_status|${id}|completed` },
   };
   const currentIndex = ORDER_FLOW.indexOf(currentStatus);
@@ -888,6 +884,9 @@ function statusButtonsFor(role: string, orderId: string, currentStatus = 'receiv
       // Pickup never goes to a courier; the kitchen hands it over itself
       if (pickup && s === 'delivering') return false;
       if (pickup && s === 'completed' && role === 'courier') return false;
+      // A courier takes a ready order (nothing earlier) and finishes it once delivering
+      if (role === 'courier' && s === 'delivering' && currentStatus !== 'ready') return false;
+      if (role === 'courier' && s === 'completed' && currentStatus !== 'delivering') return false;
       if (!pickup && s === 'completed' && role === 'restaurant') return false;
       return true;
     })
@@ -932,7 +931,11 @@ async function sendActiveOrdersToStaff(
   link: StaffLink,
 ) {
   const branchFilter = link.role === 'restaurant' && link.branch_id;
-  const stmt = branchFilter
+  const stmt = link.role === 'courier'
+    ? env.DB.prepare(
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_type as deliveryType, delivery_lat as lat, delivery_lng as lng FROM orders WHERE COALESCE(delivery_type, 'delivery') != 'pickup' AND (status IN ('cooking', 'ready') OR (status = 'delivering' AND (courier_id = ? OR courier_id IS NULL OR courier_id = ''))) ORDER BY created_at DESC LIMIT 8",
+      ).bind(link.staff_id)
+    : branchFilter
     ? env.DB.prepare(
         "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_type as deliveryType, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
       ).bind(link.branch_id)
@@ -992,10 +995,34 @@ export async function notifyStaffBotNewOrder(env: Env, order: any) {
   for (const row of results) {
     // Restaurant staff only get orders of their own branch
     if (row.role === 'restaurant' && row.branch_id && order.branchId && row.branch_id !== order.branchId) continue;
+    if (row.role === 'courier' && order.deliveryType === 'pickup') continue;
     await deliverTelegram(env, 'staff', Number(row.chat_id), alertMsg, {
       inline_keyboard: orderCardKeyboard(row.role, card, webappUrl),
     });
   }
+}
+
+/** Tells linked couriers that a delivery order is ready, with a "take" button. All user text is escaped. */
+export async function notifyCouriersOrderReady(env: Env, orderId: string) {
+  if (!env.STAFF_BOT_TOKEN) return;
+  const o = await env.DB.prepare(
+    "SELECT id, address, total, payment_method as paymentMethod, delivery_type as deliveryType, courier_id as courierId, status FROM orders WHERE id = ?",
+  )
+    .bind(orderId)
+    .first<any>();
+  if (!o || o.deliveryType === 'pickup' || o.status !== 'ready' || o.courierId) return;
+  const { results } = await env.DB.prepare(
+    `SELECT l.chat_id FROM staff_bot_links l JOIN staff_accounts s ON s.id = l.staff_id
+      WHERE s.is_active = 1 AND s.role = 'courier' LIMIT 100`,
+  ).all<any>();
+  if (!results || results.length === 0) return;
+  const text =
+    `📦 <b>Buyurtma tayyor #${escapeHtml(o.id)}</b>\n` +
+    `📍 Manzil: <b>${escapeHtml(o.address || 'Buvayda tumani')}</b>\n` +
+    `💳 To'lov: ${escapeHtml(String(o.paymentMethod || 'cash').toUpperCase())}\n` +
+    `💵 Jami: <b>${formatSum(Number(o.total || 0))} so'm</b>`;
+  const markup = { inline_keyboard: [[{ text: '🛵 Olish', callback_data: `staff_status|${o.id}|delivering` }]] };
+  for (const row of results) await deliverTelegram(env, 'staff', Number(row.chat_id), text, markup);
 }
 
 /** Tells the kitchen (and admins) that the customer cancelled an order. */

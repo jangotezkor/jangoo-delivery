@@ -437,7 +437,7 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                 Bekor qilish
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   if (!newProduct.titleUz || !newProduct.price) {
                     alert("Nom va narxni kiriting!");
                     return;
@@ -456,7 +456,8 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                     badgeTextUz: newProduct.badgeTextUz,
                     inStock: true
                   };
-                  addProduct(created);
+                  const result = await addProduct(created);
+                  if (!result.ok) return;
                   setActiveModal('none');
                   showToast("Yangi taom muvaffaqiyatli qo'shildi! ✓");
                 }}
@@ -564,7 +565,7 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                 Bekor qilish
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   if (!newBanner.titleUz) {
                     alert("Banner sarlavhasini kiriting!");
                     return;
@@ -582,7 +583,8 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                     buttonTextRu: newBanner.buttonTextRu || 'Заказать',
                     image: newBanner.image || 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=800&auto=format&fit=crop&q=80'
                   };
-                  addBanner(created);
+                  const result = await addBanner(created);
+                  if (!result.ok) return;
                   setActiveModal('none');
                   showToast("Yangi banner muvaffaqiyatli saqlandi! ✓");
                 }}
@@ -635,9 +637,10 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                     />
                   </div>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (confirm(`Haqiqatan ham "${cat.nameUz}" kategoriyasini o'chirmoqchimisiz?`)) {
-                        deleteCategory(cat.id);
+                        const result = await deleteCategory(cat.id);
+                        if (!result.ok) return;
                         showToast(`"${cat.nameUz}" o'chirildi`);
                       }
                     }}

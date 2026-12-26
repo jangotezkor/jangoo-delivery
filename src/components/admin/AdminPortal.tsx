@@ -226,9 +226,9 @@ export const AdminPortal: React.FC = () => {
     e.preventDefault();
     setAuthError(null);
 
-    const success = await loginAdmin(adminLoginInput, adminPassInput);
-    if (!success) {
-      setAuthError("Login yoki parol noto'g'ri, yoki bu hisobda admin huquqi yo'q");
+    const result = await loginAdmin(adminLoginInput, adminPassInput);
+    if (!result.success) {
+      setAuthError(result.error || "Login yoki parol noto'g'ri");
     }
   };
 
@@ -253,7 +253,7 @@ export const AdminPortal: React.FC = () => {
   };
 
   // Submit new Staff Account
-  const handleSaveStaffAccount = (e: React.FormEvent) => {
+  const handleSaveStaffAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStaffName.trim() || !newStaffLogin.trim() || !newStaffPass.trim()) {
       alert("Iltimos, barcha maydonlarni to'ldiring!");
@@ -263,7 +263,7 @@ export const AdminPortal: React.FC = () => {
     const branch = branches.find(b => b.id === newStaffBranchId);
     const createdName = newStaffName.trim();
 
-    addStaffAccount({
+    const created = await addStaffAccount({
       role: newStaffRole,
       login: newStaffLogin.trim().toLowerCase(),
       pass: newStaffPass.trim(),
@@ -273,6 +273,7 @@ export const AdminPortal: React.FC = () => {
       branchName: newStaffRole === 'restaurant' ? (branch?.nameUz || 'Buvayda markaz filiali') : undefined,
       isActive: true
     });
+    if (!created.ok) return; // the error is already shown; keep the form open
 
     setIsCreatingStaff(false);
     setNewStaffName('');
@@ -362,47 +363,41 @@ export const AdminPortal: React.FC = () => {
     return l.role === auditRoleFilter;
   });
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
 
-    if (isCreatingProduct) {
-      addProduct(editingProduct);
-      showSaved("Yangi taom muvaffaqiyatli qo'shildi!");
-    } else {
-      updateProduct(editingProduct);
-      showSaved("Taom ma'lumotlari va rasmi yangilandi!");
-    }
+    const result = isCreatingProduct ? await addProduct(editingProduct) : await updateProduct(editingProduct);
+    if (!result.ok) return;
+    showSaved(isCreatingProduct ? "Yangi taom muvaffaqiyatli qo'shildi!" : "Taom ma'lumotlari va rasmi yangilandi!");
     setEditingProduct(null);
     setIsCreatingProduct(false);
   };
 
-  const handleSaveBanner = (e: React.FormEvent) => {
+  const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBanner) return;
-    updateBanner(editingBanner);
+    const result = await updateBanner(editingBanner);
+    if (!result.ok) return;
     setEditingBanner(null);
     showSaved("Bosh sahifa banneri va rasmi yangilandi!");
   };
 
-  const handleSaveStory = (e: React.FormEvent) => {
+  const handleSaveStory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStory) return;
-    updateStory(editingStory);
+    const result = await updateStory(editingStory);
+    if (!result.ok) return;
     setEditingStory(null);
     showSaved("Story hikoyasi va rasmlari yangilandi!");
   };
 
-  const handleSaveCategory = (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCategory) return;
-    if (isCreatingCategory) {
-      addCategory(editingCategory);
-      showSaved("Yangi kategoriya qo'shildi!");
-    } else {
-      updateCategory(editingCategory);
-      showSaved("Kategoriya yangilandi!");
-    }
+    const result = isCreatingCategory ? await addCategory(editingCategory) : await updateCategory(editingCategory);
+    if (!result.ok) return;
+    showSaved(isCreatingCategory ? "Yangi kategoriya qo'shildi!" : "Kategoriya yangilandi!");
     setEditingCategory(null);
   };
 
@@ -427,14 +422,14 @@ export const AdminPortal: React.FC = () => {
     setIsCreatingCustomer(false);
   };
 
-  const handleSaveCustomer = (e: React.FormEvent) => {
+  const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerFormName.trim() || !customerFormPhone.trim()) {
       alert("Iltimos, ism va telefon raqamini to'liq kiriting!");
       return;
     }
     if (isCreatingCustomer) {
-      addCustomer({
+      const created = await addCustomer({
         name: customerFormName.trim(),
         phone: customerFormPhone.trim(),
         username: customerFormUsername.replace(/^@/, '').trim() || 'customer',
@@ -443,10 +438,11 @@ export const AdminPortal: React.FC = () => {
         ordersCount: 0,
         isBlocked: customerFormBlocked,
       });
+      if (!created.ok) return;
       showSaved("Yangi mijoz muvaffaqiyatli bazaga qo'shildi!");
       setIsCreatingCustomer(false);
     } else if (editingCustomer) {
-      updateCustomer({
+      const updated = await updateCustomer({
         ...editingCustomer,
         name: customerFormName.trim(),
         phone: customerFormPhone.trim(),
@@ -454,6 +450,7 @@ export const AdminPortal: React.FC = () => {
         coins: Number(customerFormCoins) || 0,
         isBlocked: customerFormBlocked,
       });
+      if (!updated.ok) return;
       showSaved("Mijoz ma'lumotlari yangilandi!");
       setEditingCustomer(null);
     }
@@ -490,14 +487,14 @@ export const AdminPortal: React.FC = () => {
     setIsCreatingBranch(false);
   };
 
-  const handleSaveBranch = (e: React.FormEvent) => {
+  const handleSaveBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!branchFormNameUz.trim() || !branchFormAddressUz.trim()) {
       alert("Iltimos, filial nomi va manzilini kiriting!");
       return;
     }
     if (isCreatingBranch) {
-      addBranch({
+      const created = await addBranch({
         nameUz: branchFormNameUz.trim(),
         nameRu: branchFormNameRu.trim() || branchFormNameUz.trim(),
         addressUz: branchFormAddressUz.trim(),
@@ -509,10 +506,11 @@ export const AdminPortal: React.FC = () => {
         isOpen: branchFormIsOpen,
         rating: Number(branchFormRating) || 4.9,
       });
+      if (!created.ok) return;
       showSaved("Yangi filial muvaffaqiyatli bazaga qo'shildi!");
       setIsCreatingBranch(false);
     } else if (editingBranch) {
-      updateBranch({
+      const updated = await updateBranch({
         ...editingBranch,
         nameUz: branchFormNameUz.trim(),
         nameRu: branchFormNameRu.trim() || branchFormNameUz.trim(),
@@ -525,6 +523,7 @@ export const AdminPortal: React.FC = () => {
         isOpen: branchFormIsOpen,
         rating: Number(branchFormRating) || 4.9,
       });
+      if (!updated.ok) return;
       showSaved("Filial ma'lumotlari muvaffaqiyatli yangilandi!");
       setEditingBranch(null);
     }
@@ -535,29 +534,31 @@ export const AdminPortal: React.FC = () => {
     setEditingStaff({ ...acc });
   };
 
-  const handleSaveStaffEdit = (e: React.FormEvent) => {
+  const handleSaveStaffEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
-    updateStaffAccount(editingStaff);
+    const result = await updateStaffAccount(editingStaff);
+    if (!result.ok) return;
     showSaved(`"${editingStaff.name}" ma'lumotlari muvaffaqiyatli yangilandi!`);
     setEditingStaff(null);
   };
 
   // Save Settings
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateAppSettings(localSettings);
+    const result = await updateAppSettings(localSettings);
+    if (!result.ok) return;
     showSaved("Barcha tizim va biznes qoidalari sozlamalari saqlandi!");
   };
 
   // Create Promo Code
-  const handleCreatePromo = (e: React.FormEvent) => {
+  const handleCreatePromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const finalCode = promoCustomCode.trim() 
       ? promoCustomCode.trim().toUpperCase() 
       : `${promoPrefix.trim().toUpperCase()}${promoType === 'percentage' ? promoValue : ''}_${Math.floor(100 + Math.random() * 900)}`;
     
-    addPromoCode({
+    const created = await addPromoCode({
       id: `pr-${Date.now()}`,
       code: finalCode,
       discountType: promoType,
@@ -569,6 +570,7 @@ export const AdminPortal: React.FC = () => {
       descriptionUz: `${promoType === 'percentage' ? `${promoValue}% chegirma` : `${promoValue.toLocaleString('ru-RU')} so'm chegirma vaucheri`}`,
       createdAt: new Date().toISOString().split('T')[0]
     });
+    if (!created.ok) return;
 
     setIsCreatingPromo(false);
     setPromoCustomCode('');
@@ -2188,9 +2190,9 @@ export const AdminPortal: React.FC = () => {
                         </button>
 
                         <button
-                          onClick={() => {
-                            const newPass = resetStaffPassword(acc.id);
-                            showSaved(`"${acc.name}" uchun yangi parol: ${newPass}`);
+                          onClick={async () => {
+                            const result = await resetStaffPassword(acc.id);
+                            if (result.ok) showSaved(`"${acc.name}" uchun yangi parol: ${result.data?.pass}`);
                           }}
                           className="p-2 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-amber-100 dark:hover:bg-amber-950 text-gray-600 dark:text-slate-300 hover:text-amber-700 text-xs font-bold transition-colors"
                           title="Yangi parol berish (Reset)"
@@ -2406,7 +2408,7 @@ export const AdminPortal: React.FC = () => {
               </div>
 
               <button
-                onClick={() => {
+                onClick={async () => {
                   const newB: PromoBanner = {
                     id: `b-${Date.now()}`,
                     titleUz: 'Yangi Aksiya',
@@ -2420,7 +2422,8 @@ export const AdminPortal: React.FC = () => {
                     buttonTextUz: 'Buyurtma berish',
                     buttonTextRu: 'Заказать'
                   };
-                  addBanner(newB);
+                  const result = await addBanner(newB);
+                  if (!result.ok) return; // never open the editor for a record the server does not have
                   setEditingBanner(newB);
                   setBannerImagePreview(newB.image);
                 }}
@@ -2487,7 +2490,7 @@ export const AdminPortal: React.FC = () => {
               </div>
 
               <button
-                onClick={() => {
+                onClick={async () => {
                   const newS: Story = {
                     id: `s-${Date.now()}`,
                     titleUz: 'Yangi Story',
@@ -2505,7 +2508,8 @@ export const AdminPortal: React.FC = () => {
                       }
                     ]
                   };
-                  addStory(newS);
+                  const result = await addStory(newS);
+                  if (!result.ok) return;
                   setEditingStory(newS);
                   setStoryImagePreview(newS.thumbnail);
                 }}
@@ -2676,8 +2680,7 @@ export const AdminPortal: React.FC = () => {
                         <button
                           onClick={() => {
                             if (window.confirm(`"${branch.nameUz}" filialini o'chirishni tasdiqlaysizmi?`)) {
-                              deleteBranch(branch.id);
-                              showSaved("Filial o'chirildi!");
+                              void deleteBranch(branch.id).then(r => { if (r.ok) showSaved("Filial o'chirildi!"); });
                             }
                           }}
                           className="p-2 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 text-gray-400 dark:text-slate-400 hover:text-red-600 transition-colors"
@@ -2764,8 +2767,9 @@ export const AdminPortal: React.FC = () => {
                       <span className="text-[10px] text-gray-400 dark:text-slate-500 font-bold hidden md:inline">Bonus:</span>
                       <button
                         onClick={() => {
-                          bonusCustomerCoins(customer.id, 5000);
-                          showSaved(`"${customer.name}" ga +5,000 J-Coins taqdim etildi!`);
+                          void bonusCustomerCoins(customer.id, 5000).then(r => {
+                            if (r.ok) showSaved(`"${customer.name}" ga +5,000 J-Coins taqdim etildi!`);
+                          });
                         }}
                         className="px-2 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-black transition-colors"
                         title="+5,000 J-Coins bonus berish"
@@ -2775,8 +2779,9 @@ export const AdminPortal: React.FC = () => {
 
                       <button
                         onClick={() => {
-                          bonusCustomerCoins(customer.id, 10000);
-                          showSaved(`"${customer.name}" ga +10,000 J-Coins taqdim etildi!`);
+                          void bonusCustomerCoins(customer.id, 10000).then(r => {
+                            if (r.ok) showSaved(`"${customer.name}" ga +10,000 J-Coins taqdim etildi!`);
+                          });
                         }}
                         className="px-2 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-black transition-colors"
                         title="+10,000 J-Coins bonus berish"
@@ -2786,8 +2791,9 @@ export const AdminPortal: React.FC = () => {
 
                       <button
                         onClick={() => {
-                          bonusCustomerCoins(customer.id, 25000);
-                          showSaved(`"${customer.name}" ga +25,000 J-Coins taqdim etildi!`);
+                          void bonusCustomerCoins(customer.id, 25000).then(r => {
+                            if (r.ok) showSaved(`"${customer.name}" ga +25,000 J-Coins taqdim etildi!`);
+                          });
                         }}
                         className="px-2 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-black transition-colors"
                         title="+25,000 J-Coins bonus berish"
@@ -2819,8 +2825,7 @@ export const AdminPortal: React.FC = () => {
                       <button
                         onClick={() => {
                           if (window.confirm(`"${customer.name}" mijozini o'chirishni tasdiqlaysizmi?`)) {
-                            deleteCustomer(customer.id);
-                            showSaved("Mijoz o'chirildi!");
+                            void deleteCustomer(customer.id).then(r => { if (r.ok) showSaved("Mijoz o'chirildi!"); });
                           }
                         }}
                         className="p-2 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 text-gray-400 dark:text-slate-400 hover:text-red-600 transition-colors"

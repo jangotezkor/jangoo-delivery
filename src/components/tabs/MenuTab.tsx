@@ -132,14 +132,15 @@ export const MenuTab: React.FC = () => {
     return list;
   }, [products, quickFilter, hasAdvancedFilter, advancedFilter]);
 
-  const handleSaveHeader = (e: React.FormEvent) => {
+  const handleSaveHeader = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateAppSettings({
+    const result = await updateAppSettings({
       restaurantSloganUz: draftSlogan,
       deliveryNoticeUz: draftNotice,
       freeDeliveryThreshold: Number(draftThreshold),
       defaultDeliveryFee: Number(draftFee)
     });
+    if (!result.ok) return;
     setIsEditingHeader(false);
   };
 
@@ -614,9 +615,9 @@ export const MenuTab: React.FC = () => {
             </div>
 
             <form 
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                addProduct({
+                const result = await addProduct({
                   id: `prod-${Date.now()}`,
                   titleUz: newTitleUz,
                   titleRu: newTitleRu || newTitleUz,
@@ -630,6 +631,7 @@ export const MenuTab: React.FC = () => {
                   badge: 'new',
                   badgeTextUz: 'Yangi'
                 });
+                if (!result.ok) return;
                 setIsAddingProduct(false);
                 setNewTitleUz('');
                 setNewTitleRu('');

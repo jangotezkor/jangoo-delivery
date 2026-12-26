@@ -8,6 +8,8 @@
     "build": "tsc -b && tsc -p worker && vite build",
     "typecheck": "tsc -b && tsc -p worker",
     "test:security": "node scripts/security_smoke_test.js",
+    "test:promo": "node scripts/promo_return_test.mjs",
+    "test:courier": "node scripts/courier_flow_test.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

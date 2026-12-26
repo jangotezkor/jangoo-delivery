@@ -12,7 +12,6 @@ import {
   Check,
   CheckCircle2,
   TrendingUp,
-  Sparkles,
   Sun,
   Moon,
   Ban,
@@ -305,7 +304,7 @@ const RestaurantDashboard: React.FC = () => {
     setIsAddingNew(true);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
 
@@ -314,13 +313,9 @@ const RestaurantDashboard: React.FC = () => {
       return;
     }
 
-    if (isAddingNew) {
-      addProduct(editingProduct);
-      showNotice("Yangi taom menyuga muvaffaqiyatli qo'shildi!");
-    } else {
-      updateProduct(editingProduct);
-      showNotice("Taom muvaffaqiyatli yangilandi!");
-    }
+    const result = isAddingNew ? await addProduct(editingProduct) : await updateProduct(editingProduct);
+    if (!result.ok) return;
+    showNotice(isAddingNew ? "Yangi taom menyuga muvaffaqiyatli qo'shildi!" : "Taom muvaffaqiyatli yangilandi!");
     setEditingProduct(null);
   };
 
@@ -468,10 +463,16 @@ const RestaurantDashboard: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => {
-              receivedOrders.forEach(o => updateOrderStatus(o.id, 'cooking'));
+            onClick={async () => {
+              const results = await Promise.all(receivedOrders.map(o => updateOrderStatus(o.id, 'cooking')));
+              const done = results.filter(r => r.ok).length;
+              if (done === 0) return;
               stopKitchenAlertLoop();
-              showNotice("Barcha yangi buyurtmalar pishirishga olindi!");
+              showNotice(
+                done === results.length
+                  ? "Barcha yangi buyurtmalar pishirishga olindi!"
+                  : `${results.length} tadan ${done} tasi pishirishga olindi`,
+              );
             }}
             className="px-5 py-2.5 bg-white hover:bg-amber-50 text-red-700 font-black text-xs rounded-2xl shadow-lg active:scale-95 transition-all self-start sm:self-auto"
           >
@@ -891,15 +892,6 @@ const RestaurantDashboard: React.FC = () => {
               </span>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
-              <div className="flex items-center space-x-2 text-xs text-gray-500 dark:text-slate-400 font-bold mb-1">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>Filial Reytingi</span>
-              </div>
-              <span className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
-                ⭐ {restaurantStats.rating}
-              </span>
-            </div>
           </div>
         </div>
       )}
@@ -1211,10 +1203,11 @@ const RestaurantDashboard: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (!cancellingOrder) return;
                   const finalReason = customCancelReason.trim() ? customCancelReason.trim() : selectedCancelReason;
-                  cancelOrder(cancellingOrder.id, finalReason, 'restaurant');
+                  const result = await cancelOrder(cancellingOrder.id, finalReason, 'restaurant');
+                  if (!result.ok) return; // the error is shown; the dialog stays open
                   showNotice("Buyurtma oshxona tomonidan bekor qilindi");
                   setCancellingOrder(null);
                 }}

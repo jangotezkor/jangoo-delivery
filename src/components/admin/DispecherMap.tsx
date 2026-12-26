@@ -3,6 +3,14 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Branch, Order } from '../../types';
 
+/** Builds an element with static inline styles; text always goes through textContent (never parsed as HTML). */
+function el(tag: string, style: string, text?: string): HTMLElement {
+  const node = document.createElement(tag);
+  if (style) node.setAttribute('style', style);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
 interface DispecherMapProps {
   branches: Branch[];
   activeOrders: Order[];
@@ -50,25 +58,24 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
       const lat = branch.lat || 40.5847;
       const lng = branch.lng || 71.0425;
 
+      const branchBadge = el(
+        'div',
+        'background-color: #7AC943; color: white; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(122,201,67,0.4); border: 2px solid white;',
+        '🏪',
+      );
       const branchIcon = L.divIcon({
         className: 'custom-branch-marker',
-        html: `
-          <div style="background-color: #7AC943; color: white; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 4px 12px rgba(122,201,67,0.4); border: 2px solid white;">
-            🏪
-          </div>
-        `,
+        html: branchBadge,
         iconSize: [36, 36],
         iconAnchor: [18, 18]
       });
 
       const marker = L.marker([lat, lng], { icon: branchIcon }).addTo(markersLayer);
-      marker.bindPopup(`
-        <div style="font-family: sans-serif; padding: 4px;">
-          <h4 style="margin: 0; font-weight: 800; font-size: 13px; color: #111;">${branch.nameUz}</h4>
-          <p style="margin: 4px 0 0 0; font-size: 11px; color: #666;">${branch.addressUz}</p>
-          <span style="display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;">Ochiq ✓</span>
-        </div>
-      `);
+      const branchPopup = el('div', 'font-family: sans-serif; padding: 4px;');
+      branchPopup.appendChild(el('h4', 'margin: 0; font-weight: 800; font-size: 13px; color: #111;', String(branch.nameUz ?? '')));
+      branchPopup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; color: #666;', String(branch.addressUz ?? '')));
+      branchPopup.appendChild(el('span', 'display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #7AC943;', 'Ochiq ✓'));
+      marker.bindPopup(branchPopup);
     });
 
     // 2. Active Orders Markers
@@ -85,13 +92,14 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         ? '#3b82f6' // Blue for courier in transit
         : '#f59e0b'; // Amber for cooking / ready
 
+      const orderBadge = el(
+        'div',
+        `background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}`,
+        order.status === 'delivering' ? '🛵' : '📍',
+      );
       const orderIcon = L.divIcon({
         className: 'custom-order-marker',
-        html: `
-          <div style="background-color: ${markerBg}; color: white; width: ${isSelected ? '38px' : '32px'}; height: ${isSelected ? '38px' : '32px'}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; box-shadow: 0 4px 12px rgba(0,0,0,0.3); border: ${isSelected ? '3px solid #7AC943' : '2px solid white'}; ${isDelayed ? 'animation: pulse 1.5s infinite;' : ''}">
-            ${order.status === 'delivering' ? '🛵' : '📍'}
-          </div>
-        `,
+        html: orderBadge,
         iconSize: [32, 32],
         iconAnchor: [16, 16]
       });
@@ -101,17 +109,19 @@ export const DispecherMap: React.FC<DispecherMapProps> = ({
         onSelectOrder?.(order.id);
       });
 
-      marker.bindPopup(`
-        <div style="font-family: sans-serif; padding: 4px; min-width: 160px;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <strong style="color: #111; font-size: 12px;">#${order.id}</strong>
-            <span style="font-size: 10px; font-weight: 800; color: ${markerBg}; text-transform: uppercase;">${order.status}</span>
-          </div>
-          <p style="margin: 4px 0 2px 0; font-size: 11px; color: #333;"><strong>Mijoz:</strong> ${order.customerName || 'Mijoz'}</p>
-          <p style="margin: 0; font-size: 11px; color: #666;">${order.address}</p>
-          <p style="margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;">${order.total.toLocaleString('ru-RU')} so'm</p>
-        </div>
-      `);
+      // Customer name, address and ids are user-controlled: textContent only
+      const popup = el('div', 'font-family: sans-serif; padding: 4px; min-width: 160px;');
+      const head = el('div', 'display: flex; justify-content: space-between; align-items: center;');
+      head.appendChild(el('strong', 'color: #111; font-size: 12px;', `#${order.id}`));
+      head.appendChild(el('span', `font-size: 10px; font-weight: 800; color: ${markerBg}; text-transform: uppercase;`, String(order.status)));
+      popup.appendChild(head);
+      const who = el('p', 'margin: 4px 0 2px 0; font-size: 11px; color: #333;');
+      who.appendChild(el('strong', '', 'Mijoz:'));
+      who.appendChild(document.createTextNode(` ${order.customerName || 'Mijoz'}`));
+      popup.appendChild(who);
+      popup.appendChild(el('p', 'margin: 0; font-size: 11px; color: #666;', String(order.address ?? '')));
+      popup.appendChild(el('p', 'margin: 4px 0 0 0; font-size: 11px; font-weight: 700; color: #059669;', `${Number(order.total || 0).toLocaleString('ru-RU')} so'm`));
+      marker.bindPopup(popup);
     });
 
   }, [branches, activeOrders, selectedOrderId, onSelectOrder]);

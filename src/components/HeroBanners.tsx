@@ -61,10 +61,10 @@ export const HeroBanners: React.FC = () => {
     setDraftBtnText(b.buttonTextUz);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBanner) return;
-    updateBanner({
+    const result = await updateBanner({
       ...editingBanner,
       titleUz: draftTitle,
       subtitleUz: draftSubtitle,
@@ -72,6 +72,7 @@ export const HeroBanners: React.FC = () => {
       image: draftImage,
       buttonTextUz: draftBtnText
     });
+    if (!result.ok) return; // keep the form: the typed values are not lost
     setEditingBanner(null);
   };
 
@@ -310,9 +311,9 @@ export const HeroBanners: React.FC = () => {
             </div>
 
             <form 
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                addBanner({
+                const result = await addBanner({
                   id: `banner-${Date.now()}`,
                   titleUz: newTitleUz,
                   titleRu: newTitleRu || newTitleUz,
@@ -325,6 +326,7 @@ export const HeroBanners: React.FC = () => {
                   buttonTextRu: newBtnTextUz,
                   tagColor: '#10b981'
                 });
+                if (!result.ok) return;
                 setIsAddingBanner(false);
                 setNewTitleUz('');
                 setNewTitleRu('');

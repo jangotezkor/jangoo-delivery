@@ -27,7 +27,8 @@ import { useTelegram, setClosingGuard } from '../hooks/useTelegram';
 import { clearUserToken, getLocalUserToken, restoreUserTokenFromCloud, saveUserToken } from '../utils/userTokenStore';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
 import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
-import { cancelMsLeft, isActiveOrder } from '../utils/orderRules';
+import { isActiveOrder } from '../utils/orderRules';
+import { staffRequest, staffErrorText, type ActionResult } from '../utils/staffApi';
 import { noteServerDate, serverNow } from '../utils/serverTime';
 
 // One-time cleanup of demo data that older versions stored for every user (fake cards,
@@ -131,7 +132,7 @@ interface AppContextType {
   // Staff & Admin Auth
   isAdminLoggedIn: boolean;
   authenticatedStaff: StaffAccount | null;
-  loginAdmin: (login: string, pass: string) => Promise<boolean> | boolean;
+  loginAdmin: (login: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   loginStaff: (login: string, pass: string) => Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }>;
   logoutToCustomer: () => void;
   isStaffLoginModalOpen: boolean;
@@ -141,16 +142,16 @@ interface AppContextType {
 
   // Categories (Editable by Admin)
   categories: Category[];
-  addCategory: (cat: Category) => void;
-  updateCategory: (cat: Category) => void;
-  deleteCategory: (catId: string) => void;
+  addCategory: (cat: Category) => Promise<ActionResult>;
+  updateCategory: (cat: Category) => Promise<ActionResult>;
+  deleteCategory: (catId: string) => Promise<ActionResult>;
 
   // Staff Accounts (Generated & managed by Admin)
   staffAccounts: StaffAccount[];
-  addStaffAccount: (acc: Omit<StaffAccount, 'id' | 'createdAt'>) => StaffAccount;
-  updateStaffAccount: (acc: StaffAccount) => void;
-  deleteStaffAccount: (id: string) => void;
-  toggleStaffAccountStatus: (id: string) => void;
+  addStaffAccount: (acc: Omit<StaffAccount, 'id' | 'createdAt'>) => Promise<ActionResult<StaffAccount>>;
+  updateStaffAccount: (acc: StaffAccount) => Promise<ActionResult>;
+  deleteStaffAccount: (id: string) => Promise<ActionResult>;
+  toggleStaffAccountStatus: (id: string) => Promise<ActionResult>;
 
   // Active Customer Tab
   activeTab: 'menu' | 'orders' | 'cart' | 'kitchens' | 'profile';
@@ -187,46 +188,46 @@ interface AppContextType {
 
   // Global Products State (editable by Restaurant & Admin)
   products: Product[];
-  toggleProductStock: (productId: string) => void;
-  updateProductPrice: (productId: string, newPrice: number) => void;
-  updateProduct: (updated: Product) => void;
-  addProduct: (newProd: Product) => void;
-  deleteProduct: (productId: string) => void;
+  toggleProductStock: (productId: string) => Promise<ActionResult>;
+  updateProductPrice: (productId: string, newPrice: number) => Promise<ActionResult>;
+  updateProduct: (updated: Product) => Promise<ActionResult>;
+  addProduct: (newProd: Product) => Promise<ActionResult>;
+  deleteProduct: (productId: string) => Promise<ActionResult>;
 
   // Hero Banners (editable by Admin)
   banners: PromoBanner[];
-  updateBanner: (banner: PromoBanner) => void;
-  addBanner: (banner: PromoBanner) => void;
-  deleteBanner: (bannerId: string) => void;
+  updateBanner: (banner: PromoBanner) => Promise<ActionResult>;
+  addBanner: (banner: PromoBanner) => Promise<ActionResult>;
+  deleteBanner: (bannerId: string) => Promise<ActionResult>;
 
   // Stories (editable by Admin)
   stories: Story[];
-  updateStory: (story: Story) => void;
-  addStory: (story: Story) => void;
-  deleteStory: (storyId: string) => void;
+  updateStory: (story: Story) => Promise<ActionResult>;
+  addStory: (story: Story) => Promise<ActionResult>;
+  deleteStory: (storyId: string) => Promise<ActionResult>;
 
   // App Settings (editable by Admin)
   appSettings: AppSettings;
-  updateAppSettings: (settings: Partial<AppSettings>) => void;
+  updateAppSettings: (settings: Partial<AppSettings>) => Promise<ActionResult>;
 
   // Branches (editable by Admin & Restaurant)
   branches: Branch[];
   activeBranchId: string;
   setActiveBranchId: (id: string) => void;
   currentBranch: Branch;
-  approveBranch: (branchId: string) => void;
-  blockBranch: (branchId: string) => void;
-  addBranch: (branch: Partial<Branch>) => void;
-  updateBranch: (branch: Branch) => void;
-  deleteBranch: (branchId: string) => void;
+  approveBranch: (branchId: string) => Promise<ActionResult>;
+  blockBranch: (branchId: string) => Promise<ActionResult>;
+  addBranch: (branch: Partial<Branch>) => Promise<ActionResult>;
+  updateBranch: (branch: Branch) => Promise<ActionResult>;
+  deleteBranch: (branchId: string) => Promise<ActionResult>;
 
   // Customers (managed by Admin)
   customers: CustomerData[];
-  toggleCustomerBlock: (customerId: number | string) => void;
-  addCustomer: (cust: Omit<CustomerData, 'id' | 'registeredAt'>) => void;
-  updateCustomer: (cust: CustomerData) => void;
-  deleteCustomer: (customerId: number | string) => void;
-  bonusCustomerCoins: (customerId: number | string, bonusCoins: number) => void;
+  toggleCustomerBlock: (customerId: number | string) => Promise<ActionResult>;
+  addCustomer: (cust: Omit<CustomerData, 'id' | 'registeredAt'>) => Promise<ActionResult<CustomerData>>;
+  updateCustomer: (cust: CustomerData) => Promise<ActionResult>;
+  deleteCustomer: (customerId: number | string) => Promise<ActionResult>;
+  bonusCustomerCoins: (customerId: number | string, bonusCoins: number) => Promise<ActionResult>;
 
   // Orders (live sync across Customer, Restaurant, and Admin)
   orders: Order[];
@@ -241,9 +242,13 @@ interface AppContextType {
   /** True once an orders sync has finished (success or not). */
   ordersSynced: boolean;
   ordersOffline: boolean;
+  /** Message of the last failed orders poll (null when the last poll worked). */
+  ordersSyncError: string | null;
+  /** Time (ms) of the last successful orders poll. */
+  lastSyncAt: number | null;
   /** Ask for an orders sync now (e.g. "Retry" on the status page). */
   refreshOrders: () => void;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<ActionResult>;
 
   // Real notifications: status changes of the customer's own orders
   notifications: AppNotification[];
@@ -299,44 +304,42 @@ interface AppContextType {
     branchOrdersCount: number;
     activeOrdersCount: number;
     cookingOrdersCount: number;
-    rating: number;
   };
 
   // Courier capabilities
   courierIsOnline: boolean;
   setCourierIsOnline: (online: boolean) => void;
+  /** Today's real numbers from the server (Asia/Tashkent day); null until loaded or if unavailable. */
   courierStats: {
     todayEarnings: number;
     todayDeliveriesCount: number;
-    rating: number;
-    totalDeliveries: number;
-  };
-  acceptOrderAsCourier: (orderId: string) => void;
-  deliverOrderAsCourier: (orderId: string) => void;
+  } | null;
+  acceptOrderAsCourier: (orderId: string) => Promise<ActionResult>;
+  deliverOrderAsCourier: (orderId: string) => Promise<ActionResult>;
 
   // Promos CMS & Generator
   promoCodes: PromoCode[];
-  addPromoCode: (promo: PromoCode) => void;
-  deletePromoCode: (id: string) => void;
-  togglePromoCodeStatus: (id: string) => void;
+  addPromoCode: (promo: PromoCode) => Promise<ActionResult>;
+  deletePromoCode: (id: string) => Promise<ActionResult>;
+  togglePromoCodeStatus: (id: string) => Promise<ActionResult>;
   generatePromoCode: (type: 'percentage' | 'fixed', value: number, customPrefix?: string) => PromoCode;
 
   // Audit Logs (All actions across Customer, Restaurant, Courier, and Admin)
   auditLogs: AuditLog[];
   logAction: (role: AuditLog['role'], actorName: string, action: string, details: string, level?: AuditLog['level']) => void;
-  clearAuditLogs: () => void;
+  clearAuditLogs: () => Promise<ActionResult>;
 
   // Profit Forecast
   profitForecast: ProfitForecast;
 
   // Order management
-  adminUpdateOrder: (orderId: string, updates: Partial<Order>) => void;
-  cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin') => { success: boolean; error?: string };
+  adminUpdateOrder: (orderId: string, updates: Partial<Order>) => Promise<ActionResult>;
+  cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin') => Promise<ActionResult>;
   cancelMyOrder: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  deleteOrder: (orderId: string) => void;
+  deleteOrder: (orderId: string) => Promise<ActionResult>;
 
   // Staff password management
-  resetStaffPassword: (id: string, customPass?: string) => string;
+  resetStaffPassword: (id: string, customPass?: string) => Promise<ActionResult<{ pass: string }>>;
 
   // Live Visual Editor (for Super Admin on-screen editing)
   isLiveEditMode: boolean;
@@ -501,21 +504,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     // 1. Fetch categories from D1
     fetch('/api/categories')
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setCategories(data);
-        }
+        // An empty list is valid: deleted items must not stay in the cache
+        if (Array.isArray(data)) setCategories(data);
       })
       .catch(() => {});
 
     // 2. Fetch products from D1
     fetch('/api/products')
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setProducts(data);
-        }
+        if (Array.isArray(data)) setProducts(data);
       })
       .catch(() => {});
 
@@ -558,9 +558,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetch('/api/banners')
       .then(r => r.json())
       .then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setBanners(data);
-        }
+        if (Array.isArray(data)) setBanners(data);
       })
       .catch(() => {});
 
@@ -587,17 +585,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
     fetch('/api/audit-logs')
       .then(r => (r.ok ? r.json() : null))
-      .then(data => { if (Array.isArray(data) && data.length > 0) setAuditLogs(data); })
+      .then(data => { if (Array.isArray(data)) setAuditLogs(data); })
       .catch(() => {});
   }, [isAdminLoggedIn]);
 
   // Validate a stored staff session with the server on startup; drop it if expired.
   useEffect(() => {
     if (!getStaffToken()) return;
+    // Only a real 401 ends the session; a 429/5xx or a network error must not log staff out
     fetch('/api/auth/session')
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (!data || data.kind !== 'staff') {
+      .then(async r => {
+        if (r.status === 401) {
+          clearStaffSession();
+          return;
+        }
+        if (!r.ok) return;
+        const data = await r.json().catch(() => null);
+        if (!data) return; // unreadable answer (connection dropped): not a reason to log out
+        if (data.kind !== 'staff') {
           clearStaffSession();
           return;
         }
@@ -630,32 +635,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
   }, [categories]);
 
-  const addCategory = (cat: Category) => {
-    hapticImpact('medium');
-    setCategories(prev => [...prev, cat]);
-    fetch('/api/categories', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cat),
-    }).catch(console.error);
+  // Repeated press of the same action ("kind:id") is ignored while its request is in flight
+  const pendingRef = useRef<Set<string>>(new Set());
+  /** One staff/CMS request: no repeat while pending, an alert on failure, never throws. Local state changes only on `ok`. */
+  const runStaffAction = async <T = any,>(key: string, url: string, method: string, body?: unknown): Promise<ActionResult<T>> => {
+    if (pendingRef.current.has(key)) return { ok: false, error: 'Amal bajarilmoqda, biroz kuting', status: 0 };
+    pendingRef.current.add(key);
+    try {
+      const r = await staffRequest<T>(url, { method, body });
+      if (!r.ok) showAppAlert(r.error);
+      return r;
+    } finally {
+      pendingRef.current.delete(key);
+    }
   };
 
-  const updateCategory = (cat: Category) => {
+  const addCategory = async (cat: Category): Promise<ActionResult> => {
     hapticImpact('medium');
-    setCategories(prev => prev.map(c => c.id === cat.id ? cat : c));
-    fetch(`/api/categories/${cat.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cat),
-    }).catch(console.error);
+    const r = await runStaffAction(`category:add:${cat.id}`, '/api/categories', 'POST', cat);
+    if (r.ok) setCategories(prev => [...prev.filter(c => c.id !== cat.id), cat]);
+    return r;
   };
 
-  const deleteCategory = (catId: string) => {
+  const updateCategory = async (cat: Category): Promise<ActionResult> => {
+    hapticImpact('medium');
+    const r = await runStaffAction(`category:update:${cat.id}`, `/api/categories/${encodeURIComponent(cat.id)}`, 'PUT', cat);
+    if (r.ok) setCategories(prev => prev.map(c => (c.id === cat.id ? cat : c)));
+    return r;
+  };
+
+  const deleteCategory = async (catId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setCategories(prev => prev.filter(c => c.id !== catId));
-    fetch(`/api/categories/${catId}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`category:delete:${catId}`, `/api/categories/${encodeURIComponent(catId)}`, 'DELETE');
+    if (r.ok) setCategories(prev => prev.filter(c => c.id !== catId));
+    return r;
   };
 
   // Staff Accounts (loaded from the server for admins; passwords are never sent back)
@@ -666,65 +679,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try { localStorage.removeItem('jangoo_staff_accounts'); } catch {}
   }, []);
 
-  const addStaffAccount = (acc: Omit<StaffAccount, 'id' | 'createdAt'>): StaffAccount => {
+  const addStaffAccount = async (acc: Omit<StaffAccount, 'id' | 'createdAt'>): Promise<ActionResult<StaffAccount>> => {
     hapticImpact('medium');
-    const newStaff: StaffAccount = {
+    const draft: StaffAccount = {
       ...acc,
       id: `staff-${Date.now().toString(36)}`,
       createdAt: new Date().toISOString().split('T')[0]
     };
-    setStaffAccounts(prev => [newStaff, ...prev]);
-    fetch('/api/staff', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newStaff),
-    })
-      .then(async r => {
-        if (!r.ok) {
-          const data = await r.json().catch(() => ({}));
-          setStaffAccounts(prev => prev.filter(s => s.id !== newStaff.id));
-          alert(data.error || "Xodimni saqlab bo'lmadi");
-        }
-      })
-      .catch(console.error);
-    return newStaff;
+    const r = await runStaffAction<any>(`staff:add:${acc.login}`, '/api/staff', 'POST', draft);
+    if (!r.ok) return r;
+    // The server's id wins; the password stays in memory only so the admin can copy it
+    const saved: StaffAccount = { ...draft, id: String(r.data?.staff?.id || draft.id) };
+    setStaffAccounts(prev => [saved, ...prev]);
+    return { ok: true, data: saved };
   };
 
-  const updateStaffAccount = (updated: StaffAccount) => {
+  const updateStaffAccount = async (updated: StaffAccount): Promise<ActionResult> => {
     hapticImpact('medium');
-    setStaffAccounts(prev => prev.map(s => s.id === updated.id ? updated : s));
-    fetch(`/api/staff/${encodeURIComponent(updated.id)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    })
-      .then(async r => {
-        if (!r.ok) {
-          const data = await r.json().catch(() => ({}));
-          alert(data.error || "Xodim ma'lumotlarini saqlab bo'lmadi");
-        }
-      })
-      .catch(console.error);
+    const r = await runStaffAction(`staff:update:${updated.id}`, `/api/staff/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    if (r.ok) setStaffAccounts(prev => prev.map(s => (s.id === updated.id ? updated : s)));
+    return r;
   };
 
-  const deleteStaffAccount = (id: string) => {
+  const deleteStaffAccount = async (id: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setStaffAccounts(prev => prev.filter(s => s.id !== id));
-    fetch(`/api/staff/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`staff:delete:${id}`, `/api/staff/${encodeURIComponent(id)}`, 'DELETE');
+    if (r.ok) setStaffAccounts(prev => prev.filter(s => s.id !== id));
+    return r;
   };
 
-  const toggleStaffAccountStatus = (id: string) => {
+  const toggleStaffAccountStatus = async (id: string): Promise<ActionResult> => {
     hapticImpact('light');
     const current = staffAccounts.find(s => s.id === id);
     const nextActive = !(current?.isActive ?? true);
-    setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, isActive: !s.isActive } : s));
-    fetch(`/api/staff/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isActive: nextActive }),
-    }).catch(console.error);
+    const r = await runStaffAction(`staff:toggle:${id}`, `/api/staff/${encodeURIComponent(id)}`, 'PATCH', { isActive: nextActive });
+    if (r.ok) setStaffAccounts(prev => prev.map(s => (s.id === id ? { ...s, isActive: nextActive } : s)));
+    return r;
   };
 
   // Login & Logout. The server decides the role; the client only stores the session token.
@@ -762,12 +752,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success || !data.token) {
-        return { success: false, error: data.error || "Login yoki parol noto'g'ri!" };
+        // The server's own text wins (429 "Juda ko'p urinish...", 401 wrong password, ...)
+        return { success: false, error: data.error || (res.ok ? "Login yoki parol noto'g'ri!" : staffErrorText(res.status)) };
       }
       setStaffToken(data.token);
       return { success: true, role: data.role, staff: data.staff };
     } catch {
-      return { success: false, error: "Server bilan aloqa yo'q. Internetni tekshiring." };
+      return { success: false, error: "Internet yo'q. Aloqani tekshirib, qayta urinib ko'ring." };
     }
   };
 
@@ -795,16 +786,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsStaffLoginModalOpen(false);
   };
 
-  const loginAdmin = async (login: string, pass: string): Promise<boolean> => {
+  const loginAdmin = async (login: string, pass: string): Promise<{ success: boolean; error?: string }> => {
     const res = await staffLoginRequest(login, pass);
-    if (!res.success) return false;
+    if (!res.success) return { success: false, error: res.error };
     if (res.role !== 'admin') {
       // Valid staff credentials but not an admin: do not keep the session.
       setStaffToken(null);
-      return false;
+      return { success: false, error: "Bu hisobda admin huquqi yo'q" };
     }
     applyStaffLogin('admin');
-    return true;
+    return { success: true };
   };
 
   const loginStaff = async (login: string, pass: string): Promise<{ success: boolean; role?: 'restaurant' | 'courier'; error?: string }> => {
@@ -964,7 +955,13 @@ const INITIAL_LOGS: AuditLog[] = [];
 
   // Branches (stateful)
   const [branches, setBranches] = useState<Branch[]>(BRANCHES);
-  const [activeBranchId, setActiveBranchId] = useState<string>('b-buv-markaz');
+  const [activeBranchIdRaw, setActiveBranchIdRaw] = useState<string>('b-buv-markaz');
+  // Kitchen staff always work in their own branch (the server only returns that one anyway)
+  const staffBranchLock = authenticatedStaff?.role === 'restaurant' ? authenticatedStaff.branchId || null : null;
+  const activeBranchId = staffBranchLock || activeBranchIdRaw;
+  const setActiveBranchId = (id: string) => {
+    if (!staffBranchLock) setActiveBranchIdRaw(id);
+  };
 
   // Customers
   const [customers, setCustomers] = useState<CustomerData[]>([]);
@@ -1275,17 +1272,17 @@ const INITIAL_LOGS: AuditLog[] = [];
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({} as any));
       if (!res.ok || data.error) {
-        return { success: false, error: data.error || 'SMS kod yuborishda xatolik yuz berdi' };
+        return { success: false, error: data.error || staffErrorText(res.status, 'SMS kod yuborishda xatolik yuz berdi') };
       }
       return { 
         success: true, 
         demoCode: data.demoCode, 
         sentViaTelegram: data.sentViaTelegram 
       };
-    } catch (e: any) {
-      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    } catch {
+      return { success: false, error: "Internet yo'q. Aloqani tekshirib, qayta urinib ko'ring." };
     }
   };
 
@@ -1301,9 +1298,9 @@ const INITIAL_LOGS: AuditLog[] = [];
           ...(window.Telegram?.WebApp?.initData ? { initData: window.Telegram.WebApp.initData } : {}),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({} as any));
       if (!res.ok || data.error) {
-        return { success: false, error: data.error || 'Kod noto\'g\'ri' };
+        return { success: false, error: data.error || (res.ok ? "Kod noto'g'ri" : staffErrorText(res.status, "Kod noto'g'ri")) };
       }
 
       const receivedUser = data.user;
@@ -1311,8 +1308,8 @@ const INITIAL_LOGS: AuditLog[] = [];
 
       hapticImpact('heavy');
       return { success: true, user: receivedUser };
-    } catch (e: any) {
-      return { success: false, error: e?.message || 'Tarmoq xatosi' };
+    } catch {
+      return { success: false, error: "Internet yo'q. Aloqani tekshirib, qayta urinib ko'ring." };
     }
   };
 
@@ -1469,6 +1466,8 @@ const INITIAL_LOGS: AuditLog[] = [];
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [ordersSynced, setOrdersSynced] = useState(false);
   const [ordersOffline, setOrdersOffline] = useState(false);
+  const [ordersSyncError, setOrdersSyncError] = useState<string | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const openOrderStatus = (id: string) => setActiveOrderId(id);
   const closeOrderStatus = () => setActiveOrderId(null);
 
@@ -1543,6 +1542,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         noteServerDate(r);
         if (r.status === 304) {
           errors = 0;
+          setOrdersSyncError(null);
+          setLastSyncAt(Date.now());
           setOrdersOffline(false);
           setOrdersSynced(true);
           return;
@@ -1556,9 +1557,12 @@ const INITIAL_LOGS: AuditLog[] = [];
         if (!r.ok) {
           errors++;
           setOrdersOffline(true);
+          setOrdersSyncError(r.status >= 500 ? 'Server xatosi' : "Aloqa yo'q");
           return;
         }
         errors = 0;
+        setOrdersSyncError(null);
+        setLastSyncAt(Date.now());
         setOrdersOffline(false);
         const etag = r.headers.get('ETag');
         const fromCustomerSession = r.headers.get('X-Orders-Scope') === 'customer';
@@ -1612,6 +1616,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         if (!stopped) {
           errors++;
           setOrdersOffline(true);
+          setOrdersSyncError("Aloqa yo'q");
         }
       } finally {
         clearTimeout(timeout);
@@ -1667,156 +1672,123 @@ const INITIAL_LOGS: AuditLog[] = [];
   }, [branches, activeBranchId]);
 
   // Product Management (Restaurant & Admin)
-  const toggleProductStock = (productId: string) => {
+  const toggleProductStock = async (productId: string): Promise<ActionResult> => {
     hapticImpact('light');
     const current = products.find(p => p.id === productId);
     const nextStock = !(current?.inStock ?? true);
-    setProducts(prev => prev.map(p => 
-      p.id === productId ? { ...p, inStock: nextStock } : p
-    ));
-    fetch(`/api/products/${productId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inStock: nextStock }),
-    }).catch(console.error);
+    const r = await runStaffAction(`product:stock:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { inStock: nextStock });
+    if (r.ok) setProducts(prev => prev.map(p => (p.id === productId ? { ...p, inStock: nextStock } : p)));
+    return r;
   };
 
-  const updateProductPrice = (productId: string, newPrice: number) => {
+  const updateProductPrice = async (productId: string, newPrice: number): Promise<ActionResult> => {
     hapticImpact('medium');
-    setProducts(prev => prev.map(p => 
-      p.id === productId ? { ...p, price: newPrice } : p
-    ));
-    fetch(`/api/products/${productId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ price: newPrice }),
-    }).catch(console.error);
+    const r = await runStaffAction(`product:price:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'PATCH', { price: newPrice });
+    if (r.ok) setProducts(prev => prev.map(p => (p.id === productId ? { ...p, price: newPrice } : p)));
+    return r;
   };
 
-  const addProduct = (newProd: Product) => {
+  const addProduct = async (newProd: Product): Promise<ActionResult> => {
     hapticImpact('medium');
-    setProducts(prev => [newProd, ...prev]);
-    fetch('/api/products', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newProd),
-    }).catch(console.error);
+    const r = await runStaffAction(`product:add:${newProd.id}`, '/api/products', 'POST', newProd);
+    if (r.ok) setProducts(prev => [newProd, ...prev.filter(p => p.id !== newProd.id)]);
+    return r;
   };
 
-  const deleteProduct = (productId: string) => {
+  const deleteProduct = async (productId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setProducts(prev => prev.filter(p => p.id !== productId));
-    fetch(`/api/products/${productId}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`product:delete:${productId}`, `/api/products/${encodeURIComponent(productId)}`, 'DELETE');
+    if (r.ok) setProducts(prev => prev.filter(p => p.id !== productId));
+    return r;
   };
 
-  const updateProduct = (updated: Product) => {
+  const updateProduct = async (updated: Product): Promise<ActionResult> => {
     hapticImpact('medium');
-    setProducts(prev => prev.map(p => p.id === updated.id ? updated : p));
-    fetch(`/api/products/${updated.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    }).catch(console.error);
+    const r = await runStaffAction(`product:update:${updated.id}`, `/api/products/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    if (r.ok) setProducts(prev => prev.map(p => (p.id === updated.id ? updated : p)));
+    return r;
   };
 
-  const updateBanner = (updated: PromoBanner) => {
+  const updateBanner = async (updated: PromoBanner): Promise<ActionResult> => {
     hapticImpact('medium');
-    setBanners(prev => prev.map(b => b.id === updated.id ? updated : b));
-    fetch(`/api/banners/${updated.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated)
-    }).catch(console.error);
+    const r = await runStaffAction(`banner:update:${updated.id}`, `/api/banners/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    if (r.ok) setBanners(prev => prev.map(b => (b.id === updated.id ? updated : b)));
+    return r;
   };
 
-  const addBanner = (newBanner: PromoBanner) => {
+  const addBanner = async (newBanner: PromoBanner): Promise<ActionResult> => {
     hapticImpact('medium');
-    setBanners(prev => [newBanner, ...prev]);
-    fetch('/api/banners', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newBanner)
-    }).catch(console.error);
+    const r = await runStaffAction(`banner:add:${newBanner.id}`, '/api/banners', 'POST', newBanner);
+    if (r.ok) setBanners(prev => [newBanner, ...prev.filter(b => b.id !== newBanner.id)]);
+    return r;
   };
 
-  const deleteBanner = (bannerId: string) => {
+  const deleteBanner = async (bannerId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setBanners(prev => prev.filter(b => b.id !== bannerId));
-    fetch(`/api/banners/${bannerId}`, {
-      method: 'DELETE'
-    }).catch(console.error);
+    const r = await runStaffAction(`banner:delete:${bannerId}`, `/api/banners/${encodeURIComponent(bannerId)}`, 'DELETE');
+    if (r.ok) setBanners(prev => prev.filter(b => b.id !== bannerId));
+    return r;
   };
 
-  const updateStory = (updated: Story) => {
+  const updateStory = async (updated: Story): Promise<ActionResult> => {
     hapticImpact('medium');
-    setStories(prev => prev.map(s => s.id === updated.id ? updated : s));
-    fetch(`/api/stories/${updated.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated)
-    }).catch(console.error);
+    const r = await runStaffAction(`story:update:${updated.id}`, `/api/stories/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    if (r.ok) setStories(prev => prev.map(s => (s.id === updated.id ? updated : s)));
+    return r;
   };
 
-  const addStory = (newStory: Story) => {
+  const addStory = async (newStory: Story): Promise<ActionResult> => {
     hapticImpact('medium');
-    setStories(prev => [newStory, ...prev]);
-    fetch('/api/stories', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newStory)
-    }).catch(console.error);
+    const r = await runStaffAction(`story:add:${newStory.id}`, '/api/stories', 'POST', newStory);
+    if (r.ok) setStories(prev => [newStory, ...prev.filter(s => s.id !== newStory.id)]);
+    return r;
   };
 
-  const deleteStory = (storyId: string) => {
+  const deleteStory = async (storyId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setStories(prev => prev.filter(s => s.id !== storyId));
-    fetch(`/api/stories/${storyId}`, {
-      method: 'DELETE'
-    }).catch(console.error);
+    const r = await runStaffAction(`story:delete:${storyId}`, `/api/stories/${encodeURIComponent(storyId)}`, 'DELETE');
+    if (r.ok) setStories(prev => prev.filter(s => s.id !== storyId));
+    return r;
   };
 
-  const updateAppSettings = (settings: Partial<AppSettings>) => {
+  // Settings are edited live (a field at a time), so the screen updates at once and only the keys of THIS
+  // change are rolled back if the server refuses. No "pending" guard: dropping a request would lose the last edit.
+  const updateAppSettings = async (settings: Partial<AppSettings>): Promise<ActionResult> => {
     hapticImpact('medium');
-    setAppSettings(prev => {
-      const merged = { ...prev, ...settings };
-      fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(merged)
-      }).catch(console.error);
-      return merged;
-    });
+    const before = appSettings;
+    const merged = { ...appSettings, ...settings };
+    setAppSettings(prev => ({ ...prev, ...settings }));
+    const r = await staffRequest('/api/settings', { method: 'POST', body: merged });
+    if (!r.ok) {
+      // Roll back only keys still holding THIS change's value (a newer edit of the same key stays)
+      setAppSettings(prev => {
+        const next: any = { ...prev };
+        for (const k of Object.keys(settings)) {
+          if ((prev as any)[k] === (settings as any)[k]) next[k] = (before as any)[k];
+        }
+        return next as AppSettings;
+      });
+      showAppAlert(r.error);
+    }
+    return r;
   };
 
   // Branch Access Management (Admin only)
-  const approveBranch = (branchId: string) => {
+  const approveBranch = async (branchId: string): Promise<ActionResult> => {
     hapticImpact('medium');
-    setBranches(prev => prev.map(b => 
-      b.id === branchId ? { ...b, status: 'active', isOpen: true } : b
-    ));
-    fetch(`/api/branches/${branchId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'active', isOpen: true }),
-    }).catch(console.error);
+    const r = await runStaffAction(`branch:approve:${branchId}`, `/api/branches/${encodeURIComponent(branchId)}`, 'PATCH', { status: 'active', isOpen: true });
+    if (r.ok) setBranches(prev => prev.map(b => (b.id === branchId ? { ...b, status: 'active', isOpen: true } : b)));
+    return r;
   };
 
-  const blockBranch = (branchId: string) => {
+  const blockBranch = async (branchId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setBranches(prev => prev.map(b => 
-      b.id === branchId ? { ...b, status: 'blocked', isOpen: false } : b
-    ));
-    fetch(`/api/branches/${branchId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'blocked', isOpen: false }),
-    }).catch(console.error);
+    const r = await runStaffAction(`branch:block:${branchId}`, `/api/branches/${encodeURIComponent(branchId)}`, 'PATCH', { status: 'blocked', isOpen: false });
+    if (r.ok) setBranches(prev => prev.map(b => (b.id === branchId ? { ...b, status: 'blocked', isOpen: false } : b)));
+    return r;
   };
 
-
-  const addBranch = (newBranchData: Partial<Branch>) => {
+  const addBranch = async (newBranchData: Partial<Branch>): Promise<ActionResult> => {
     hapticImpact('medium');
     const branchId = newBranchData.id || `b-${Date.now()}`;
     const newBranch: Branch = {
@@ -1835,135 +1807,108 @@ const INITIAL_LOGS: AuditLog[] = [];
       totalOrders: newBranchData.totalOrders || 0,
       rating: newBranchData.rating || 4.9,
     };
-    setBranches(prev => [newBranch, ...prev]);
-    fetch('/api/branches', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newBranch),
-    }).catch(console.error);
+    const r = await runStaffAction(`branch:add:${branchId}`, '/api/branches', 'POST', newBranch);
+    if (r.ok) setBranches(prev => [newBranch, ...prev.filter(b => b.id !== branchId)]);
+    return r;
   };
 
-  const updateBranch = (updated: Branch) => {
+  const updateBranch = async (updated: Branch): Promise<ActionResult> => {
     hapticImpact('medium');
-    setBranches(prev => prev.map(b => b.id === updated.id ? updated : b));
-    fetch(`/api/branches/${updated.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    }).catch(console.error);
+    const r = await runStaffAction(`branch:update:${updated.id}`, `/api/branches/${encodeURIComponent(updated.id)}`, 'PUT', updated);
+    if (r.ok) setBranches(prev => prev.map(b => (b.id === updated.id ? updated : b)));
+    return r;
   };
 
-  const deleteBranch = (branchId: string) => {
+  const deleteBranch = async (branchId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setBranches(prev => prev.filter(b => b.id !== branchId));
-    fetch(`/api/branches/${branchId}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`branch:delete:${branchId}`, `/api/branches/${encodeURIComponent(branchId)}`, 'DELETE');
+    if (r.ok) setBranches(prev => prev.filter(b => b.id !== branchId));
+    return r;
   };
 
   // Customer Management (Admin only)
-  const toggleCustomerBlock = (customerId: number | string) => {
+  // The server has no "blocked" column yet: say so instead of pretending it worked.
+  const toggleCustomerBlock = async (_customerId: number | string): Promise<ActionResult> => {
     hapticImpact('light');
-    const target = customers.find(c => c.id === customerId);
-    const nextBlocked = !(target?.isBlocked ?? false);
-    setCustomers(prev => prev.map(c => 
-      c.id === customerId ? { ...c, isBlocked: nextBlocked } : c
-    ));
-    fetch(`/api/customers/${customerId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isBlocked: nextBlocked }),
-    }).catch(console.error);
+    const result: ActionResult = { ok: false, error: "Bloklash hali serverda qo'llab-quvvatlanmaydi" };
+    showAppAlert(result.error);
+    return result;
   };
 
-  const addCustomer = (newCustData: Omit<CustomerData, 'id' | 'registeredAt'>) => {
+  const addCustomer = async (newCustData: Omit<CustomerData, 'id' | 'registeredAt'>): Promise<ActionResult<CustomerData>> => {
     hapticImpact('medium');
-    const custId = Date.now();
-    const newCust: CustomerData = {
+    const draft = {
       ...newCustData,
-      id: custId,
-      registeredAt: new Date().toISOString().split('T')[0],
       totalSpent: newCustData.totalSpent || 0,
       ordersCount: newCustData.ordersCount || 0,
       coins: newCustData.coins !== undefined ? newCustData.coins : 10000,
-      isBlocked: Boolean(newCustData.isBlocked),
+      isBlocked: false,
     };
-    setCustomers(prev => [newCust, ...prev]);
-    fetch('/api/customers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newCust),
-    }).catch(console.error);
+    const r = await runStaffAction<any>(`customer:add:${newCustData.phone}`, '/api/customers', 'POST', draft);
+    if (!r.ok) return r;
+    // The id comes from the server: later edits and deletes address this very id
+    const fromServer = r.data?.customer;
+    const saved: CustomerData = {
+      ...draft,
+      ...(fromServer || {}),
+      id: fromServer?.id ?? Date.now(),
+      registeredAt: fromServer?.registeredAt || new Date().toISOString().split('T')[0],
+    } as CustomerData;
+    setCustomers(prev => [saved, ...prev]);
+    return { ok: true, data: saved };
   };
 
-  const updateCustomer = (updated: CustomerData) => {
+  const updateCustomer = async (updated: CustomerData): Promise<ActionResult> => {
     hapticImpact('medium');
-    setCustomers(prev => prev.map(c => c.id === updated.id ? updated : c));
-    fetch(`/api/customers/${updated.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    }).catch(console.error);
+    const r = await runStaffAction(`customer:update:${updated.id}`, `/api/customers/${encodeURIComponent(String(updated.id))}`, 'PUT', updated);
+    // isBlocked is not stored by the server, so the local flag keeps its old value
+    if (r.ok) setCustomers(prev => prev.map(c => (c.id === updated.id ? { ...updated, isBlocked: c.isBlocked } : c)));
+    return r;
   };
 
-  const deleteCustomer = (customerId: number | string) => {
+  const deleteCustomer = async (customerId: number | string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setCustomers(prev => prev.filter(c => c.id !== customerId));
-    fetch(`/api/customers/${customerId}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`customer:delete:${customerId}`, `/api/customers/${encodeURIComponent(String(customerId))}`, 'DELETE');
+    if (r.ok) setCustomers(prev => prev.filter(c => c.id !== customerId));
+    return r;
   };
 
-  const bonusCustomerCoins = (customerId: number | string, bonusCoins: number) => {
+  // A relative change: the server adds it to the CURRENT balance atomically (never overwrites a newer one)
+  const bonusCustomerCoins = async (customerId: number | string, bonusCoins: number): Promise<ActionResult> => {
     hapticImpact('medium');
-    setCustomers(prev => prev.map(c => {
-      if (c.id === customerId) {
-        const nextCoins = (c.coins || 0) + bonusCoins;
-        fetch(`/api/customers/${customerId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ coins: nextCoins }),
-        }).catch(console.error);
-        return { ...c, coins: nextCoins };
-      }
-      return c;
-    }));
+    const delta = Math.trunc(bonusCoins);
+    const r = await runStaffAction(`customer:coins:${customerId}`, `/api/customers/${encodeURIComponent(String(customerId))}`, 'PATCH', { coinsDelta: delta });
+    if (r.ok) setCustomers(prev => prev.map(c => (c.id === customerId ? { ...c, coins: Math.max(0, (c.coins || 0) + delta) } : c)));
+    return r;
   };
 
-  // Staff PATCH. On failure the optimistic local state is rolled back by a forced resync
-  // (ETags cleared, otherwise the next poll gets a 304 and the fake state stays).
-  const patchStaffOrder = async (orderId: string, body: unknown): Promise<boolean> => {
-    const failed = async (res?: Response) => {
-      let msg = '';
-      if (res) {
-        try { msg = String((await res.json())?.error || ''); } catch { /* not JSON */ }
-      }
+  // Staff order PATCH. Returns the real result; on failure the list is re-read (ETags cleared, otherwise the
+  // next poll gets a 304 and a stale screen stays).
+  const patchStaffOrder = async (orderId: string, body: unknown): Promise<ActionResult<any>> => {
+    ordersMutRef.current++; // a poll that started before this change is stale
+    const r = await runStaffAction<any>(`order:${orderId}`, `/api/orders/${encodeURIComponent(orderId)}`, 'PATCH', body);
+    ordersMutRef.current++;
+    if (!r.ok) {
       etagsRef.current.clear();
       syncOrdersRef.current?.();
-      showAppAlert(msg || (lang === 'uz' ? "Buyurtmani o'zgartirib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось изменить заказ. Попробуйте ещё раз.'));
-      return false;
-    };
-    try {
-      const res = await fetch(`/api/orders/${orderId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) return await failed(res);
-      return true;
-    } catch (err) {
-      console.error(err);
-      return await failed();
     }
+    return r;
+  };
+
+  const refreshOrdersNow = () => {
+    etagsRef.current.clear();
+    syncOrdersRef.current?.();
   };
 
   // Order Status update (Restaurant & Admin)
-  const updateOrderStatus = (orderId: string, status: OrderStatus) => {
+  const updateOrderStatus = async (orderId: string, status: OrderStatus): Promise<ActionResult> => {
     hapticImpact('medium');
-    setOrders(prev => prev.map(o => 
-      o.id === orderId ? { ...o, status } : o
-    ));
-    void patchStaffOrder(orderId, { status });
+    const r = await patchStaffOrder(orderId, { status });
+    if (r.ok) {
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
+      refreshOrdersNow();
+    }
+    return r;
   };
 
   const rateOrder = (orderId: string, rating: number, comment?: string) => {
@@ -2089,39 +2034,37 @@ const INITIAL_LOGS: AuditLog[] = [];
     setAppliedPromo(null);
   };
 
-  const addPromoCode = (promo: PromoCode) => {
+  const addPromoCode = async (promo: PromoCode): Promise<ActionResult> => {
     hapticImpact('medium');
-    setPromoCodes(prev => [promo, ...prev]);
-    logAction('admin', 'Super Admin', 'Promokod qo\'shildi', `Yangi ${promo.code} promokodi yaratildi`, 'success');
-    fetch('/api/promos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(promo),
-    }).catch(console.error);
+    const r = await runStaffAction(`promo:add:${promo.id}`, '/api/promos', 'POST', promo);
+    if (r.ok) {
+      setPromoCodes(prev => [promo, ...prev.filter(p => p.id !== promo.id)]);
+      logAction('admin', 'Super Admin', "Promokod qo'shildi", `Yangi ${promo.code} promokodi yaratildi`, 'success');
+    }
+    return r;
   };
 
-
-  const deletePromoCode = (id: string) => {
+  const deletePromoCode = async (id: string): Promise<ActionResult> => {
     hapticImpact('heavy');
     const target = promoCodes.find(p => p.id === id);
-    setPromoCodes(prev => prev.filter(p => p.id !== id));
-    logAction('admin', 'Super Admin', 'Promokod o\'chirildi', `${target?.code || id} promokodi o'chirildi`, 'warning');
-    fetch(`/api/promos/${id}`, {
-      method: 'DELETE',
-    }).catch(console.error);
+    const r = await runStaffAction(`promo:delete:${id}`, `/api/promos/${encodeURIComponent(id)}`, 'DELETE');
+    if (r.ok) {
+      setPromoCodes(prev => prev.filter(p => p.id !== id));
+      logAction('admin', 'Super Admin', "Promokod o'chirildi", `${target?.code || id} promokodi o'chirildi`, 'warning');
+    }
+    return r;
   };
 
-  const togglePromoCodeStatus = (id: string) => {
+  const togglePromoCodeStatus = async (id: string): Promise<ActionResult> => {
     hapticImpact('light');
     const target = promoCodes.find(p => p.id === id);
     const nextStatus = !(target?.isActive ?? true);
-    setPromoCodes(prev => prev.map(p => p.id === id ? { ...p, isActive: nextStatus } : p));
-    logAction('admin', 'Super Admin', 'Promokod holati o\'zgartirildi', `${target?.code || id} ${nextStatus ? 'faollashtirildi' : 'to\'xtatildi'}`, 'info');
-    fetch(`/api/promos/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isActive: nextStatus }),
-    }).catch(console.error);
+    const r = await runStaffAction(`promo:toggle:${id}`, `/api/promos/${encodeURIComponent(id)}`, 'PATCH', { isActive: nextStatus });
+    if (r.ok) {
+      setPromoCodes(prev => prev.map(p => (p.id === id ? { ...p, isActive: nextStatus } : p)));
+      logAction('admin', 'Super Admin', "Promokod holati o'zgartirildi", `${target?.code || id} ${nextStatus ? 'faollashtirildi' : "to'xtatildi"}`, 'info');
+    }
+    return r;
   };
 
   const generatePromoCode = (type: 'percentage' | 'fixed', value: number, customPrefix: string = 'JANGOO'): PromoCode => {
@@ -2140,7 +2083,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       descriptionUz: `${type === 'percentage' ? `${value}% chegirma` : `${value.toLocaleString('ru-RU')} so'm chegirma vaucheri`}`,
       createdAt: new Date().toISOString().split('T')[0]
     };
-    addPromoCode(newPromo);
+    void addPromoCode(newPromo);
     return newPromo;
   };
 
@@ -2171,71 +2114,56 @@ const INITIAL_LOGS: AuditLog[] = [];
     }).catch(console.error);
   };
 
-  const clearAuditLogs = () => {
+  const clearAuditLogs = async (): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setAuditLogs([]);
-    fetch('/api/audit-logs', {
-      method: 'DELETE'
-    }).catch(console.error);
+    const r = await runStaffAction('audit:clear', '/api/audit-logs', 'DELETE');
+    if (r.ok) setAuditLogs([]);
+    return r;
   };
 
-  const adminUpdateOrder = (orderId: string, updates: Partial<Order>) => {
+  const adminUpdateOrder = async (orderId: string, updates: Partial<Order>): Promise<ActionResult> => {
     hapticImpact('medium');
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...updates } : o));
-    logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
-    void patchStaffOrder(orderId, updates);
-  };
-
-  const deleteOrder = (orderId: string) => {
-    hapticImpact('heavy');
-    setOrders(prev => prev.filter(o => o.id !== orderId));
-    logAction('admin', 'Super Admin', 'Buyurtma o\'chirildi', `Buyurtma #${orderId} butunlay o'chirildi`, 'alert');
-    fetch(`/api/orders/${orderId}`, {
-      method: 'DELETE',
-    }).catch(console.error);
-  };
-
-  const cancelOrder = (
-    orderId: string, 
-    reason: string = 'Buyurtma bekor qilindi', 
-    cancelledBy: 'customer' | 'restaurant' | 'courier' | 'admin' = 'admin'
-  ): { success: boolean; error?: string } => {
-    hapticImpact('heavy');
-    const existing = orders.find(o => o.id === orderId);
-
-    // Business rule: the customer can cancel only in the first 30 seconds, before the kitchen accepts.
-    if (cancelledBy === 'customer') {
-      if (existing && cancelMsLeft(existing, Date.now()) <= 0) {
-        hapticImpact('heavy');
-        return {
-          success: false,
-          error: "Bekor qilish vaqti tugadi yoki oshxona qabul qilgan. Oshxonaga qo'ng'iroq qiling.",
-        };
-      }
+    const r = await patchStaffOrder(orderId, updates);
+    if (r.ok) {
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, ...updates } : o)));
+      logAction('admin', 'Super Admin', 'Buyurtma tahrirlandi', `Buyurtma #${orderId} o'zgartirildi (${Object.keys(updates).join(', ')})`, 'warning');
+      refreshOrdersNow();
     }
+    return r;
+  };
 
-    setOrders(prev => prev.map(o => 
-      o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy } : o
-    ));
+  const deleteOrder = async (orderId: string): Promise<ActionResult> => {
+    hapticImpact('heavy');
+    const r = await runStaffAction(`order:delete:${orderId}`, `/api/orders/${encodeURIComponent(orderId)}`, 'DELETE');
+    if (r.ok) {
+      setOrders(prev => prev.filter(o => o.id !== orderId));
+      logAction('admin', 'Super Admin', "Buyurtma o'chirildi", `Buyurtma #${orderId} butunlay o'chirildi`, 'alert');
+    }
+    return r;
+  };
 
-    const actorName = cancelledBy === 'customer' 
-      ? (user.firstName || 'Mijoz') 
-      : cancelledBy === 'restaurant' 
-      ? (authenticatedStaff?.name || 'Oshxona') 
-      : cancelledBy === 'courier' 
-      ? (authenticatedStaff?.name || 'Kuryer') 
+  const cancelOrder = async (
+    orderId: string,
+    reason: string = 'Buyurtma bekor qilindi',
+    cancelledBy: 'customer' | 'restaurant' | 'courier' | 'admin' = 'admin'
+  ): Promise<ActionResult> => {
+    hapticImpact('heavy');
+    // Customers cancel through cancelMyOrder (the server enforces the 30 s window); this one is for staff
+    if (cancelledBy === 'customer') {
+      return { ok: false, error: "Bekor qilish vaqti tugadi yoki oshxona qabul qilgan. Oshxonaga qo'ng'iroq qiling." };
+    }
+    const r = await patchStaffOrder(orderId, { status: 'cancelled', cancelReason: reason, cancelledBy });
+    if (!r.ok) return r;
+    setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy } : o)));
+    const actorName = cancelledBy === 'restaurant'
+      ? (authenticatedStaff?.name || 'Oshxona')
+      : cancelledBy === 'courier'
+      ? (authenticatedStaff?.name || 'Kuryer')
       : 'Super Admin';
-
     logAction(cancelledBy, actorName, 'Buyurtma bekor qilindi', `Buyurtma #${orderId} bekor qilindi (${actorName}). Sabab: ${reason}`, 'alert');
-
-    fetch(`/api/orders/${orderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'cancelled', cancelReason: reason, cancelledBy }),
-    }).catch(console.error);
-
+    refreshOrdersNow();
     hapticImpact('medium');
-    return { success: true };
+    return r;
   };
 
   // The server refunds J-Coins on cancel: re-read the balance
@@ -2295,19 +2223,16 @@ const INITIAL_LOGS: AuditLog[] = [];
     }
   };
 
-  const resetStaffPassword = (id: string, customPass?: string): string => {
+  const resetStaffPassword = async (id: string, customPass?: string): Promise<ActionResult<{ pass: string }>> => {
     hapticImpact('heavy');
     const newPass = customPass || generateStaffPassword();
-    setStaffAccounts(prev => prev.map(s => s.id === id ? { ...s, pass: newPass } : s));
+    const r = await runStaffAction(`staff:pass:${id}`, `/api/staff/${encodeURIComponent(id)}`, 'PATCH', { pass: newPass });
+    if (!r.ok) return r;
+    setStaffAccounts(prev => prev.map(s => (s.id === id ? { ...s, pass: newPass } : s)));
     const target = staffAccounts.find(s => s.id === id);
     // Never write passwords into audit logs.
     logAction('admin', 'Super Admin', 'Xodim paroli yangilandi', `"${target?.name || id}" uchun yangi parol o'rnatildi`, 'warning');
-    fetch(`/api/staff/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pass: newPass }),
-    }).catch(console.error);
-    return newPass;
+    return { ok: true, data: { pass: newPass } };
   };
 
   // One checkout attempt = one Idempotency-Key (+ order id). Kept (also across a reload) until the
@@ -2505,70 +2430,87 @@ const INITIAL_LOGS: AuditLog[] = [];
   }, [orders, branches, customers]);
 
   const restaurantStats = useMemo(() => {
-    const branchOrders = orders.filter(o => o.branchId === activeBranchId || !o.branchId);
-    const active = branchOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+    // Cancelled orders are not sales
+    const branchOrders = orders.filter(o => (o.branchId === activeBranchId || !o.branchId) && o.status !== 'cancelled');
+    const active = branchOrders.filter(o => o.status !== 'completed');
     const cooking = branchOrders.filter(o => o.status === 'cooking');
-    const rev = branchOrders.reduce((sum, o) => sum + o.total, 0) + (currentBranch?.totalRevenue || 0);
+    const rev = branchOrders.reduce((sum, o) => sum + o.total, 0);
 
     return {
       branchRevenue: rev,
-      branchOrdersCount: branchOrders.length + (currentBranch?.totalOrders || 0),
+      branchOrdersCount: branchOrders.length,
       activeOrdersCount: active.length,
       cookingOrdersCount: cooking.length,
-      rating: currentBranch?.rating || 4.9
     };
   }, [orders, activeBranchId, currentBranch]);
 
   // Courier State
   const [courierIsOnline, setCourierIsOnline] = useState<boolean>(true);
-  const [courierEarnings, setCourierEarnings] = useState<number>(135000);
-  const [courierDeliveriesCount, setCourierDeliveriesCount] = useState<number>(9);
+  // Real numbers from the server (Asia/Tashkent day, payout frozen per order); null until known
+  const [courierStatsData, setCourierStatsData] = useState<{ todayEarnings: number; todayDeliveriesCount: number } | null>(null);
 
-  const acceptOrderAsCourier = (orderId: string) => {
-    hapticImpact('heavy');
-    setOrders(prev => prev.map(o => 
-      o.id === orderId ? { ...o, status: 'delivering', eta: '15-20 daqiqa' } : o
-    ));
-    void patchStaffOrder(orderId, { status: 'delivering' });
+  const refreshCourierStats = async () => {
+    if (!getStaffToken()) return;
+    const r = await staffRequest<any>('/api/courier/stats');
+    if (r.ok && r.data && typeof r.data.todayCount === 'number') {
+      setCourierStatsData({ todayEarnings: Number(r.data.todayEarnings) || 0, todayDeliveriesCount: r.data.todayCount });
+    }
   };
 
-  const deliverOrderAsCourier = (orderId: string) => {
+  useEffect(() => {
+    if (currentRole !== 'courier') {
+      setCourierStatsData(null);
+      return;
+    }
+    void refreshCourierStats();
+    const t = setInterval(() => void refreshCourierStats(), 60_000);
+    return () => clearInterval(t);
+  }, [currentRole]);
+
+  const acceptOrderAsCourier = async (orderId: string): Promise<ActionResult> => {
     hapticImpact('heavy');
-    setOrders(prev => prev.map(o => 
-      o.id === orderId ? { ...o, status: 'completed', eta: 'Yetkazilgan' } : o
-    ));
-    void patchStaffOrder(orderId, { status: 'completed' }).then(ok => {
-      if (!ok) return;
-      setCourierEarnings(prev => prev + 15000); // 15 000 so'm per delivery
-      setCourierDeliveriesCount(prev => prev + 1);
-    });
+    const r = await patchStaffOrder(orderId, { status: 'delivering' });
+    if (r.ok) {
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'delivering' } : o)));
+      refreshOrdersNow();
+    }
+    return r;
   };
 
-  const courierStats = useMemo(() => ({
-    todayEarnings: courierEarnings,
-    todayDeliveriesCount: courierDeliveriesCount,
-    rating: 4.95,
-    totalDeliveries: courierDeliveriesCount + 142
-  }), [courierEarnings, courierDeliveriesCount]);
+  const deliverOrderAsCourier = async (orderId: string): Promise<ActionResult> => {
+    hapticImpact('heavy');
+    const r = await patchStaffOrder(orderId, { status: 'completed' });
+    if (r.ok) {
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'completed' } : o)));
+      void refreshCourierStats();
+      refreshOrdersNow();
+    }
+    return r;
+  };
 
+  const courierStats = courierStatsData;
+
+  // Real totals of the orders loaded so far (no estimates, no made-up margins)
   const profitForecast = useMemo<ProfitForecast>(() => {
-    const totalGmv = adminStats.totalRevenue || 148500000;
-    const commissionRate = appSettings.platformCommissionRate || 15;
+    const valid = orders.filter(o => o.status !== 'cancelled');
+    const totalGmv = valid.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const commissionRate = appSettings.platformCommissionRate || 0;
     const commissionIncome = Math.round(totalGmv * (commissionRate / 100));
-    const deliveryIncome = orders.filter(o => o.deliveryType === 'delivery').length * (appSettings.defaultDeliveryFee || 15000);
-    const operatingCosts = Math.round(commissionIncome * 0.28);
-    const netPlatformProfit = commissionIncome + Math.round(deliveryIncome * 0.15) - operatingCosts;
+    const deliveryIncome = valid.filter(o => o.deliveryType === 'delivery').reduce((sum, o) => sum + (Number(o.deliveryFee) || 0), 0);
 
-    const restaurantProjected = Math.round(totalGmv * 0.85);
-    const foodCostMargin = 34;
-    const laborMargin = 16;
-    const netKitchenProfit = Math.round(restaurantProjected * (1 - (foodCostMargin + laborMargin) / 100));
+    const delivered = orders.filter(o => o.status === 'completed' && o.deliveryType === 'delivery');
+    const defaultPayout = appSettings.courierPayoutPerOrder || 0;
+    const totalEarningsPool = delivered.reduce((sum, o) => sum + (typeof o.courierPayout === 'number' ? o.courierPayout : defaultPayout), 0);
+    const activeCouriersCount = staffAccounts.filter(s => s.role === 'courier' && s.isActive).length;
 
-    const totalDeliveries = Math.max(orders.length, 120);
-    const courierPayout = appSettings.courierPayoutPerOrder || 15000;
-    const totalEarningsPool = totalDeliveries * courierPayout;
-    const activeCouriersCount = staffAccounts.filter(s => s.role === 'courier' && s.isActive).length || 8;
-    const avgCourierMonthly = Math.round((totalEarningsPool * 4) / Math.max(1, activeCouriersCount));
+    const sold = new Map<string, number>();
+    for (const o of valid) {
+      for (const item of o.items || []) {
+        const title = item.product?.titleUz;
+        if (title) sold.set(title, (sold.get(title) || 0) + (Number(item.quantity) || 1));
+      }
+    }
+    const topDishName = [...sold.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
     return {
       projectedGmv: totalGmv,
@@ -2576,26 +2518,26 @@ const INITIAL_LOGS: AuditLog[] = [];
         commissionRate,
         commissionIncome,
         deliveryIncome,
-        operatingCosts,
-        netProfit: netPlatformProfit,
-        growthRate: 24.8
+        operatingCosts: 0,
+        netProfit: commissionIncome,
+        growthRate: 0
       },
       restaurantForecast: {
-        projectedRevenue: restaurantProjected,
-        foodCostMargin,
-        laborMargin,
-        netKitchenProfit,
-        topDishName: products[0]?.titleUz || 'Chizzi Lavash Standart'
+        projectedRevenue: totalGmv - commissionIncome,
+        foodCostMargin: 0,
+        laborMargin: 0,
+        netKitchenProfit: totalGmv - commissionIncome,
+        topDishName
       },
       courierForecast: {
-        totalDeliveries,
-        averagePayoutPerOrder: courierPayout,
+        totalDeliveries: delivered.length,
+        averagePayoutPerOrder: delivered.length ? Math.round(totalEarningsPool / delivered.length) : defaultPayout,
         totalEarningsPool,
-        avgCourierMonthlyPayout: avgCourierMonthly,
+        avgCourierMonthlyPayout: Math.round(totalEarningsPool / Math.max(1, activeCouriersCount)),
         activeCouriersCount
       }
     };
-  }, [adminStats.totalRevenue, appSettings, orders, staffAccounts, products]);
+  }, [orders, appSettings, staffAccounts]);
 
   return (
     <AppContext.Provider
@@ -2692,6 +2634,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         activeOrders,
         ordersSynced,
         ordersOffline,
+        ordersSyncError,
+        lastSyncAt,
         refreshOrders: () => syncOrdersRef.current?.(),
         notifications,
         unreadNotificationsCount,
