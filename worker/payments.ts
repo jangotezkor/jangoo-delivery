@@ -7,6 +7,7 @@ import type { Env } from './index';
 import { HttpError, json, readJson } from './http';
 import { IP_FLOOD_LIMIT, clientIp, md5Hex, randomDigits, rateLimit, safeEqual, sha256Hex, str } from './security';
 import { webappUrlOf } from './telegram';
+import { recordStatusEvent } from './orderStatus';
 
 const ORDER_ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
 
@@ -23,7 +24,8 @@ async function loadOrder(env: Env, orderId: unknown): Promise<{ id: string; tota
 
 async function markOrderPaid(env: Env, orderId: string) {
   // Paid orders go straight to the kitchen, but never resurrect cancelled/completed ones.
-  await env.DB.prepare("UPDATE orders SET status = 'cooking' WHERE id = ? AND status = 'received'").bind(orderId).run();
+  const res = await env.DB.prepare("UPDATE orders SET status = 'cooking' WHERE id = ? AND status = 'received'").bind(orderId).run();
+  if (res.meta?.changes) await recordStatusEvent(env.DB, orderId, 'cooking');
 }
 
 // -------------------------------------------------------------------------

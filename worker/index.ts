@@ -30,7 +30,7 @@ import {
   verifyPassword,
   verifyTelegramInitData,
 } from './security';
-import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, customerStatusText, ensureOrderColumns } from './orderStatus';
+import { ORDER_STATUSES, applyOrderTransition, checkStaffTransition, customerStatusText, ensureOrderColumns, recordStatusEvent } from './orderStatus';
 import {
   type TelegramJob,
   deliverTelegram,
@@ -38,6 +38,7 @@ import {
   handleTelegramWebhook,
   notifyCustomer,
   notifyStaffBotNewOrder,
+  notifyStaffOrderCancelled,
   runTelegramJob,
   webappUrlOf,
 } from './telegram';
@@ -144,7 +145,7 @@ export default {
         response = await handleApi(request, env, url, session, ctx);
       } catch (err) {
         if (err instanceof HttpError) {
-          response = json({ error: err.message }, err.status);
+          response = json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
         } else {
           // Never leak internal error details to clients
           console.error('API error:', url.pathname, err);
@@ -1465,9 +1466,18 @@ function formatOrderRow(r: any) {
       },
     };
   });
-  const { itemsJson: _ignored, ...rest } = r;
+  const { itemsJson: _ignored, statusTimesJson, ...rest } = r;
+  let statusTimes: Record<string, number> | undefined;
+  if (statusTimesJson) {
+    try {
+      const raw = JSON.parse(statusTimesJson);
+      statusTimes = {};
+      for (const [k, v] of Object.entries(raw || {})) if (Number.isFinite(Number(v))) statusTimes[k] = Number(v);
+    } catch {}
+  }
   return {
     ...rest,
+    ...(statusTimes ? { statusTimes } : {}),
     items: normalizedItems,
     total: Number(r.total) || 0,
     subtotal: Number(r.subtotal) || 0,
@@ -1478,6 +1488,8 @@ function formatOrderRow(r: any) {
 
 const ORDER_COLUMNS =
   'id, date, items_json as itemsJson, subtotal, delivery_fee as deliveryFee, discount, total, status, delivery_type as deliveryType, address, customer_name as customerName, customer_phone as customerPhone, branch_id as branchId, payment_method as paymentMethod, phone, eta, note, cancel_reason as cancelReason, cancelled_by as cancelledBy, created_at as createdAt';
+const ORDER_COLUMNS_STAFF = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng`;
+const ORDER_COLUMNS_CUSTOMER = `${ORDER_COLUMNS_STAFF}, (SELECT json_group_object(status, at) FROM order_status_events e WHERE e.order_id = orders.id) as statusTimesJson`;
 
 /**
  * Admin sees all orders; kitchen staff see their branch; couriers see only
@@ -1491,20 +1503,20 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
   let anonymous = false;
 
   if (session?.role === 'admin') {
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders ORDER BY created_at DESC LIMIT 200`);
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders ORDER BY created_at DESC LIMIT 200`);
   } else if (session?.role === 'restaurant' && session.branchId) {
     stmt = db
-      .prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE branch_id = ? OR branch_id IS NULL OR branch_id = '' ORDER BY created_at DESC LIMIT 200`)
+      .prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE branch_id = ? OR branch_id IS NULL OR branch_id = '' ORDER BY created_at DESC LIMIT 200`)
       .bind(session.branchId);
   } else if (session?.role === 'restaurant') {
     // Kitchen account without a branch (legacy): recent orders only
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE created_at > ? ORDER BY created_at DESC LIMIT 200`).bind(Date.now() - DAY_MS);
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE created_at > ? ORDER BY created_at DESC LIMIT 200`).bind(Date.now() - DAY_MS);
   } else if (session?.role === 'courier') {
     stmt = db.prepare(
-      `SELECT ${ORDER_COLUMNS} FROM orders WHERE status IN ('received', 'cooking', 'ready', 'delivering') ORDER BY created_at DESC LIMIT 200`,
+      `SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE status IN ('received', 'cooking', 'ready', 'delivering') ORDER BY created_at DESC LIMIT 200`,
     );
   } else if (session?.kind === 'user' && session.phone) {
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
   } else {
     const ids = (url.searchParams.get('ids') || '')
       .split(',')
@@ -1512,7 +1524,7 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
       .filter(s => NEW_ORDER_ID_RE.test(s))
       .slice(0, 20);
     if (ids.length === 0) return json([], 200, { 'Cache-Control': 'no-store' });
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at DESC`).bind(...ids);
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at DESC`).bind(...ids);
     anonymous = true;
   }
 
@@ -1520,7 +1532,7 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
   const formatted = results.map(formatOrderRow).map(o => {
     if (!anonymous) return o;
     // Order id alone never reveals who ordered or where to
-    const { customerName: _n, customerPhone: _cp, phone: _p, address: _a, note: _note, ...rest } = o;
+    const { customerName: _n, customerPhone: _cp, phone: _p, address: _a, note: _note, lat: _lat, lng: _lng, ...rest } = o;
     return rest;
   });
   const etag = `W/"${(await sha256Hex(JSON.stringify(formatted))).slice(0, 24)}"`;
@@ -1545,8 +1557,8 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   const clientRequestId = /^[A-Za-z0-9_-]{8,64}$/.test(rawKey) ? rawKey : null;
   const replay = async (): Promise<Response | null> => {
     const lookups: D1PreparedStatement[] = [];
-    if (clientRequestId) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE client_request_id = ?`).bind(clientRequestId));
-    if (NEW_ORDER_ID_RE.test(String(body.id || ''))) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = ?`).bind(String(body.id)));
+    if (clientRequestId) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE client_request_id = ?`).bind(clientRequestId));
+    if (NEW_ORDER_ID_RE.test(String(body.id || ''))) lookups.push(db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE id = ?`).bind(String(body.id)));
     for (const stmt of lookups) {
       const existing = await stmt.first<any>();
       if (!existing) continue;
@@ -1615,6 +1627,14 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   // ---- Delivery fee, promo code and coins are recomputed server-side ----
   const settings = await loadSettings(db);
   const deliveryType = body.deliveryType === 'pickup' ? 'pickup' : 'delivery';
+  const la = Number(body.lat);
+  const lo = Number(body.lng);
+  const hasGeo = deliveryType === 'delivery' && body.lat != null && body.lng != null && Number.isFinite(la) && Number.isFinite(lo) && la > 37 && la < 46 && lo > 55 && lo < 74; // Uzbekistan bbox
+  const lat = hasGeo ? Math.round(la * 1e6) / 1e6 : null;
+  const lng = hasGeo ? Math.round(lo * 1e6) / 1e6 : null;
+  let address = str(body.address, 300);
+  if (deliveryType === 'delivery' && !address && hasGeo) address = `Xaritadagi nuqta (${lat!.toFixed(5)}, ${lng!.toFixed(5)})`;
+  if (deliveryType === 'delivery' && !address) throw new HttpError(400, "Manzilni kiriting yoki xaritada nuqtani belgilang");
   const deliveryFee =
     deliveryType === 'pickup' || subtotal >= Number(settings.freeDeliveryThreshold) ? 0 : Number(settings.defaultDeliveryFee) || 0;
 
@@ -1679,7 +1699,9 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     total,
     status: 'received',
     deliveryType,
-    address: str(body.address, 300),
+    address,
+    lat,
+    lng,
     customerName: str(body.customerName, 80),
     customerPhone: phone,
     branchId,
@@ -1688,6 +1710,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     eta: deliveryType === 'delivery' ? `~${Number(settings.estimatedDeliveryMinutes) || 30} daqiqa` : '10-15 daqiqa',
     note: str(body.note, 1000) || null,
     createdAt,
+    statusTimes: { received: createdAt } as Record<string, number>,
   };
 
   // Coins are taken first and only if the balance still covers them (two parallel orders
@@ -1704,12 +1727,12 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   try {
     await db
       .prepare(
-        'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded, client_request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0, ?)',
+        'INSERT INTO orders (id, date, items_json, subtotal, delivery_fee, discount, total, status, delivery_type, address, customer_name, customer_phone, branch_id, payment_method, phone, eta, note, cancel_reason, cancelled_by, created_at, user_id, coins_used, cashback_amount, coins_refunded, client_request_id, delivery_lat, delivery_lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0, 0, ?, ?, ?)',
       )
       .bind(
         order.id, order.date, JSON.stringify(items), order.subtotal, order.deliveryFee, order.discount, order.total, order.status,
         order.deliveryType, order.address, order.customerName, order.customerPhone, order.branchId, order.paymentMethod, order.phone,
-        order.eta, order.note, createdAt, userId, coinsUsed, clientRequestId,
+        order.eta, order.note, createdAt, userId, coinsUsed, clientRequestId, lat, lng,
       )
       .run();
   } catch (e) {
@@ -1723,6 +1746,8 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     }
     throw e;
   }
+
+  await recordStatusEvent(db, id, 'received', createdAt);
 
   if (promoId) {
     await db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').bind(promoId).run();
@@ -1769,11 +1794,13 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   return json({ success: true, order: { ...order, items }, orderId: id, ...(balance ? { coins: Number(balance.coins) || 0 } : {}) });
 }
 
+const CUSTOMER_CANCEL_WINDOW_MS = 30_000;
+
 async function updateOrder(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
   const db = env.DB;
   const body = await readJson(request, 20_000);
   const order = await db
-    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type FROM orders WHERE id = ?')
+    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type, created_at, payment_method FROM orders WHERE id = ?')
     .bind(id)
     .first<any>();
   if (!order) throw new HttpError(404, 'Buyurtma topilmadi');
@@ -1812,13 +1839,21 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       throw new HttpError(429, "Juda ko'p so'rov");
     }
     const ownsBySession = session?.kind === 'user' && session.phone && [order.phone, order.customer_phone].map(normalizePhone).includes(session.phone);
-    const ownsById = NEW_ORDER_ID_RE.test(id); // holder of an unguessable order id
-    if (!ownsBySession && !ownsById) throw new HttpError(403, "Bu amal uchun ruxsat yo'q");
+    // Cancelling needs the logged-in owner: holding the order id alone is not enough.
+    if (!ownsBySession) throw new HttpError(403, "Bu buyurtma sizga tegishli emas");
     if (status !== 'cancelled' || Object.keys(body).some(k => !['status', 'cancelReason', 'cancelledBy'].includes(k))) {
       throw new HttpError(403, 'Mijoz faqat buyurtmani bekor qila oladi');
     }
-    if (order.status !== 'received' && order.status !== 'cancelled') {
-      throw new HttpError(409, "Oshxona allaqachon tayyorlashni boshlagan! Pishirish boshlangach buyurtmani bekor qilib bo'lmaydi.");
+    if (order.status !== 'cancelled') {
+      if (order.status !== 'received') {
+        throw new HttpError(409, "Oshxona buyurtmani qabul qilgan. Bekor qilish uchun oshxonaga qo'ng'iroq qiling.", 'KITCHEN_ACCEPTED');
+      }
+      if (Date.now() - Number(order.created_at) > CUSTOMER_CANCEL_WINDOW_MS + 5_000) {
+        throw new HttpError(409, "Bekor qilish vaqti (30 soniya) tugadi. Oshxonaga qo'ng'iroq qiling.", 'CANCEL_WINDOW_EXPIRED');
+      }
+      if (order.payment_method !== 'cash') {
+        throw new HttpError(409, "Onlayn to'langan buyurtmani bekor qilish uchun oshxonaga qo'ng'iroq qiling.", 'PAID_ONLINE');
+      }
     }
     extraSets.push('cancel_reason = ?', 'cancelled_by = ?');
     extraBindings.push(str(body.cancelReason, 300) || null, 'customer');
@@ -1841,6 +1876,10 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       if (status && now?.status === status) return json({ success: true, id, status, alreadyApplied: true });
       throw new HttpError(409, "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring.");
     }
+  }
+
+  if (!isStaff && status === 'cancelled' && order.status !== 'cancelled') {
+    ctx.waitUntil(notifyStaffOrderCancelled(env, { id, branchId: order.branch_id }).catch(e => console.error('Cancel staff notify error:', e)));
   }
 
   if (status && status !== order.status) {
@@ -1898,10 +1937,11 @@ async function autoDispatch(env: Env): Promise<Response> {
       }
     }
     load.set(best.courierId, (load.get(best.courierId) || 0) + 1);
-    await db
+    const dispatched = await db
       .prepare("UPDATE orders SET status = 'delivering', note = ? WHERE id = ? AND status = 'ready'")
       .bind(`Kuryer: ${best.name} (~${bestDist.toFixed(1)} km)`, order.id)
       .run();
+    if (dispatched.meta?.changes) await recordStatusEvent(db, order.id, 'delivering');
     assignments.push({ orderId: order.id, courierName: best.name, distanceKm: Number(bestDist.toFixed(2)) });
   }
 

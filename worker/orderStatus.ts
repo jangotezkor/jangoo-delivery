@@ -76,12 +76,18 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['cashback_amount', 'INTEGER DEFAULT 0'],
     ['coins_refunded', 'INTEGER DEFAULT 0'],
     ['client_request_id', 'TEXT'], // also added by migrations/0003_idempotency.sql
+    ['delivery_lat', 'REAL'],
+    ['delivery_lng', 'REAL'],
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
   }
   await db
     .prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_request_id ON orders(client_request_id) WHERE client_request_id IS NOT NULL')
+    .run()
+    .catch(() => {});
+  await db
+    .prepare('CREATE TABLE IF NOT EXISTS order_status_events (order_id TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (order_id, status))')
     .run()
     .catch(() => {});
   await db
@@ -131,8 +137,20 @@ export async function applyOrderTransition(
     .bind(next, ...extraBindings, orderId, expectedStatus)
     .run();
   if (!res.meta?.changes) return false;
-  if (next !== expectedStatus) await applyCoinEffects(db, orderId, next);
+  if (next !== expectedStatus) {
+    await recordStatusEvent(db, orderId, next);
+    await applyCoinEffects(db, orderId, next);
+  }
   return true;
+}
+
+/** Stores the first time an order reached `status` (used by the customer tracking timeline). */
+export async function recordStatusEvent(db: D1Database, orderId: string, status: string, at: number = Date.now()): Promise<void> {
+  await db
+    .prepare('INSERT OR IGNORE INTO order_status_events (order_id, status, at) VALUES (?, ?, ?)')
+    .bind(orderId, status, at)
+    .run()
+    .catch(() => {});
 }
 
 async function cashbackPercent(db: D1Database): Promise<number> {

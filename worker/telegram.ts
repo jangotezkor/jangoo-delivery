@@ -619,12 +619,24 @@ function parseItems(order: any): any[] {
   }
 }
 
+/** "\n🗺 <a>…</a>" line for an order with coordinates, else ''. */
+function mapLinkHtml(order: any): string {
+  const la = order.lat ?? order.delivery_lat;
+  const lo = order.lng ?? order.delivery_lng;
+  if (la == null || lo == null) return '';
+  const geoLa = Number(la);
+  const geoLo = Number(lo);
+  if (!Number.isFinite(geoLa) || !Number.isFinite(geoLo)) return '';
+  return `\n🗺 <a href="https://yandex.uz/maps/?pt=${geoLo},${geoLa}&amp;z=17&amp;l=map">Xaritada ochish</a>`;
+}
+
 /** One order as an HTML card (all user data escaped). */
 function orderCardText(order: any): string {
   const items = parseItems(order)
     .map((i: any) => `• ${Number(i.quantity) || 1}x ${escapeHtml(i.product?.titleUz || i.title || 'Taom')}`)
     .join('\n');
   const status = String(order.status || 'received');
+  const mapLink = mapLinkHtml(order);
   const title = status === 'received' ? `🚨 <b>YANGI BUYURTMA #${escapeHtml(order.id)}</b>` : `🔔 <b>Buyurtma #${escapeHtml(order.id)}</b>`;
   return (
     `${title}\n` +
@@ -632,7 +644,7 @@ function orderCardText(order: any): string {
     (items ? `${items}\n\n` : '') +
     `👤 Mijoz: <b>${escapeHtml(order.customerName || 'Mijoz')}</b>\n` +
     `📞 Tel: ${escapeHtml(order.customerPhone || order.phone || '-')}\n` +
-    `📍 Manzil: <b>${escapeHtml(order.address || 'Buvayda tumani')}</b>\n` +
+    `📍 Manzil: <b>${escapeHtml(order.address || 'Buvayda tumani')}</b>${mapLink}\n` +
     `💳 To'lov: ${escapeHtml(String(order.paymentMethod || 'cash').toUpperCase())}\n` +
     `💵 Jami: <b>${formatSum(Number(order.total || 0))} so'm</b>` +
     (order.note ? `\n📝 Izoh: <i>${escapeHtml(order.note)}</i>` : '')
@@ -914,10 +926,10 @@ async function sendActiveOrdersToStaff(
   const branchFilter = link.role === 'restaurant' && link.branch_id;
   const stmt = branchFilter
     ? env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
       ).bind(link.branch_id)
     : env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 8",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 8",
       );
   const { results } = await stmt.all<any>();
   const orders = results || [];
@@ -937,7 +949,7 @@ async function sendActiveOrdersToStaff(
           (o: any) =>
             `<b>#${escapeHtml(o.id)}</b> · ${STAFF_STATUS_TEXT[o.status] || escapeHtml(o.status)}\n` +
             `👤 ${escapeHtml(o.customerName || 'Mijoz')} · ${escapeHtml(o.customerPhone || '-')}\n` +
-            `📍 ${escapeHtml(o.address || 'Buvayda tumani')}\n` +
+            `📍 ${escapeHtml(o.address || 'Buvayda tumani')}${mapLinkHtml(o)}\n` +
             `💵 ${formatSum(Number(o.total || 0))} so'm`,
         )
         .join('\n\n');
@@ -975,6 +987,23 @@ export async function notifyStaffBotNewOrder(env: Env, order: any) {
     await deliverTelegram(env, 'staff', Number(row.chat_id), alertMsg, {
       inline_keyboard: orderCardKeyboard(row.role, card, webappUrl),
     });
+  }
+}
+
+/** Tells the kitchen (and admins) that the customer cancelled an order. */
+export async function notifyStaffOrderCancelled(env: Env, order: { id: string; branchId?: string | null }) {
+  if (!env.STAFF_BOT_TOKEN) return;
+  const { results } = await env.DB.prepare(
+    `SELECT l.chat_id, s.role, s.branch_id
+       FROM staff_bot_links l JOIN staff_accounts s ON s.id = l.staff_id
+      WHERE s.is_active = 1 LIMIT 100`,
+  ).all<any>();
+  if (!results || results.length === 0) return;
+  const text = `❌ <b>Mijoz buyurtmani bekor qildi #${escapeHtml(order.id)}</b>`;
+  for (const row of results) {
+    if (row.role === 'courier') continue;
+    if (row.role === 'restaurant' && row.branch_id && order.branchId && row.branch_id !== order.branchId) continue;
+    await deliverTelegram(env, 'staff', Number(row.chat_id), text);
   }
 }
 

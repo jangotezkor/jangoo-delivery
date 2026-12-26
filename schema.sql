@@ -54,9 +54,6 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_method TEXT NOT NULL,
   phone TEXT NOT NULL,
   eta TEXT,
-  note TEXT,
-  cancel_reason TEXT,
-  cancelled_by TEXT,
   created_at INTEGER NOT NULL
 );
 
