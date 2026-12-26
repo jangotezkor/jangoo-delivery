@@ -27,6 +27,7 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { branchLatLng } from '../data/branchCoords';
 import { formatSavedAddress } from '../utils/format';
 import { Branch } from '../types';
+import { useBackLayer } from '../hooks/useBackStack';
 import { getCurrentLocation, openTelegramLocationSettings, refineLocation } from '../utils/telegramLocation';
 
 export const AddressSelectorModal: React.FC = () => {
@@ -44,7 +45,8 @@ export const AddressSelectorModal: React.FC = () => {
     user,
     addSavedAddress,
     deleteSavedAddress,
-    setDefaultAddress
+    setDefaultAddress,
+    setSelectedCoords
   } = useApp();
   const { hapticImpact, hapticNotification } = useTelegram();
 
@@ -62,6 +64,14 @@ export const AddressSelectorModal: React.FC = () => {
   // With no saved addresses the form is the only thing to show
   const formVisible = showNewAddressForm || user.savedAddresses.length === 0;
   
+  // Delivery/pickup choice is a draft until "Manzilni tasdiqlash" is pressed
+  const [draftType, setDraftType] = useState<'delivery' | 'pickup'>(deliveryType);
+  // True once the user really placed the pin (GPS fix, drag or map tap)
+  const [pinSet, setPinSet] = useState(false);
+  const lastGeocodedRef = useRef('');
+  const [undoAddr, setUndoAddr] = useState<(typeof user.savedAddresses)[number] | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Geolocation and map states (Buvayda markazi koordinatalari)
   const [isLocating, setIsLocating] = useState(false);
   const [gpsCoordinates, setGpsCoordinates] = useState<{ lat: number; lng: number }>({ lat: 40.5847, lng: 71.0425 });
@@ -83,9 +93,20 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Every time the modal opens: saved list first, or the form when there is nothing saved yet
   useEffect(() => {
-    if (isAddressModalOpen) setShowNewAddressForm(user.savedAddresses.length === 0);
+    if (isAddressModalOpen) {
+      setShowNewAddressForm(user.savedAddresses.length === 0);
+      setDraftType(deliveryType);
+      setPinSet(false);
+      lastGeocodedRef.current = '';
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAddressModalOpen]);
+
+  useEffect(() => () => { if (undoTimerRef.current) clearTimeout(undoTimerRef.current); }, []);
+
+  // Back button / Escape: first leave the "new address" form, then close the modal
+  useBackLayer(isAddressModalOpen, () => setIsAddressModalOpen(false));
+  useBackLayer(isAddressModalOpen && formVisible && user.savedAddresses.length > 0, () => setShowNewAddressForm(false));
 
   useBodyScrollLock(isAddressModalOpen);
 
@@ -113,6 +134,7 @@ export const AddressSelectorModal: React.FC = () => {
   };
 
   const showFix = (lat: number, lng: number, accuracy?: number) => {
+    setPinSet(true);
     setGpsCoordinates({ lat, lng });
     const map = mapInstanceRef.current;
     if (map && markerRef.current) {
@@ -155,10 +177,12 @@ export const AddressSelectorModal: React.FC = () => {
 
         if (road) {
           const formatted = `${district}, ${road}${house}`.trim();
+          lastGeocodedRef.current = formatted;
           setStreetAddress(formatted);
           setGeoSuccessMessage(`Xaritadan belgilandi: ${formatted}`);
         } else if (data.display_name) {
           const short = data.display_name.split(',').slice(0, 3).join(', ');
+          lastGeocodedRef.current = short;
           setStreetAddress(short);
           setGeoSuccessMessage(`Xaritadan belgilandi: ${short}`);
         }
@@ -170,7 +194,7 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Initialize Leaflet Map
   useEffect(() => {
-    if (!isAddressModalOpen || deliveryType !== 'delivery' || !formVisible || !mapContainerRef.current) return;
+    if (!isAddressModalOpen || draftType !== 'delivery' || !formVisible || !mapContainerRef.current) return;
 
     // Small delay to ensure container is rendered and sized in DOM
     const timer = setTimeout(() => {
@@ -280,6 +304,7 @@ export const AddressSelectorModal: React.FC = () => {
       marker.on('dragend', () => {
         clearAccuracy();
         const pos = marker.getLatLng();
+        setPinSet(true);
         setGpsCoordinates({ lat: pos.lat, lng: pos.lng });
         reverseGeocode(pos.lat, pos.lng);
         hapticImpact('light');
@@ -290,6 +315,7 @@ export const AddressSelectorModal: React.FC = () => {
         const { lat, lng } = e.latlng;
         clearAccuracy();
         marker.setLatLng([lat, lng]);
+        setPinSet(true);
         setGpsCoordinates({ lat, lng });
         reverseGeocode(lat, lng);
         hapticImpact('light');
@@ -306,7 +332,7 @@ export const AddressSelectorModal: React.FC = () => {
         mapInstanceRef.current = null;
       }
     };
-  }, [isAddressModalOpen, deliveryType, branches, showNewAddressForm, formVisible]);
+  }, [isAddressModalOpen, draftType, branches, showNewAddressForm, formVisible]);
 
   if (!isAddressModalOpen) return null;
 
@@ -395,16 +421,20 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Save address logic
   const handleSave = () => {
-    if (deliveryType === 'delivery') {
-      if (!streetAddress.trim()) {
+    if (draftType === 'delivery') {
+      const text = streetAddress.trim();
+      if (!text && !pinSet) {
         setGeoSuccessMessage(null);
-        setGeoErrorMessage(lang === 'uz' ? "Ko'cha va uyni kiriting" : 'Укажите улицу и дом');
+        setGeoErrorMessage(lang === 'uz' ? "Xaritada nuqtani belgilang yoki ko'cha va uyni kiriting" : 'Отметьте точку на карте или укажите улицу и дом');
         hapticNotification('error');
         return;
       }
       hapticImpact('heavy');
+      const coords = pinSet ? { lat: gpsCoordinates.lat, lng: gpsCoordinates.lng } : null;
+      const street =
+        text || lastGeocodedRef.current || `Xaritadagi nuqta (${gpsCoordinates.lat.toFixed(5)}, ${gpsCoordinates.lng.toFixed(5)})`;
       const parts = {
-        address: streetAddress.trim(),
+        address: street,
         apartment: apartment.trim() || undefined,
         entrance: entrance.trim() || undefined,
         floor: floor.trim() || undefined,
@@ -418,12 +448,16 @@ export const AddressSelectorModal: React.FC = () => {
         addSavedAddress({
           title: addressTag,
           ...parts,
+          ...(coords ?? {}),
           isDefault: true
         });
       }
 
+      setDeliveryType('delivery');
       setSelectedAddress(fullAddr);
+      setSelectedCoords(coords);
     } else {
+      setDeliveryType('pickup');
       hapticImpact('heavy');
       setSelectedBranch(selectedBranchLocal);
     }
@@ -453,6 +487,7 @@ export const AddressSelectorModal: React.FC = () => {
           </div>
           <button
             onClick={() => setIsAddressModalOpen(false)}
+            aria-label={lang === 'uz' ? 'Yopish' : 'Закрыть'}
             className="w-8 h-8 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
@@ -463,9 +498,9 @@ export const AddressSelectorModal: React.FC = () => {
         <div className="p-3 pb-2 bg-white dark:bg-app-surface">
           <div className="p-1 bg-gray-100 dark:bg-app-raised rounded-2xl flex">
             <button
-              onClick={() => setDeliveryType('delivery')}
+              onClick={() => setDraftType('delivery')}
               className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
-                deliveryType === 'delivery'
+                draftType === 'delivery'
                   ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs ring-1 ring-brand-500/20'
                   : 'text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white'
               }`}
@@ -474,9 +509,9 @@ export const AddressSelectorModal: React.FC = () => {
               <span>{lang === 'uz' ? 'Yetkazish' : 'Доставка'}</span>
             </button>
             <button
-              onClick={() => setDeliveryType('pickup')}
+              onClick={() => setDraftType('pickup')}
               className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
-                deliveryType === 'pickup'
+                draftType === 'pickup'
                   ? 'bg-white dark:bg-app-hover text-brand-700 dark:text-brand-400 shadow-xs ring-1 ring-brand-500/20'
                   : 'text-gray-500 dark:text-app-muted hover:text-gray-800 dark:hover:text-white'
               }`}
@@ -489,7 +524,7 @@ export const AddressSelectorModal: React.FC = () => {
 
         {/* Modal Body */}
         <div className="overflow-y-auto overscroll-contain no-scrollbar p-4 space-y-4 flex-1">
-          {deliveryType === 'delivery' ? (
+          {draftType === 'delivery' ? (
             <>
               {/* Saved Addresses Quick Select */}
               {!formVisible && (
@@ -507,7 +542,9 @@ export const AddressSelectorModal: React.FC = () => {
                           onClick={() => {
                             const full = formatSavedAddress(addr);
                             setDefaultAddress(addr.id);
+                            setDeliveryType('delivery');
                             setSelectedAddress(full);
+                            setSelectedCoords(addr.lat != null && addr.lng != null ? { lat: addr.lat, lng: addr.lng } : null);
                             setIsAddressModalOpen(false);
                           }}
                           className={`p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
@@ -533,10 +570,14 @@ export const AddressSelectorModal: React.FC = () => {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 deleteSavedAddress(addr.id);
+                                setUndoAddr(addr);
+                                if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+                                undoTimerRef.current = setTimeout(() => setUndoAddr(null), 4000);
                               }}
-                              className="p-1 text-gray-400 hover:text-red-500 shrink-0"
+                              aria-label="Manzilni o'chirish"
+                              className="w-11 h-11 -my-2 -mr-1 flex items-center justify-center text-gray-400 hover:text-red-500 shrink-0"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           )}
                         </div>
@@ -555,6 +596,8 @@ export const AddressSelectorModal: React.FC = () => {
                     setEntrance('');
                     setFloor('');
                     setIntercom('');
+                    setPinSet(false);
+                    lastGeocodedRef.current = '';
                     setGeoErrorMessage(null);
                     setGeoSuccessMessage(null);
                     setShowNewAddressForm(true);
@@ -691,7 +734,9 @@ export const AddressSelectorModal: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-gray-900 dark:text-app-text uppercase tracking-wider">
-                      {lang === 'uz' ? "Ko'cha va uy" : 'Улица и дом'}
+                      {pinSet
+                        ? lang === 'uz' ? "Ko'cha va uy (ixtiyoriy)" : 'Улица и дом (необязательно)'
+                        : lang === 'uz' ? "Ko'cha va uy" : 'Улица и дом'}
                     </label>
                   </div>
                   
@@ -702,7 +747,6 @@ export const AddressSelectorModal: React.FC = () => {
                       onChange={(e) => setStreetAddress(e.target.value)}
                       placeholder={lang === 'uz' ? "Masalan: Mustaqillik ko'chasi, 24-uy" : 'Например: ул. Мустакиллик, 24'}
                       className="w-full px-4 py-3 pl-10 pr-10 rounded-2xl bg-white dark:bg-app-surface border-2 border-brand-500 dark:border-brand-500 text-sm font-bold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-400 focus:outline-hidden focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 shadow-xs"
-                      required
                     />
                     <MapPin className="w-5 h-5 text-brand-700 dark:text-brand-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     
@@ -897,6 +941,24 @@ export const AddressSelectorModal: React.FC = () => {
           )}
         </div>
 
+        {undoAddr && (
+          <div className="px-4 py-2.5 border-t border-gray-100 dark:border-app-border bg-gray-900 text-white flex items-center justify-between text-xs font-semibold">
+            <span>Manzil o'chirildi</span>
+            <button
+              type="button"
+              onClick={() => {
+                const { id: _id, ...rest } = undoAddr;
+                addSavedAddress(rest);
+                setUndoAddr(null);
+                if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+              }}
+              className="min-h-11 px-3 text-brand-300 font-bold"
+            >
+              Qaytarish
+            </button>
+          </div>
+        )}
+
         {/* Footer Actions */}
         <div className="p-4 border-t border-gray-100 dark:border-app-border bg-white dark:bg-app-surface flex space-x-2">
           <button
@@ -906,7 +968,7 @@ export const AddressSelectorModal: React.FC = () => {
           >
             {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
           </button>
-          {(deliveryType !== 'delivery' || formVisible) && (
+          {(draftType !== 'delivery' || formVisible) && (
           <button
             type="button"
             onClick={handleSave}

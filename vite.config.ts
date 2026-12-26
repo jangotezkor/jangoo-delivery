@@ -9,6 +9,8 @@ export default defineConfig({
     port: 5173,
     host: true,
     allowedHosts: true,
+    // Local API: npx wrangler dev --local (port 8787)
+    proxy: { '/api': 'http://localhost:8787' },
   },
   build: {
     rolldownOptions: {

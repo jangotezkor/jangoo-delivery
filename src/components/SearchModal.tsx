@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, Search as SearchIcon, ArrowLeft, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
@@ -44,6 +45,9 @@ export const SearchModal: React.FC = () => {
     .map(c => (lang === 'uz' ? c.nameUz : c.nameRu));
 
   useBodyScrollLock(isSearchOpen);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isSearchOpen, () => setIsSearchOpen(false));
 
   if (!isSearchOpen) return null;
 

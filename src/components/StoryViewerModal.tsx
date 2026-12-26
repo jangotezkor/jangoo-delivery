@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, ChevronLeft, ChevronRight, ShoppingBag, Eye, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTelegram } from '../hooks/useTelegram';
@@ -76,6 +77,9 @@ export const StoryViewerModal: React.FC = () => {
 
     return () => clearInterval(interval);
   }, [activeStory, isPaused, handleNext]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(!!activeStory, () => setActiveStory(null));
 
   if (!activeStory) return null;
 

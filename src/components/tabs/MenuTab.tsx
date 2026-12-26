@@ -234,7 +234,7 @@ export const MenuTab: React.FC = () => {
       <HeroBanners />
 
       {/* 5. Sticky Category Bar */}
-      <CategoryBar />
+      <CategoryBar spyEnabled={quickFilter === 'all' && !hasAdvancedFilter} />
 
       {/* Admin Quick Add Product Button */}
       {isAdminLoggedIn && (
@@ -326,7 +326,7 @@ export const MenuTab: React.FC = () => {
               <div
                 key={category.id}
                 id={`section-${category.id}`}
-                className="scroll-mt-44"
+                style={{ scrollMarginTop: 'calc(var(--app-header-h, 0px) + var(--cat-bar-h, 52px) + 8px)' }}
               >
                 {/* Category Title */}
                 <div className="flex items-center space-x-2 mb-3">

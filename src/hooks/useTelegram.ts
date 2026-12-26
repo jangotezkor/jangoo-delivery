@@ -79,7 +79,7 @@ export const APP_COLORS = {
 };
 
 /** Telegram clients older than the given Bot API version log warnings for newer methods. */
-function supports(tg: any, version: string): boolean {
+export function supports(tg: any, version: string): boolean {
   try {
     return typeof tg?.isVersionAtLeast === 'function' ? Boolean(tg.isVersionAtLeast(version)) : false;
   } catch {

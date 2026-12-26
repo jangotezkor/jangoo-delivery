@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, Bell, Clock, CheckCircle2, ChefHat, Bike, XCircle, Package } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -31,6 +32,9 @@ export const NotificationsModal: React.FC = () => {
     if (isNotificationsOpen) markNotificationsRead();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNotificationsOpen]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isNotificationsOpen, () => setIsNotificationsOpen(false));
 
   if (!isNotificationsOpen) return null;
 

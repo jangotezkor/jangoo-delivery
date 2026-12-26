@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, Heart, Star, Clock, MapPin, ShoppingBag, Building } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -22,6 +23,9 @@ export const FavoritesModal: React.FC = () => {
   const [subTab, setSubTab] = useState<'dishes' | 'branches'>('dishes');
 
   useBodyScrollLock(isFavoritesOpen);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isFavoritesOpen, () => setIsFavoritesOpen(false));
 
   if (!isFavoritesOpen) return null;
 

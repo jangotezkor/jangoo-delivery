@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBackLayer } from '../../hooks/useBackStack';
 import { 
   X, 
   Lock, 
@@ -44,6 +45,9 @@ export const StaffLoginModal: React.FC = () => {
     setPassword('');
     setSuccess(false);
   }, [staffLoginTargetRole, isStaffLoginModalOpen]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isStaffLoginModalOpen, () => setIsStaffLoginModalOpen(false));
 
   if (!isStaffLoginModalOpen) return null;
 

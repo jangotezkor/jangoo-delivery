@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, ArrowRight, CheckCircle2, Bike, Utensils, Coins } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const OnboardingModal: React.FC = () => {
   const { isOnboardingOpen, setIsOnboardingOpen, lang } = useApp();
   const [step, setStep] = useState(0);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isOnboardingOpen, () => { setIsOnboardingOpen(false); setStep(0); });
 
   if (!isOnboardingOpen) return null;
 

@@ -158,6 +158,13 @@ export interface Order {
   customerRating?: number;
   customerReview?: string;
   isDelayed?: boolean;
+  /** Server time the order was created (ms). */
+  createdAt?: number;
+  /** Client time the order was placed (ms): the cancel window is measured from it. */
+  placedAt?: number;
+  lat?: number | null;
+  lng?: number | null;
+  statusTimes?: Partial<Record<OrderStatus, number>>;
 }
 
 export type FilterSortBy = 'default' | 'fast_delivery' | 'near_you' | 'trending' | 'popular';
@@ -296,5 +303,7 @@ export interface UserProfile {
     landmark?: string;
     courierNote?: string;
     isDefault?: boolean;
+    lat?: number;
+    lng?: number;
   }[];
 }

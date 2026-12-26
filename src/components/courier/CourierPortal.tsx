@@ -597,7 +597,9 @@ const CourierDashboard: React.FC = () => {
                       </a>
 
                       <a
-                        href={`https://yandex.uz/maps/?text=${encodeURIComponent(order.address + " Buvayda")}`}
+                        href={order.lat != null && order.lng != null
+                          ? `https://yandex.uz/maps/?pt=${order.lng},${order.lat}&z=17&l=map`
+                          : `https://yandex.uz/maps/?text=${encodeURIComponent(order.address + " Buvayda")}`}
                         target="_blank"
                         rel="noreferrer"
                         className="min-h-[48px] py-3 px-3 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-xs font-black text-white flex items-center justify-center space-x-2 shadow-md shadow-amber-500/20 transition-all"
@@ -607,7 +609,9 @@ const CourierDashboard: React.FC = () => {
                       </a>
 
                       <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address + " Buvayda")}`}
+                        href={order.lat != null && order.lng != null
+                          ? `https://www.google.com/maps/dir/?api=1&destination=${order.lat},${order.lng}`
+                          : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address + " Buvayda")}`}
                         target="_blank"
                         rel="noreferrer"
                         className="min-h-[48px] py-3 px-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-xs font-black text-white flex items-center justify-center space-x-2 shadow-md shadow-blue-600/20 transition-all"

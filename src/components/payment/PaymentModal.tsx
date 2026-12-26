@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBackLayer } from '../../hooks/useBackStack';
 import { 
   X, 
   CreditCard, 
@@ -70,6 +71,12 @@ export const PaymentModal: React.FC = () => {
       }
     }
   }, [activeOrderForPayment]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isPaymentModalOpen, () => {
+    if (loading) return false;
+    setIsPaymentModalOpen(false);
+  });
 
   if (!isPaymentModalOpen) return null;
 

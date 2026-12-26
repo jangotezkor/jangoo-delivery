@@ -33,3 +33,6 @@ freebuff.worker.js
 *.njsproj
 *.sln
 *.sw?
+
+.playwright-mcp/
+scripts/local-test-accounts.md

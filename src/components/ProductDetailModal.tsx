@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, Plus, Minus, Check, Flame, Weight, Heart, MessageSquare, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductSize, ProductAddon } from '../types';
@@ -31,6 +32,9 @@ export const ProductDetailModal: React.FC = () => {
   }, [activeProductModal]);
 
   useBodyScrollLock(!!activeProductModal);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(!!activeProductModal, () => setActiveProductModal(null));
 
   if (!activeProductModal) return null;
 

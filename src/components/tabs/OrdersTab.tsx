@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Clock, 
   CheckCircle2, 
@@ -11,7 +11,6 @@ import {
   Radio,
   PackageCheck,
   X,
-  Lock,
   Ban,
   Headphones,
   Star
@@ -20,6 +19,10 @@ import { useApp } from '../../context/AppContext';
 import { OrderStatus, Order } from '../../types';
 import { LiveTrackingMap } from '../common/LiveTrackingMap';
 import { openTelegramLink, telegramUrl, telLink } from '../../utils/format';
+import { useBackLayer } from '../../hooks/useBackStack';
+import { useNow } from '../../hooks/useNow';
+import { cancelMsLeft } from '../../utils/orderRules';
+import { CustomerCancelControl } from '../orders/CustomerCancelControl';
 
 const CUSTOMER_CANCEL_REASONS = [
   "Rejalarim o'zgardi",
@@ -30,7 +33,7 @@ const CUSTOMER_CANCEL_REASONS = [
 ];
 
 export const OrdersTab: React.FC = () => {
-  const { orders, lang, addToCart, setActiveTab, branches, cancelOrder, rateOrder, appSettings } = useApp();
+  const { orders, lang, addToCart, setActiveTab, branches, cancelMyOrder, rateOrder, appSettings } = useApp();
   const supportTelegramUrl = telegramUrl(appSettings.supportTelegram);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
   
@@ -38,7 +41,8 @@ export const OrdersTab: React.FC = () => {
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
   const [selectedReason, setSelectedReason] = useState<string>(CUSTOMER_CANCEL_REASONS[0]);
   const [customReason, setCustomReason] = useState<string>('');
-  const [lockedNoticeOrder, setLockedNoticeOrder] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   // Rate Completed Order Modal State (UberEatsClone CompletedOrderView)
   const [ratingOrder, setRatingOrder] = useState<Order | null>(null);
@@ -119,16 +123,40 @@ export const OrdersTab: React.FC = () => {
     setActiveTab('cart');
   };
 
-  const handleConfirmCancel = () => {
-    if (!cancellingOrder) return;
+  const openCancelDialog = (order: Order) => {
+    setCancelError(null);
+    setSelectedReason(CUSTOMER_CANCEL_REASONS[0]);
+    setCustomReason('');
+    setCancellingOrder(order);
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancellingOrder || isCancelling) return;
     const finalReason = customReason.trim() ? customReason.trim() : selectedReason;
-    const res = cancelOrder(cancellingOrder.id, finalReason, 'customer');
-    if (!res.success) {
-      alert(res.error || "Bekor qilib bo'lmadi");
+    setIsCancelling(true);
+    setCancelError(null);
+    const res = await cancelMyOrder(cancellingOrder.id, finalReason);
+    setIsCancelling(false);
+    if (!res.ok) {
+      setCancelError(res.error || "Bekor qilib bo'lmadi");
+      return;
     }
     setCancellingOrder(null);
     setCustomReason('');
   };
+
+  // Live countdown inside the dialog; it closes by itself if the order is no longer cancellable
+  const liveCancelling = cancellingOrder ? orders.find(o => o.id === cancellingOrder.id) ?? cancellingOrder : null;
+  const dialogNow = useNow(1000, !!cancellingOrder);
+  const dialogMsLeft = liveCancelling ? cancelMsLeft(liveCancelling, dialogNow) : 0;
+  useEffect(() => {
+    if (cancellingOrder && liveCancelling && liveCancelling.status !== 'received' && liveCancelling.status !== 'cancelled') {
+      setCancellingOrder(null);
+    }
+  }, [cancellingOrder, liveCancelling]);
+
+  useBackLayer(!!cancellingOrder, () => setCancellingOrder(null));
+  useBackLayer(!!ratingOrder, () => setRatingOrder(null));
 
   // Filter orders
   const activeOrders = orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
@@ -228,7 +256,6 @@ export const OrdersTab: React.FC = () => {
           const StatusIcon = statusInfo.icon;
           const isActive = order.status !== 'completed' && order.status !== 'cancelled';
           const isCancelled = order.status === 'cancelled';
-          const canCustomerCancel = order.status === 'received';
           const branch = branches.find(b => b.id === order.branchId) || branches[0];
 
           return (
@@ -495,29 +522,6 @@ export const OrdersTab: React.FC = () => {
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  {/* Cancellation Button Logic */}
-                  {isActive && canCustomerCancel && (
-                    <button
-                      onClick={() => setCancellingOrder(order)}
-                      className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold transition-all active:scale-95 flex items-center space-x-1"
-                    >
-                      <Ban className="w-3.5 h-3.5" />
-                      <span>{lang === 'uz' ? 'Bekor qilish' : 'Отменить'}</span>
-                    </button>
-                  )}
-
-                  {/* Locked indicator when kitchen already started cooking */}
-                  {isActive && !canCustomerCancel && (
-                    <button
-                      onClick={() => setLockedNoticeOrder(lockedNoticeOrder === order.id ? null : order.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center space-x-1 transition-all"
-                      title="Oshxona tayyorlashni boshlagan, bekor qilib bo'lmaydi"
-                    >
-                      <Lock className="w-3.5 h-3.5 text-amber-600" />
-                      <span>{lang === 'uz' ? "Bekor qilib bo'lmaydi" : 'Отмена недоступна'}</span>
-                    </button>
-                  )}
-
                   {order.status === 'completed' && (
                     order.customerRating ? (
                       <span className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-1">
@@ -550,16 +554,9 @@ export const OrdersTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* Explanatory alert when user clicks the locked button */}
-              {lockedNoticeOrder === order.id && (
-                <div className="mt-2.5 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start space-x-2 animate-fadeIn">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="leading-snug">
-                    <p className="font-extrabold">Oshxona taomni tayyorlashni boshlagan!</p>
-                    <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                      Mahsulotlar sarflangani va taom pishirilayotgani sababli mijoz tomonidan buyurtmani bekor qilib bo'lmaydi. Savollar bo'lsa restoran bilan bog'laning.
-                    </p>
-                  </div>
+              {isActive && (
+                <div className="pt-3 flex">
+                  <CustomerCancelControl order={order} onRequestCancel={openCancelDialog} />
                 </div>
               )}
 
@@ -579,6 +576,7 @@ export const OrdersTab: React.FC = () => {
               </div>
               <button
                 onClick={() => setCancellingOrder(null)}
+                aria-label="Yopish"
                 className="p-1 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-app-raised"
               >
                 <X className="w-5 h-5" />
@@ -587,6 +585,11 @@ export const OrdersTab: React.FC = () => {
 
             <p className="text-xs text-gray-600 dark:text-app-muted">
               #{cancellingOrder.id} raqamli buyurtmani bekor qilish sababini tanlang:
+            </p>
+            <p className={`text-xs font-bold ${dialogMsLeft > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
+              {dialogMsLeft > 0
+                ? `Bekor qilish uchun ${Math.ceil(dialogMsLeft / 1000)} soniya qoldi`
+                : "Bekor qilish vaqti tugadi. Oshxonaga qo'ng'iroq qiling."}
             </p>
 
             {/* Reasons Presets */}
@@ -627,6 +630,12 @@ export const OrdersTab: React.FC = () => {
               />
             </div>
 
+            {cancelError && (
+              <div role="alert" className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-700 dark:text-red-300">
+                {cancelError}
+              </div>
+            )}
+
             {/* Modal Buttons */}
             <div className="flex space-x-2 pt-2">
               <button
@@ -637,7 +646,8 @@ export const OrdersTab: React.FC = () => {
               </button>
               <button
                 onClick={handleConfirmCancel}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors shadow-md shadow-red-600/20 active:scale-95"
+                disabled={dialogMsLeft <= 0 || isCancelling}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors shadow-md shadow-red-600/20 active:scale-95 disabled:opacity-50 disabled:active:scale-100"
               >
                 Bekor qilishni tasdiqlash
               </button>
@@ -660,6 +670,7 @@ export const OrdersTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setRatingOrder(null)}
+                aria-label="Yopish"
                 className="w-7 h-7 rounded-full bg-gray-100 dark:bg-app-raised flex items-center justify-center"
               >
                 <X className="w-4 h-4" />

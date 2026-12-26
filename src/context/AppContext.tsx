@@ -27,6 +27,7 @@ import { useTelegram, setClosingGuard } from '../hooks/useTelegram';
 import { clearUserToken, getLocalUserToken, restoreUserTokenFromCloud, saveUserToken } from '../utils/userTokenStore';
 import { AUTH_EXPIRED_EVENT, getStaffToken, setStaffToken } from '../utils/apiAuth';
 import { formatSavedAddress, formatSum, showAppAlert } from '../utils/format';
+import { cancelMsLeft } from '../utils/orderRules';
 
 // One-time cleanup of demo data that older versions stored for every user (fake cards,
 // addresses, favourites, cached demo settings/promos/logs). Runs once per device.
@@ -172,6 +173,8 @@ interface AppContextType {
   setDeliveryType: (type: 'delivery' | 'pickup') => void;
   selectedAddress: string;
   setSelectedAddress: (addr: string) => void;
+  selectedCoords: { lat: number; lng: number } | null;
+  setSelectedCoords: (c: { lat: number; lng: number } | null) => void;
   selectedBranch: Branch;
   setSelectedBranch: (branch: Branch) => void;
 
@@ -316,6 +319,7 @@ interface AppContextType {
   // Order management
   adminUpdateOrder: (orderId: string, updates: Partial<Order>) => void;
   cancelOrder: (orderId: string, reason?: string, cancelledBy?: 'customer' | 'restaurant' | 'courier' | 'admin') => { success: boolean; error?: string };
+  cancelMyOrder: (orderId: string, reason?: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
   deleteOrder: (orderId: string) => void;
 
   // Staff password management
@@ -345,7 +349,7 @@ interface AppContextType {
   setIsOnboardingOpen: (open: boolean) => void;
 
 
-  addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean }) => void;
+  addSavedAddress: (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean; lat?: number; lng?: number }) => void;
   deleteSavedAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
 
@@ -587,6 +591,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
+  const syncOrdersRef = useRef<((force?: boolean) => void) | null>(null);
+
   // Smart adaptive orders polling. Staff get all orders; a logged-in customer gets
   // their own; an anonymous customer polls only the order ids they placed.
   useEffect(() => {
@@ -653,6 +659,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .catch(() => {});
     };
 
+    syncOrdersRef.current = syncOrders;
     syncOrders(true);
     const timer = setInterval(() => syncOrders(), isStaffRole ? 8000 : 60000);
     const handleVisibilityChange = () => {
@@ -660,6 +667,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
+      syncOrdersRef.current = null;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -1030,6 +1038,15 @@ const INITIAL_LOGS: AuditLog[] = [];
       return '';
     }
   });
+  const [selectedCoords, setSelectedCoords] = useState<{ lat: number; lng: number } | null>(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem('jangoo_saved_addresses') || '[]');
+      const def = Array.isArray(list) ? list.find((a: any) => a?.isDefault) || list[0] : null;
+      return Number.isFinite(def?.lat) && Number.isFinite(def?.lng) ? { lat: def.lat, lng: def.lng } : null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedBranch, setSelectedBranch] = useState<Branch>(BRANCHES[0]);
   const [appliedPromo, setAppliedPromo] = useState<PromoState | null>(null);
 
@@ -1118,7 +1135,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     try { localStorage.setItem('jangoo_saved_addresses', JSON.stringify(user.savedAddresses)); } catch {}
   }, [user.savedAddresses]);
 
-  const addSavedAddress = (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean }) => {
+  const addSavedAddress = (addr: { title: string; address: string; entrance?: string; floor?: string; apartment?: string; intercom?: string; landmark?: string; courierNote?: string; isDefault?: boolean; lat?: number; lng?: number }) => {
     hapticImpact('medium');
     const newId = `addr_${Date.now()}`;
     setUser(prev => {
@@ -1129,7 +1146,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       if (existing) {
         return {
           ...prev,
-          savedAddresses: base.map(a => (a.id === existing.id ? { ...a, ...addr, id: existing.id } : a))
+          savedAddresses: base.map(a => (a.id === existing.id ? { ...a, ...addr, lat: addr.lat, lng: addr.lng, id: existing.id } : a))
         };
       }
       return {
@@ -1139,6 +1156,7 @@ const INITIAL_LOGS: AuditLog[] = [];
     });
     if (addr.isDefault) {
       setSelectedAddress(formatSavedAddress(addr));
+      setSelectedCoords(addr.lat != null && addr.lng != null ? { lat: addr.lat, lng: addr.lng } : null);
     }
   };
 
@@ -1157,7 +1175,10 @@ const INITIAL_LOGS: AuditLog[] = [];
       savedAddresses: prev.savedAddresses.map(a => ({ ...a, isDefault: a.id === id }))
     }));
     const target = user.savedAddresses.find(a => a.id === id);
-    if (target) setSelectedAddress(formatSavedAddress(target));
+    if (target) {
+      setSelectedAddress(formatSavedAddress(target));
+      setSelectedCoords(target.lat != null && target.lng != null ? { lat: target.lat, lng: target.lng } : null);
+    }
   };
 
   // Customer Authentication & Session State
@@ -2001,13 +2022,13 @@ const INITIAL_LOGS: AuditLog[] = [];
     hapticImpact('heavy');
     const existing = orders.find(o => o.id === orderId);
 
-    // Business rule: Oshxona pishirishni boshlagach mijoz bekor qila olmasin!
+    // Business rule: the customer can cancel only in the first 30 seconds, before the kitchen accepts.
     if (cancelledBy === 'customer') {
-      if (existing && existing.status !== 'received') {
+      if (existing && cancelMsLeft(existing, Date.now()) <= 0) {
         hapticImpact('heavy');
-        return { 
-          success: false, 
-          error: "Oshxona allaqachon tayyorlashni boshlagan! Pishirish boshlangach buyurtmani bekor qilib bo'lmaydi." 
+        return {
+          success: false,
+          error: "Bekor qilish vaqti tugadi yoki oshxona qabul qilgan. Oshxonaga qo'ng'iroq qiling.",
         };
       }
     }
@@ -2034,6 +2055,35 @@ const INITIAL_LOGS: AuditLog[] = [];
 
     hapticImpact('medium');
     return { success: true };
+  };
+
+  /** Customer cancel: the server decides (30 s window, kitchen not yet accepted); local state changes only on success. */
+  const cancelMyOrder = async (
+    orderId: string,
+    reason: string = 'Buyurtma bekor qilindi',
+  ): Promise<{ ok: boolean; error?: string; code?: string }> => {
+    hapticImpact('heavy');
+    const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'cancelled', cancelReason: reason, cancelledBy: 'customer' }),
+      });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok) {
+        syncOrdersRef.current?.(true);
+        return { ok: false, error: data.error || "Buyurtmani bekor qilib bo'lmadi", code: data.code };
+      }
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'cancelled', cancelReason: reason, cancelledBy: 'customer' } : o)));
+      logAction('customer', user.firstName || 'Mijoz', 'Buyurtma bekor qilindi', `Buyurtma #${orderId} bekor qilindi. Sabab: ${reason}`, 'alert');
+      hapticImpact('medium');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Internet aloqasi yo'q. Qayta urinib ko'ring." };
+    }
   };
 
   const resetStaffPassword = (id: string, customPass?: string): string => {
@@ -2082,6 +2132,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       const signature = JSON.stringify([
         cart.map(i => [i.cartItemId, i.quantity, i.totalItemPrice, i.remarks || '']),
         paymentMethod, deliveryType, address, selectedBranch.id, appliedPromo?.code || '', coinsUsed || 0, finalTotal, combinedNote,
+        deliveryType === 'delivery' && selectedCoords ? [selectedCoords.lat, selectedCoords.lng] : null,
       ]);
       let attempt: { sig: string; key: string; orderId: string } | null = null;
       try { attempt = JSON.parse(localStorage.getItem('jangoo_checkout_attempt') || 'null'); } catch {}
@@ -2107,7 +2158,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         paymentMethod,
         phone: user.phone,
         eta: deliveryType === 'delivery' ? `~${appSettings.estimatedDeliveryMinutes || 30} daqiqa` : '10-15 daqiqa',
-        note: combinedNote || undefined
+        note: combinedNote || undefined,
+        ...(deliveryType === 'delivery' && selectedCoords ? selectedCoords : {}),
       };
 
       // Send the customer token explicitly so a stale staff token can't be attached by the interceptor
@@ -2141,7 +2193,13 @@ const INITIAL_LOGS: AuditLog[] = [];
         return { ok: false, error: data.error || (lang === 'uz' ? "Buyurtmani yuborib bo'lmadi. Qayta urinib ko'ring." : 'Не удалось отправить заказ. Попробуйте ещё раз.') };
       }
 
-      const saved: Order = { ...draft, ...data.order, id: data.orderId || data.order.id };
+      const saved: Order = {
+        ...draft,
+        ...data.order,
+        id: data.orderId || data.order.id,
+        placedAt: data.replayed ? undefined : Date.now(),
+        createdAt: data.order.createdAt ?? Date.now(),
+      };
       if (Number.isFinite(Number(saved.total)) && Number(saved.total) !== finalTotal) {
         showAppAlert(lang === 'uz' ? `Buyurtma summasi yangilandi: ${formatSum(saved.total)} so'm` : `Сумма заказа обновлена: ${formatSum(saved.total)} сум`);
       }
@@ -2378,6 +2436,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         setDeliveryType,
         selectedAddress,
         setSelectedAddress,
+        selectedCoords,
+        setSelectedCoords,
         selectedBranch,
         setSelectedBranch,
         appliedPromo,
@@ -2467,6 +2527,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         profitForecast,
         adminUpdateOrder,
         cancelOrder,
+        cancelMyOrder,
         deleteOrder,
         resetStaffPassword,
         favoriteProductIds,

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useBackLayer } from './hooks/useBackStack';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DesktopContainer } from './components/DesktopContainer';
@@ -121,8 +122,10 @@ const PortalLoader: React.FC = () => (
 );
 
 const AppContent: React.FC = () => {
-  const { activeTab, currentRole, isAdminLoggedIn } = useApp();
+  const { activeTab, setActiveTab, currentRole, isAdminLoggedIn } = useApp();
   usePrefetchCustomerChunks(currentRole === 'customer');
+  // Back from any other tab returns to the menu (registered first, so open modals close before it)
+  useBackLayer(currentRole === 'customer' && activeTab !== 'menu', () => setActiveTab('menu'), 0);
 
   return (
     <DesktopContainer>

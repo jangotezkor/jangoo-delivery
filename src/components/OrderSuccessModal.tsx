@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, Clock, MapPin, Coins, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -24,6 +25,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
       } catch (e) {}
     }
   }, [order]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(!!order, onClose);
 
   if (!order) return null;
 

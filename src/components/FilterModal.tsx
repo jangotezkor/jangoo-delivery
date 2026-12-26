@@ -1,4 +1,5 @@
 import React from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { X, Truck, MapPin, TrendingUp, Star, Check, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { FilterSortBy } from '../types';
@@ -15,6 +16,9 @@ export const FilterModal: React.FC = () => {
   } = useApp();
 
   useBodyScrollLock(isFilterModalOpen);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isFilterModalOpen, () => setIsFilterModalOpen(false));
 
   if (!isFilterModalOpen) return null;
 

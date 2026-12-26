@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useBackLayer } from '../hooks/useBackStack';
 import { ArrowLeft, Heart, ShoppingCart, Star, Clock, MapPin, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ProductCard } from './ProductCard';
@@ -29,6 +30,9 @@ export const RestaurantDetailModal: React.FC = () => {
   const [selectedCatId, setSelectedCatId] = useState<string>('all');
 
   useBodyScrollLock(!!activeBranchModal);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(!!activeBranchModal, () => setActiveBranchModal(null));
 
   if (!activeBranchModal) return null;
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Bell, MapPin, Heart } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -20,6 +20,23 @@ export const Header: React.FC = () => {
     appSettings
   } = useApp();
 
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  // Publish the header height: the category bar sticks right below it
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty('--app-header-h', `${el.offsetHeight}px`);
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty('--app-header-h');
+    };
+  }, []);
+
   // Count only favourites that still exist (same rule as the favourites modal and profile)
   const totalFavorites =
     favoriteProductIds.filter(id => products.some(p => p.id === id)).length +
@@ -31,7 +48,7 @@ export const Header: React.FC = () => {
     : (lang === 'uz' ? selectedBranch.nameUz : selectedBranch.nameRu);
 
   return (
-    <header className="bg-white/95 dark:bg-app-bg/95 backdrop-blur-md sticky top-0 z-30 px-4 pt-3 pb-2.5 shadow-xs border-b border-gray-100/80 dark:border-app-border transition-colors duration-200">
+    <header ref={headerRef} className="bg-white/95 dark:bg-app-bg/95 backdrop-blur-md sticky top-0 z-30 px-4 pt-3 pb-2.5 shadow-xs border-b border-gray-100/80 dark:border-app-border transition-colors duration-200">
       {/* Top Brand & Actions Bar */}
       <div className="flex items-center justify-between gap-2">
         {/* Brand Logo - Styled as JanGO Tezkor / Delivery */}

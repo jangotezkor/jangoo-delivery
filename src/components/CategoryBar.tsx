@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Category, CategoryId } from '../types';
 import { Plus, Edit2, Trash2, X, Check, Layers } from 'lucide-react';
 import { categoryIcon } from '../utils/categoryIcons';
 
-export const CategoryBar: React.FC = () => {
+export const CategoryBar: React.FC<{ spyEnabled?: boolean }> = ({ spyEnabled = false }) => {
   const { 
     lang, 
     categories,
@@ -29,20 +29,97 @@ export const CategoryBar: React.FC = () => {
   const [newNameRu, setNewNameRu] = useState('');
   const [newIcon, setNewIcon] = useState('🍔');
 
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const suppressSpyUntil = useRef(0);
+
+  // Publish the bar height so section anchors can clear header + bar exactly
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty('--cat-bar-h', `${el.offsetHeight}px`);
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty('--cat-bar-h');
+    };
+  }, []);
+
+  const visibleCategories = categories.filter(cat => isAdminLoggedIn || products.some(p => p.categoryId === cat.id));
+
+  // Keep the active chip in view by scrolling only the chip row (never the page)
+  const centerChip = (catId: string) => {
+    const row = rowRef.current;
+    const chip = row?.querySelector<HTMLElement>(`[data-cat="${catId}"]`);
+    if (!row || !chip) return;
+    row.scrollTo({ left: chip.offsetLeft - row.clientWidth / 2 + chip.clientWidth / 2, behavior: 'smooth' });
+  };
+
   const handleSelect = (catId: CategoryId) => {
     setSelectedCategory(catId);
+    centerChip(catId);
     const element = document.getElementById(`section-${catId}`);
     if (element) {
-      const headerOffset = 130;
-      const elementPosition = element.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      });
+      suppressSpyUntil.current = Date.now() + 1500;
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  // Scroll-spy: the topmost section under the sticky bars decides the active chip
+  useEffect(() => {
+    if (!spyEnabled || typeof IntersectionObserver === 'undefined') return;
+    let io: IntersectionObserver | null = null;
+    const visible = new Set<Element>();
+    const build = () => {
+      io?.disconnect();
+      visible.clear();
+      const cs = getComputedStyle(document.documentElement);
+      const hdr = parseFloat(cs.getPropertyValue('--app-header-h')) || 0;
+      const bar = parseFloat(cs.getPropertyValue('--cat-bar-h')) || 0;
+      io = new IntersectionObserver(
+        entries => {
+          for (const e of entries) {
+            if (e.isIntersecting) visible.add(e.target);
+            else visible.delete(e.target);
+          }
+          if (Date.now() < suppressSpyUntil.current || visible.size === 0) return;
+          if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) return;
+          let top: Element | null = null;
+          let topY = Infinity;
+          visible.forEach(el => {
+            const y = el.getBoundingClientRect().top;
+            if (y < topY) {
+              topY = y;
+              top = el;
+            }
+          });
+          const id = (top as Element | null)?.id.replace(/^section-/, '');
+          if (id) {
+            setSelectedCategory(id as CategoryId);
+            centerChip(id);
+          }
+        },
+        { rootMargin: `-${Math.round(hdr + bar + 1)}px 0px -60% 0px` },
+      );
+      document.querySelectorAll('[id^="section-"]').forEach(el => io!.observe(el));
+    };
+    // While a programmatic smooth scroll is running, keep the spy quiet
+    const onScroll = () => {
+      if (Date.now() < suppressSpyUntil.current) suppressSpyUntil.current = Date.now() + 150;
+    };
+    build();
+    window.addEventListener('resize', build);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('resize', build);
+      window.removeEventListener('scroll', onScroll);
+      io?.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spyEnabled, visibleCategories.length, products.length]);
 
   const openEdit = (cat: Category, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -83,41 +160,37 @@ export const CategoryBar: React.FC = () => {
 
   return (
     <>
-      <div className="sticky top-[108px] z-30 bg-white/95 dark:bg-app-bg/95 backdrop-blur-md border-b border-gray-100 dark:border-app-border py-2.5 px-4 shadow-2xs transition-colors">
-        <div className="flex space-x-2.5 overflow-x-auto no-scrollbar scroll-smooth items-center">
-          {categories.filter(cat => isAdminLoggedIn || products.some(p => p.categoryId === cat.id)).map((cat) => {
+      <div
+        ref={barRef}
+        className="sticky z-20 bg-white dark:bg-app-bg border-b border-gray-100 dark:border-app-border transition-colors"
+        style={{ top: 'var(--app-header-h, 0px)' }}
+      >
+        <div ref={rowRef} role="tablist" className="flex gap-2 overflow-x-auto no-scrollbar px-4 py-2 items-center">
+          {visibleCategories.map((cat) => {
             const isSelected = selectedCategory === cat.id;
             const Icon = categoryIcon(cat.id);
             return (
-              <div key={cat.id} className="relative group shrink-0">
+              <div key={cat.id} className="relative shrink-0" data-cat={cat.id}>
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
                   onClick={() => handleSelect(cat.id)}
-                  className={`flex flex-col items-center justify-between min-w-[78px] px-2 py-2 h-[82px] rounded-2xl border transition-all active:scale-95 ${
+                  className={`h-9 shrink-0 inline-flex items-center gap-1.5 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors active:scale-95 ${
                     isSelected
-                      ? 'bg-gradient-to-b from-brand-50 to-brand-100/60 dark:from-brand-950/60 dark:to-brand-900/40 border-brand-500 shadow-sm shadow-brand-500/20 ring-1 ring-brand-500'
-                      : 'bg-white dark:bg-app-surface border-gray-200/90 dark:border-app-border hover:bg-gray-50 dark:hover:bg-app-raised'
+                      ? 'bg-brand-600 dark:bg-brand-500 text-white border-transparent shadow-sm'
+                      : 'bg-gray-100 dark:bg-app-surface text-gray-700 dark:text-app-text border-transparent hover:bg-gray-200 dark:hover:bg-app-raised'
                   }`}
                 >
-                  {/* Category Icon / Badge */}
-                  <div className="relative w-9 h-9 flex items-center justify-center transition-transform group-hover:scale-110">
-                    <Icon className={`w-6 h-6 ${isSelected ? 'text-brand-700 dark:text-brand-400' : 'text-gray-600 dark:text-app-muted'}`} strokeWidth={2} />
-                    {cat.badge && (
-                      <span className={`absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full leading-tight text-white shadow-xs ${
-                        cat.id === 'aksiyalar' ? 'bg-red-500' :
-                        cat.id === 'yangiliklar' ? 'bg-brand-500' :
-                        'bg-amber-500'
-                      }`}>
-                        {cat.badge}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Category Name */}
-                  <span className={`text-xs font-extrabold text-center leading-tight line-clamp-2 max-w-[80px] break-words ${
-                    isSelected ? 'text-brand-800 dark:text-brand-400' : 'text-gray-700 dark:text-app-text'
-                  }`}>
-                    {lang === 'uz' ? cat.nameUz : cat.nameRu}
-                  </span>
+                  <Icon className="w-4 h-4" strokeWidth={2.2} />
+                  <span>{lang === 'uz' ? cat.nameUz : cat.nameRu}</span>
+                  {cat.badge && (
+                    <span className={`ml-0.5 text-[10px] font-black px-1.5 rounded-full text-white ${
+                      cat.id === 'aksiyalar' ? 'bg-red-500' : cat.id === 'yangiliklar' ? 'bg-brand-500' : 'bg-amber-500'
+                    }`}>
+                      {cat.badge}
+                    </span>
+                  )}
                 </button>
 
                 {/* Admin Quick Edit Trigger */}
@@ -127,6 +200,7 @@ export const CategoryBar: React.FC = () => {
                     onClick={(e) => openEdit(cat, e)}
                     className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-md text-xs z-10 active:scale-90 transition-transform"
                     title="Kategoriyani tahrirlash / o'chirish"
+                    aria-label="Kategoriyani tahrirlash"
                   >
                     <Edit2 className="w-2.5 h-2.5" />
                   </button>
@@ -140,13 +214,11 @@ export const CategoryBar: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsAddingCategory(true)}
-              className="shrink-0 flex flex-col items-center justify-center min-w-[78px] px-2 py-2 h-[82px] rounded-2xl border-2 border-dashed border-purple-400 dark:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-600 dark:text-purple-300 transition-all active:scale-95 space-y-1"
+              className="h-9 shrink-0 inline-flex items-center gap-1.5 px-3.5 rounded-full border-2 border-dashed border-purple-400 dark:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-600 dark:text-purple-300 text-[13px] font-semibold whitespace-nowrap transition-colors active:scale-95"
               title="Yangi kategoriya qo'shish"
             >
-              <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/50 flex items-center justify-center">
-                <Plus className="w-4 h-4 text-purple-600 dark:text-purple-300" />
-              </div>
-              <span className="text-xs font-bold text-center">+ Kategoriya</span>
+              <Plus className="w-4 h-4" />
+              <span>Kategoriya</span>
             </button>
           )}
         </div>

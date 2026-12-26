@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBackLayer } from '../../hooks/useBackStack';
 import { 
   X, 
   User, 
@@ -76,6 +77,9 @@ export const UserAuthModal: React.FC = () => {
       setCountdown(60);
     }
   }, [isAuthModalOpen]);
+
+  // System back / Escape / Telegram BackButton close this modal
+  useBackLayer(isAuthModalOpen, () => setIsAuthModalOpen(false));
 
   if (!isAuthModalOpen) return null;
 
