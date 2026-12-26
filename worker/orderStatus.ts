@@ -38,6 +38,8 @@ export interface StaffActor {
 /** Returns an error message (Uzbek) when the actor may not move the order to `next`, otherwise null. */
 export function checkStaffTransition(actor: StaffActor, order: OrderForTransition, next: string): string | null {
   if (!(STAFF_STATUS_PERMISSIONS[actor.role] || []).includes(next)) return "Bu holatni o'rnatishga ruxsatingiz yo'q";
+  // Pickup orders are never handed to a courier
+  if (next === 'delivering' && order.delivery_type === 'pickup') return "Olib ketiladigan buyurtmani yo'lga chiqarib bo'lmaydi";
   if (actor.role === 'admin') return null;
 
   if (actor.role === 'restaurant' && actor.branchId && order.branch_id && order.branch_id !== actor.branchId) {
@@ -221,13 +223,18 @@ export async function claimTelegramUpdate(db: D1Database, bot: 'customer' | 'sta
 }
 
 /** Message the customer gets in the bot when their order moves to `status` (HTML, id escaped by the caller). */
-export function customerStatusText(safeId: string, status: string, safeReason = ''): string | null {
+export function customerStatusText(safeId: string, status: string, safeReason = '', deliveryType = 'delivery'): string | null {
+  const pickup = deliveryType === 'pickup';
   const texts: Record<string, string> = {
     cooking: `🍳 <b>Oshxona buyurtmangizni (#${safeId}) tayyorlashni boshladi!</b>\n\nOshpazlarimiz taomingizni mehr bilan tayyorlamoqda.`,
-    ready: `🤝 <b>Buyurtmangiz (#${safeId}) tayyor!</b>\n\nTaomlar qadoqlandi va kuryerga (yoki olib ketish uchun) tayyor.`,
-    delivering: `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon kelmoqda. Tez orada sizda bo'ladi!`,
-    completed: `✅ <b>Buyurtmangiz (#${safeId}) yetkazildi!</b>\n\nYoqimli ishtaha! JanGO'ni tanlaganingiz uchun rahmat! 😋`,
+    ready: pickup
+      ? `🤝 <b>Buyurtmangiz (#${safeId}) tayyor!</b>\n\nTaomlar qadoqlandi, oshxonadan olib ketishingiz mumkin.`
+      : `🤝 <b>Buyurtmangiz (#${safeId}) tayyor!</b>\n\nTaomlar qadoqlandi va kuryerga topshiriladi.`,
+    delivering: pickup ? '' : `🛵 <b>Kuryer yo'lga chiqdi! (#${safeId})</b>\n\nKuryer manzilingiz tomon kelmoqda. Tez orada sizda bo'ladi!`,
+    completed: pickup
+      ? `✅ <b>Buyurtmangiz (#${safeId}) topshirildi!</b>\n\nYoqimli ishtaha! JanGO'ni tanlaganingiz uchun rahmat! 😋`
+      : `✅ <b>Buyurtmangiz (#${safeId}) yetkazildi!</b>\n\nYoqimli ishtaha! JanGO'ni tanlaganingiz uchun rahmat! 😋`,
     cancelled: `❌ <b>Buyurtmangiz (#${safeId}) bekor qilindi.</b>\n\nSabab: ${safeReason || "ko'rsatilmagan"}`,
   };
-  return texts[status] || null;
+  return texts[status] || null; // pickup has no "delivering" text (empty string is falsy)
 }

@@ -175,7 +175,7 @@ function ownContactPhone(message: any): string | null {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  received: 'Qabul qilindi ⏱',
+  received: 'Yuborildi ⏱',
   cooking: 'Oshxonada pishirilmoqda 🍳',
   ready: 'Tayyor 📦',
   delivering: "Kuryer yo'lda 🛵",
@@ -394,7 +394,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
           `💳 <b>To'lov turi:</b> ${escapeHtml(String(received.payment || '').toUpperCase())}\n\n` +
           `<i>Buyurtmangiz oshxonaga yuborildi va tayyorlanmoqda!</i> 😋`;
         await deliverTelegram(env, 'customer', chatId, receipt, {
-          inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders` } }]],
+          inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders${/^JG-[A-Z0-9]{8,24}$/.test(String(received.orderId)) ? `&order=${received.orderId}` : ''}` } }]],
         });
         return new Response('OK');
       } catch {}
@@ -513,7 +513,7 @@ async function sendOrderStatus(_token: string | undefined, chatId: number, env: 
     let order: any = null;
     if (dbUser?.phone) {
       order = await env.DB.prepare(
-        'SELECT id, status, total, address, eta FROM orders WHERE customer_phone = ? OR phone = ? ORDER BY created_at DESC LIMIT 1',
+        'SELECT id, status, total, address, eta, delivery_type FROM orders WHERE customer_phone = ? OR phone = ? ORDER BY created_at DESC LIMIT 1',
       )
         .bind(dbUser.phone, dbUser.phone)
         .first();
@@ -522,13 +522,13 @@ async function sendOrderStatus(_token: string | undefined, chatId: number, env: 
     if (order) {
       const text =
         `📦 <b>Buyurtma holati:</b> #${escapeHtml(order.id)}\n\n` +
-        `🔄 <b>Holat:</b> ${STATUS_LABELS[order.status] || escapeHtml(order.status)}\n` +
+        `🔄 <b>Holat:</b> ${order.delivery_type === 'pickup' && order.status === 'completed' ? 'Olib ketildi ✅' : STATUS_LABELS[order.status] || escapeHtml(order.status)}\n` +
         `💵 <b>Summa:</b> ${formatSum(Number(order.total || 0))} so'm\n` +
         `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
-        `⏱ <b>Taxminiy yetkazish:</b> ${escapeHtml(order.eta || '30 daqiqa')}\n\n` +
-        `<i>Jonli xarita va kuryer radarini ilovada ko'rishingiz mumkin:</i>`;
+        `⏱ <b>${order.delivery_type === 'pickup' ? 'Taxminiy tayyor bo\'lish' : 'Taxminiy yetkazish'}:</b> ${escapeHtml(order.eta || '30 daqiqa')}\n\n` +
+        `<i>Buyurtma holatini ilovada kuzatishingiz mumkin:</i>`;
       await deliverTelegram(env, 'customer', chatId, text, {
-        inline_keyboard: [[{ text: '🛵 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders` } }]],
+        inline_keyboard: [[{ text: '🛵 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders&order=${encodeURIComponent(order.id)}` } }]],
       });
     } else {
       const hint = dbUser?.phone
@@ -728,9 +728,9 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         await answerCallback(token, cb.id, `✅ #${orderId}: ${label}`);
         await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, nextStatus));
         const phone = order.customer_phone || order.phone;
-        const customerText = customerStatusText(escapeHtml(orderId), nextStatus);
+        const customerText = customerStatusText(escapeHtml(orderId), nextStatus, '', order.delivery_type);
         if (phone && customerText) {
-          await notifyCustomer(env, phone, customerText).catch(e => console.error('Customer status notify error:', e));
+          await notifyCustomer(env, phone, customerText, orderId).catch(e => console.error('Customer status notify error:', e));
         }
         return new Response('OK');
       }
@@ -870,19 +870,27 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
  * Status buttons a role may press for an order, only for steps after the current status.
  * Final authorization is still done by STAFF_STATUS_PERMISSIONS when the button is pressed.
  */
-function statusButtonsFor(role: string, orderId: string, currentStatus = 'received') {
+function statusButtonsFor(role: string, orderId: string, currentStatus = 'received', deliveryType = 'delivery') {
+  const pickup = deliveryType === 'pickup';
   const id = orderId;
   const all: Record<string, { text: string; callback_data: string }> = {
     cooking: { text: '🍳 Tayyorlash', callback_data: `staff_status|${id}|cooking` },
     ready: { text: '📦 Tayyor', callback_data: `staff_status|${id}|ready` },
     delivering: { text: "🛵 Yo'lda", callback_data: `staff_status|${id}|delivering` },
-    completed: { text: '✅ Yetkazildi', callback_data: `staff_status|${id}|completed` },
+    completed: { text: pickup ? '✅ Olib ketildi' : '✅ Yetkazildi', callback_data: `staff_status|${id}|completed` },
   };
   const currentIndex = ORDER_FLOW.indexOf(currentStatus);
   if (currentIndex === -1) return [];
   return (STAFF_STATUS_PERMISSIONS[role] || [])
     // Kitchen can only finish pickup orders (checked by the API); the bot shows the delivery flow.
-    .filter(s => all[s] && ORDER_FLOW.indexOf(s) > currentIndex && !(role === 'restaurant' && s === 'completed'))
+    .filter(s => {
+      if (!all[s] || ORDER_FLOW.indexOf(s) <= currentIndex) return false;
+      // Pickup never goes to a courier; the kitchen hands it over itself
+      if (pickup && s === 'delivering') return false;
+      if (pickup && s === 'completed' && role === 'courier') return false;
+      if (!pickup && s === 'completed' && role === 'restaurant') return false;
+      return true;
+    })
     .map(s => all[s]);
 }
 
@@ -908,7 +916,7 @@ function withoutOrderButtons(message: any, orderId: string, status?: string): an
 }
 
 function orderCardKeyboard(role: string, order: any, webappUrl: string) {
-  const buttons = statusButtonsFor(role, String(order.id), String(order.status || 'received'));
+  const buttons = statusButtonsFor(role, String(order.id), String(order.status || 'received'), String(order.deliveryType || 'delivery'));
   const rows: any[][] = [];
   for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
   rows.push(portalRowFor(role, webappUrl));
@@ -926,10 +934,10 @@ async function sendActiveOrdersToStaff(
   const branchFilter = link.role === 'restaurant' && link.branch_id;
   const stmt = branchFilter
     ? env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_type as deliveryType, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') AND (branch_id = ? OR branch_id IS NULL) ORDER BY created_at DESC LIMIT 8",
       ).bind(link.branch_id)
     : env.DB.prepare(
-        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 8",
+        "SELECT id, status, total, address, customer_name as customerName, customer_phone as customerPhone, delivery_type as deliveryType, delivery_lat as lat, delivery_lng as lng FROM orders WHERE status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 8",
       );
   const { results } = await stmt.all<any>();
   const orders = results || [];
@@ -954,7 +962,7 @@ async function sendActiveOrdersToStaff(
         )
         .join('\n\n');
     for (const o of orders) {
-      const buttons = statusButtonsFor(link.role, String(o.id), String(o.status)).map(b => ({
+      const buttons = statusButtonsFor(link.role, String(o.id), String(o.status), String(o.deliveryType || 'delivery')).map(b => ({
         ...b,
         text: `#${String(o.id).slice(-4)} ${b.text}`,
       }));
@@ -1007,12 +1015,12 @@ export async function notifyStaffOrderCancelled(env: Env, order: { id: string; b
   }
 }
 
-export async function notifyCustomer(env: Env, phone: string, text: string) {
+export async function notifyCustomer(env: Env, phone: string, text: string, orderId?: string) {
   const token = env.BOT_TOKEN;
   if (!token || !phone) return;
   const dbUser = await env.DB.prepare('SELECT telegram_id FROM users WHERE phone = ?').bind(normalizePhone(phone)).first<any>();
   if (!dbUser?.telegram_id) return;
   await deliverTelegram(env, 'customer', Number(dbUser.telegram_id), text, {
-    inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders` } }]],
+    inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders${orderId ? `&order=${encodeURIComponent(orderId)}` : ''}` } }]],
   });
 }

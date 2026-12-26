@@ -1501,6 +1501,7 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
   const db = env.DB;
   let stmt: D1PreparedStatement | null = null;
   let anonymous = false;
+  let customerScope = false;
 
   if (session?.role === 'admin') {
     stmt = db.prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders ORDER BY created_at DESC LIMIT 200`);
@@ -1516,8 +1517,27 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
       `SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE status IN ('received', 'cooking', 'ready', 'delivering') ORDER BY created_at DESC LIMIT 200`,
     );
   } else if (session?.kind === 'user' && session.phone) {
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
+    customerScope = true;
+    // Optional `ids` narrows the poll to specific orders; the phone filter always stays.
+    const wanted = (url.searchParams.get('ids') || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(s => NEW_ORDER_ID_RE.test(s))
+      .slice(0, 50);
+    if (wanted.length > 0) {
+      stmt = db
+        .prepare(
+          `SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE (phone = ? OR customer_phone = ?) AND id IN (${wanted.map(() => '?').join(',')}) ORDER BY created_at DESC`,
+        )
+        .bind(session.phone, session.phone, ...wanted);
+    } else {
+      stmt = db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
+    }
   } else {
+    // A sent-but-invalid token with no ids must not look like an empty guest list
+    if (!url.searchParams.get('ids') && /^Bearer\s+\S+/i.test(request.headers.get('Authorization') || '')) {
+      return json({ error: 'Qayta kiring' }, 401, { 'Cache-Control': 'no-store' });
+    }
     const ids = (url.searchParams.get('ids') || '')
       .split(',')
       .map(s => s.trim())
@@ -1536,7 +1556,9 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
     return rest;
   });
   const etag = `W/"${(await sha256Hex(JSON.stringify(formatted))).slice(0, 24)}"`;
-  const headers = { ETag: etag, 'X-Orders-Version': etag, 'Cache-Control': 'private, no-cache', Vary: 'Authorization' };
+  const headers: Record<string, string> = { ETag: etag, 'X-Orders-Version': etag, 'Cache-Control': 'private, no-cache', Vary: 'Authorization' };
+  // Tells the client this is the full list of a logged-in customer (not a guest answer)
+  if (customerScope) headers['X-Orders-Scope'] = 'customer';
   const clientTag = request.headers.get('If-None-Match') || request.headers.get('X-Orders-Version');
   if (clientTag && clientTag === etag) return new Response(null, { status: 304, headers });
   return json(formatted, 200, headers);
@@ -1767,12 +1789,13 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
         await notifyCustomer(
           env,
           phone,
-          `🎉 <b>Yangi buyurtmangiz qabul qilindi!</b>\n\n` +
+          `🎉 <b>Buyurtmangiz yuborildi!</b>\n\n` +
             `🆔 <b>Buyurtma:</b> #${escapeHtml(id)}\n` +
             `💵 <b>Jami to'lov:</b> ${formatSum(total)} so'm\n` +
             `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
-            `⏱ <b>Yetkazish vaqti:</b> ${escapeHtml(order.eta)}\n\n` +
-            `<i>Oshxona tez orada taomingizni tayyorlashga kirishadi!</i> 🍳`,
+            `⏱ <b>${deliveryType === 'pickup' ? 'Tayyor bo\'lish vaqti' : 'Yetkazish vaqti'}:</b> ${escapeHtml(order.eta)}\n\n` +
+            `<i>Oshxona tasdiqlashi bilan sizga xabar beramiz.</i> 🍳`,
+          id,
         );
       } catch (e) {
         console.error('Order telegram notification error:', e);
@@ -1840,6 +1863,7 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     }
     const ownsBySession = session?.kind === 'user' && session.phone && [order.phone, order.customer_phone].map(normalizePhone).includes(session.phone);
     // Cancelling needs the logged-in owner: holding the order id alone is not enough.
+    if (!session) throw new HttpError(401, 'Qayta kiring');
     if (!ownsBySession) throw new HttpError(403, "Bu buyurtma sizga tegishli emas");
     if (status !== 'cancelled' || Object.keys(body).some(k => !['status', 'cancelReason', 'cancelledBy'].includes(k))) {
       throw new HttpError(403, 'Mijoz faqat buyurtmani bekor qila oladi');
@@ -1883,10 +1907,10 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
   }
 
   if (status && status !== order.status) {
-    const text = customerStatusText(escapeHtml(id), status, escapeHtml(str(body.cancelReason, 300)));
+    const text = customerStatusText(escapeHtml(id), status, escapeHtml(str(body.cancelReason, 300)), order.delivery_type);
     const phone = order.customer_phone || order.phone;
     if (text && phone && isStaff) {
-      ctx.waitUntil(notifyCustomer(env, phone, text).catch(e => console.error('Order status telegram update error:', e)));
+      ctx.waitUntil(notifyCustomer(env, phone, text, id).catch(e => console.error('Order status telegram update error:', e)));
     }
   }
 
@@ -1898,7 +1922,7 @@ async function autoDispatch(env: Env): Promise<Response> {
   const now = Date.now();
   // Only orders the kitchen marked as ready are handed to couriers.
   const { results: candidateOrders } = await db
-    .prepare("SELECT id, branch_id FROM orders WHERE status = 'ready' ORDER BY created_at ASC LIMIT 50")
+    .prepare("SELECT id, branch_id FROM orders WHERE status = 'ready' AND COALESCE(delivery_type, 'delivery') != 'pickup' ORDER BY created_at ASC LIMIT 50")
     .all<any>();
 
   let pool: { courierId: string; name: string; lat: number; lng: number }[] = [];
