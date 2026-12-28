@@ -92,6 +92,8 @@ export const AddressSelectorModal: React.FC = () => {
   const [geoSuccessMessage, setGeoSuccessMessage] = useState<string | null>(null);
   const [geoErrorMessage, setGeoErrorMessage] = useState<string | null>(null);
   const [showLocationSettings, setShowLocationSettings] = useState(false);
+  // "Confirm" was pressed while the location was still being detected
+  const [waitingFix, setWaitingFix] = useState(false);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const accuracyCircleRef = useRef<L.Circle | null>(null);
   const stopRefineRef = useRef<(() => void) | null>(null);
@@ -107,6 +109,20 @@ export const AddressSelectorModal: React.FC = () => {
 
   streetRef.current = streetAddress;
 
+  // A pin or a typed street makes the "where to deliver" notices obsolete (setters only: safe in map handlers)
+  const clearGeoNotice = () => {
+    setGeoErrorMessage(null);
+    setShowLocationSettings(false);
+    setWaitingFix(false);
+  };
+
+  // A location answer that arrives after this is ignored (ref and setter only: safe in map handlers)
+  const locateReqRef = useRef(0);
+  const cancelLocate = () => {
+    locateReqRef.current += 1;
+    setIsLocating(false);
+  };
+
   // Every time the modal opens: saved list first, or the form when there is nothing saved yet
   useEffect(() => {
     if (isAddressModalOpen) {
@@ -115,6 +131,8 @@ export const AddressSelectorModal: React.FC = () => {
       lastGeocodedRef.current = '';
       prefilledRef.current = selectedAddress;
       setTextEdited(false);
+      clearGeoNotice();
+      setGeoSuccessMessage(null);
       if (selectedAddress && selectedCoords) {
         // Reopened with the current address: keep its pin so confirming does not lose it
         setStreetAddress(selectedAddress);
@@ -128,6 +146,9 @@ export const AddressSelectorModal: React.FC = () => {
       }
       userTypedRef.current = false;
     }
+    // Opening or closing the modal: a location search from before must not move the pin
+    cancelLocate();
+    clearAccuracy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAddressModalOpen]);
 
@@ -135,7 +156,7 @@ export const AddressSelectorModal: React.FC = () => {
 
   // Back button / Escape: first leave the "new address" form, then close the modal
   useBackLayer(isAddressModalOpen, () => setIsAddressModalOpen(false));
-  useBackLayer(isAddressModalOpen && formVisible && user.savedAddresses.length > 0, () => setShowNewAddressForm(false));
+  useBackLayer(isAddressModalOpen && formVisible && user.savedAddresses.length > 0, () => { cancelLocate(); setShowNewAddressForm(false); });
 
   useBodyScrollLock(isAddressModalOpen);
 
@@ -177,6 +198,7 @@ export const AddressSelectorModal: React.FC = () => {
 
   const showFix = (lat: number, lng: number, accuracy?: number) => {
     dropStaleStreet(false);
+    clearGeoNotice();
     setPinSet(true);
     setGpsCoordinates({ lat, lng });
     const map = mapInstanceRef.current;
@@ -347,9 +369,11 @@ export const AddressSelectorModal: React.FC = () => {
 
       // Marker Drag Event
       marker.on('dragend', () => {
+        cancelLocate();
         clearAccuracy();
         const pos = marker.getLatLng();
         dropStaleStreet();
+        clearGeoNotice();
         setPinSet(true);
         setGpsCoordinates({ lat: pos.lat, lng: pos.lng });
         reverseGeocode(pos.lat, pos.lng);
@@ -359,9 +383,11 @@ export const AddressSelectorModal: React.FC = () => {
       // Map Click Event to move marker
       map.on('click', (e) => {
         const { lat, lng } = e.latlng;
+        cancelLocate();
         clearAccuracy();
         marker.setLatLng([lat, lng]);
         dropStaleStreet();
+        clearGeoNotice();
         setPinSet(true);
         setGpsCoordinates({ lat, lng });
         reverseGeocode(lat, lng);
@@ -389,11 +415,15 @@ export const AddressSelectorModal: React.FC = () => {
     setGeoErrorMessage(null);
     setGeoSuccessMessage(null);
     setShowLocationSettings(false);
+    setWaitingFix(false);
     clearAccuracy();
     userTypedRef.current = false; // pressing "locate me" is a new intent
     hapticImpact('medium');
 
+    const req = ++locateReqRef.current;
     const result = await getCurrentLocation();
+    // The user moved on (own pin, closed the form or the modal) while we were waiting
+    if (req !== locateReqRef.current) return;
 
     if (result.ok) {
       let best = { lat: result.lat, lng: result.lng };
@@ -473,6 +503,12 @@ export const AddressSelectorModal: React.FC = () => {
       const text = streetAddress.trim();
       if (!text && !pinSet) {
         setGeoSuccessMessage(null);
+        if (isLocating) {
+          // Not an error yet: the fix may arrive in a moment
+          clearGeoNotice();
+          setWaitingFix(true);
+          return;
+        }
         setGeoErrorMessage(lang === 'uz' ? "Xaritada nuqtani belgilang yoki ko'cha va uyni kiriting" : 'Отметьте точку на карте или укажите улицу и дом');
         hapticNotification('error');
         return;
@@ -648,6 +684,7 @@ export const AddressSelectorModal: React.FC = () => {
                     lastGeocodedRef.current = '';
                     setGeoErrorMessage(null);
                     setGeoSuccessMessage(null);
+                    cancelLocate();
                     setShowNewAddressForm(true);
                   }}
                   className="w-full py-3 rounded-2xl border-2 border-dashed border-brand-400 text-brand-700 dark:text-brand-400 font-bold text-xs flex items-center justify-center space-x-1.5 hover:bg-brand-50 dark:hover:bg-brand-950/30 transition-colors"
@@ -660,7 +697,7 @@ export const AddressSelectorModal: React.FC = () => {
               {formVisible && user.savedAddresses.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setShowNewAddressForm(false)}
+                  onClick={() => { cancelLocate(); setShowNewAddressForm(false); }}
                   className="flex items-center space-x-1 text-xs font-bold text-brand-700 dark:text-brand-400"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -758,6 +795,13 @@ export const AddressSelectorModal: React.FC = () => {
                   </div>
                 )}
 
+                {waitingFix && isLocating && !pinSet && (
+                  <div role="status" className="p-2.5 bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 rounded-xl flex items-center space-x-2 text-brand-800 dark:text-brand-300 text-xs font-semibold animate-in fade-in">
+                    <Loader2 className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0 animate-spin" />
+                    <span className="flex-1">{lang === 'uz' ? 'Joylashuv aniqlanmoqda, biroz kuting' : 'Определяем местоположение, подождите немного'}</span>
+                  </div>
+                )}
+
                 {geoErrorMessage && (
                   <div className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl flex items-center space-x-2 text-red-600 dark:text-red-400 text-xs font-semibold animate-in fade-in">
                     <AlertCircle className="w-4 h-4 shrink-0" />
@@ -794,6 +838,7 @@ export const AddressSelectorModal: React.FC = () => {
                       value={streetAddress}
                       onChange={(e) => {
                         setStreetAddress(e.target.value);
+                        if (e.target.value.trim()) clearGeoNotice();
                         userTypedRef.current = true;
                         geoReqRef.current += 1;
                         if (pinSet) setTextEdited(true);
@@ -823,7 +868,7 @@ export const AddressSelectorModal: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => { setPinSet(false); setTextEdited(false); }}
+                        onClick={() => { clearAccuracy(); cancelLocate(); setPinSet(false); setTextEdited(false); }}
                         className="min-h-11 px-3 rounded-xl border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 shrink-0"
                       >
                         {lang === 'uz' ? 'Nuqtani olib tashlash' : 'Убрать точку'}

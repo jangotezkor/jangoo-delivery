@@ -81,7 +81,9 @@ function place(cust, opts = {}) {
     items: [{ cartItemId: `c-${rand()}`, quantity: opts.qty ?? 2, product: { id: opts.productId || productId } }],
     branchId: opts.branchId ?? branchId,
     deliveryType: opts.deliveryType || 'delivery',
-    address: 'Test manzil 1',
+    address: opts.address ?? 'Test manzil 1',
+    lat: opts.lat,
+    lng: opts.lng,
     customerName: 'Rules Test',
     paymentMethod: 'cash',
     promoCode: opts.promoCode,
@@ -363,6 +365,15 @@ async function main() {
     check('13 all three codes were produced', ['MAINTENANCE', 'BRANCH_CLOSED', 'CUSTOMER_BLOCKED'].every(c => codesSeen.has(c)), [...codesSeen].join(','));
     check('13 MIN_ORDER is never produced', !codesSeen.has('MIN_ORDER'), [...codesSeen].join(','));
     check('13 errorRu is present on every rejection', rejections.every(x => typeof x.data.errorRu === 'string' && x.data.errorRu.length > 5), `${rejections.length} rejections`);
+
+    // ------------------------------------------------ 14. delivery needs a map point or a typed address
+    const c14 = await newCustomer();
+    const pinOnly = await place(c14, { address: '', lat: 40.5847, lng: 71.0425 });
+    check('14 point without address: accepted, address made from the point', pinOnly.status === 200 && String(pinOnly.data?.order?.address).startsWith('Xaritadagi nuqta ('), `${pinOnly.status} ${pinOnly.data?.order?.address || pinOnly.data?.error}`);
+    const nothing = await place(c14, { address: '' });
+    check('14 no point and no address: 400', nothing.status === 400, `${nothing.status} ${nothing.data?.error || ''}`);
+    const textOnly = await place(c14, { address: 'Test manzil 14' });
+    check('14 address without point: accepted', textOnly.status === 200, `${textOnly.status} ${textOnly.data?.error || ''}`);
   } finally {
     // cancel the test orders (they cannot be deleted), then remove the temporary data
     for (const id of createdOrders) {
