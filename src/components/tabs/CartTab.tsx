@@ -406,74 +406,72 @@ export const CartTab: React.FC = () => {
         {cart.map((item) => (
           <div
             key={item.cartItemId}
-            className="p-3 bg-white dark:bg-app-surface rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex items-center justify-between transition-colors"
+            className="p-3 bg-white dark:bg-app-surface rounded-2xl border border-gray-100 dark:border-app-border shadow-xs flex items-start space-x-3 transition-colors"
           >
-            <div className="flex items-center space-x-3 min-w-0 flex-1">
-              <img
-                src={item.product.image}
-                alt={item.product.titleUz}
-                className="w-16 h-16 rounded-xl object-cover shrink-0 bg-gray-50 dark:bg-app-raised"
-              />
-              <div className="min-w-0">
-                <h4 className="font-extrabold text-sm text-gray-900 dark:text-white leading-snug truncate">
+            <img
+              src={item.product.image}
+              alt={item.product.titleUz}
+              className="w-16 h-16 rounded-xl object-cover shrink-0 bg-gray-50 dark:bg-app-raised"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="min-w-0 font-extrabold text-sm text-gray-900 dark:text-white leading-snug line-clamp-2 break-words">
                   {uz ? item.product.titleUz : item.product.titleRu}
                 </h4>
+                <button
+                  onClick={() => removeFromCart(item.cartItemId)}
+                  disabled={isPlacingOrder}
+                  aria-label={uz ? "O'chirish" : 'Удалить'}
+                  className="shrink-0 w-7 h-7 rounded-xl text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 flex items-center justify-center transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
 
-                <div className="text-xs text-gray-500 dark:text-app-muted space-y-0.5 mt-0.5">
-                  {item.selectedSize && (
-                    <span className="text-brand-700 dark:text-brand-400 font-semibold block">
-                      {uz ? item.selectedSize.nameUz : item.selectedSize.nameRu}
-                    </span>
-                  )}
-                  {item.selectedAddons.length > 0 && (
-                    <span className="truncate block text-gray-400 dark:text-gray-400">
-                      +{item.selectedAddons.map(a => uz ? a.nameUz : a.nameRu).join(', ')}
-                    </span>
-                  )}
-                  {item.remarks && (
-                    <span className="block italic text-amber-700 dark:text-amber-400 truncate">
-                      📝 {item.remarks}
-                    </span>
-                  )}
-                </div>
+              <div className="text-xs text-gray-500 dark:text-app-muted space-y-0.5 mt-0.5">
+                {item.selectedSize && (
+                  <span className="text-brand-700 dark:text-brand-400 font-semibold block">
+                    {uz ? item.selectedSize.nameUz : item.selectedSize.nameRu}
+                  </span>
+                )}
+                {item.selectedAddons.length > 0 && (
+                  <span className="truncate block text-gray-400 dark:text-gray-400">
+                    +{item.selectedAddons.map(a => uz ? a.nameUz : a.nameRu).join(', ')}
+                  </span>
+                )}
+                {item.remarks && (
+                  <span className="block italic text-amber-700 dark:text-amber-400 truncate">
+                    📝 {item.remarks}
+                  </span>
+                )}
+              </div>
 
-                <div className="font-bold text-xs text-gray-900 dark:text-white mt-1 whitespace-nowrap">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-1">
+                <div className="font-bold text-xs text-gray-900 dark:text-white whitespace-nowrap">
                   {formatSum(item.totalItemPrice)} {som}
                 </div>
+                <div className="shrink-0 ml-auto flex items-center space-x-1.5 bg-gray-100 dark:bg-app-raised rounded-xl p-1">
+                  <button
+                    onClick={() => updateQuantity(item.cartItemId, -1)}
+                    disabled={isPlacingOrder}
+                    aria-label={uz ? 'Kamaytirish' : 'Меньше'}
+                    className="w-6 h-6 rounded-lg bg-white dark:bg-app-hover text-gray-700 dark:text-app-text shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="text-xs font-bold w-4 text-center text-gray-800 dark:text-white">
+                    {item.quantity}
+                  </span>
+                  <button
+                    onClick={() => updateQuantity(item.cartItemId, 1)}
+                    disabled={isPlacingOrder}
+                    aria-label={uz ? "Ko'paytirish" : 'Больше'}
+                    className="w-6 h-6 rounded-lg bg-brand-600 text-white shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div className="flex items-center space-x-2 shrink-0 ml-2">
-              <div className="flex items-center space-x-1.5 bg-gray-100 dark:bg-app-raised rounded-xl p-1">
-                <button
-                  onClick={() => updateQuantity(item.cartItemId, -1)}
-                  disabled={isPlacingOrder}
-                  aria-label={uz ? 'Kamaytirish' : 'Меньше'}
-                  className="w-6 h-6 rounded-lg bg-white dark:bg-app-hover text-gray-700 dark:text-app-text shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <span className="text-xs font-bold w-4 text-center text-gray-800 dark:text-white">
-                  {item.quantity}
-                </span>
-                <button
-                  onClick={() => updateQuantity(item.cartItemId, 1)}
-                  disabled={isPlacingOrder}
-                  aria-label={uz ? "Ko'paytirish" : 'Больше'}
-                  className="w-6 h-6 rounded-lg bg-brand-600 text-white shadow-2xs flex items-center justify-center active:scale-90 disabled:opacity-40"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-
-              <button
-                onClick={() => removeFromCart(item.cartItemId)}
-                disabled={isPlacingOrder}
-                aria-label={uz ? "O'chirish" : 'Удалить'}
-                className="w-7 h-7 rounded-xl text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 flex items-center justify-center transition-colors disabled:opacity-40"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
             </div>
           </div>
         ))}
