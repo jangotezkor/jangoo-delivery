@@ -3,7 +3,7 @@
 `@evosdeliverybot` andozasida restoran va tezkor yetkazib berish xizmatlari uchun yaratilgan to'liq funksional Telegram ilovasi (Telegram Mini App / TWA) va Telegram Bot tizimi.
 
 Ushbu tizimda **3 xil foydalanuvchi roli (RBAC)** to'liq joriy qilingan:
-1. 👤 **Mijoz (Customer)** — taom buyurtma qilish, keshbek, jonli kuzatuv.
+1. 👤 **Mijoz (Customer)** — taom buyurtma qilish, keshbek (hozir arxivda, docs/LOYALTY.md), jonli kuzatuv.
 2. 👨‍🍳 **Restoran (Merchant / Kitchen)** — oshxona buyurtmalarini boshqarish, taomlar stop-listi, filial statistikasi *(Faqat Admin ruxsat berganidan so'ng ishlaydi!)*.
 3. 👑 **Boshqaruvchi Admin (Super Admin)** — restoranlarga dostup berish/bloklash, barcha mijozlar bazasi, platforma statistikasi va global menyu nazorati.
 
@@ -12,7 +12,7 @@ Ushbu tizimda **3 xil foydalanuvchi roli (RBAC)** to'liq joriy qilingan:
 ## 👥 Foydalanuvchi Rollari va Imkoniyatlari
 
 ### 1. 👤 Mijoz (Customer)
-- **Shaxsiy profil va yetkazish**: Faqat o'ziga tegishli buyurtmalar, manzillar va J-Coins tangalarini ko'radi.
+- **Shaxsiy profil va yetkazish**: Faqat o'ziga tegishli buyurtmalar, manzillar va J-Coins tangalarini (hozir arxivda, docs/LOYALTY.md) ko'radi.
 - **Tezkor Buyurtma**: Savatga qo'shish, o'lchamlarni tanlash, qo'shimcha pishloq/jalapeno/souslar.
 - **Jonli status**: Qabul qilindi ➔ Oshxonada tayyorlanmoqda ➔ Kuryer yo'lda ➔ Yetkazildi.
 - **To'lov**: Click Up, Payme, Uzum Bank, Naqd pul.
@@ -37,7 +37,7 @@ Ushbu tizimda **3 xil foydalanuvchi roli (RBAC)** to'liq joriy qilingan:
   - Tasdiq kutilayotgan restoranlarga bir bosishda **`[✅ Dostup berish]`** yoki **`[⛔ Bloklash]`**.
 - **Mijozlar Boshqaruvi (Customers Directory)**:
   - Barcha foydalanuvchilar ro'yxati, telefon raqamlari, Telegram @username'lari.
-  - Mijozning jami sarflagan mablag'i, buyurtmalar soni va J-Coins hisobi.
+  - Mijozning jami sarflagan mablag'i, buyurtmalar soni va J-Coins hisobi (hozir arxivda, docs/LOYALTY.md).
   - Shubhali yoki nohaq mijozlarni **`[Bloklash / Qayta ochish]`** imkoniyati.
 - **To'liq Statistika & Grafiklar (Analytics)**:
   - Platformaning jami tushumi (167+ mln so'm) va o'sish dinamikasi.

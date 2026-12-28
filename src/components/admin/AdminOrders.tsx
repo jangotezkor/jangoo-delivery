@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, AlertCircle, Bike, ChefHat, Ellipsis, ListFilter, Map as MapIcon, Search, Zap } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { Order, OrderStatus } from '../../types';
 import { staffRequest } from '../../utils/staffApi';
 import { useBackLayer } from '../../hooks/useBackStack';
@@ -98,6 +99,7 @@ type Dialog =
   | null;
 
 export const AdminOrders: React.FC = () => {
+  const loyalty = useLoyaltyEnabled();
   const {
     orders,
     branches,
@@ -434,7 +436,7 @@ export const AdminOrders: React.FC = () => {
         title="Qayta faollashtirish"
         message={
           dialog
-            ? `#${dialog.order.id} bekor qilingan. Promokod va J-Coin qayta hisoblanadi; imkoni bo'lmasa, buyurtma o'zgarmaydi.`
+            ? `#${dialog.order.id} bekor qilingan. Promokod va ${loyalty ? 'J-Coin' : 'chegirma'} qayta hisoblanadi; imkoni bo'lmasa, buyurtma o'zgarmaydi.`
             : undefined
         }
         confirmLabel="Faollashtirish"

@@ -10,11 +10,13 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { setStaffToken } from '../../utils/apiAuth';
 import { ConfirmDialog } from '../staff/StaffUi';
 
 export const DevOpsConsole: React.FC = () => {
   const { appSettings, updateAppSettings } = useApp();
+  const loyalty = useLoyaltyEnabled();
   const [confirmMaintenance, setConfirmMaintenance] = useState(false);
 
   // Admin Credentials Change State
@@ -43,7 +45,7 @@ export const DevOpsConsole: React.FC = () => {
     { label: "Buyurtmalar", sql: "SELECT id, customer_name, total, status, address, date FROM orders ORDER BY created_at DESC LIMIT 15;" },
     { label: "Filiallar", sql: "SELECT id, name_uz, address_uz, phone, status FROM branches;" },
     { label: "Taomlar", sql: "SELECT id, title_uz, price, old_price, in_stock FROM products LIMIT 20;" },
-    { label: "Mijozlar", sql: "SELECT id, phone, name, coins FROM users LIMIT 15;" },
+    { label: "Mijozlar", sql: `SELECT id, phone, name${loyalty ? ', coins' : ''} FROM users LIMIT 15;` },
     { label: "Tizim Sozlamalari", sql: "SELECT * FROM app_settings;" },
     { label: "Audit Tarixi", sql: "SELECT id, role, actor_name, action, details FROM audit_logs ORDER BY created_at DESC LIMIT 15;" },
   ];

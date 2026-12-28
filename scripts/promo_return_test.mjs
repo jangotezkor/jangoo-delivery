@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openShop } from './lib/open-shop.mjs';
+import { loyaltyState } from './lib/loyalty.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -83,6 +84,11 @@ let shop = null;
 
 async function main() {
   console.log('Target:', BASE_URL, '\n');
+  const loyalty = await loyaltyState(BASE_URL);
+  console.log(`Loyalty: ${loyalty ? 'on' : 'off'}\n`);
+  // While loyalty is off every account here has 0 coins and no order spends any
+  const bal = n => (loyalty ? n : 0);
+  const SPEND = bal(100);
   const admin = await staffLogin('admin');
   shop = await openShop({ baseUrl: BASE_URL, adminToken: admin });
   const kitchen = await staffLogin('restaurant');
@@ -183,7 +189,7 @@ async function main() {
     const me = (await api('/api/auth/me', { token: c.token })).data?.user;
     c.id = me?.id;
     // New accounts start with a welcome balance: set the exact balance the case needs
-    if (coins !== undefined) {
+    if (coins !== undefined && loyalty) {
       const have = Number(me?.coins) || 0;
       if (have !== coins) await api(`/api/customers/${c.id}`, { method: 'PATCH', token: admin, body: { coinsDelta: coins - have } });
     }
@@ -213,7 +219,7 @@ async function main() {
   // 2. cancel, code used on a second order -> reopening the first is refused, nothing changes
   const P2 = await mkPromo();
   const cu2 = await mkCustomer(1000);
-  const o2 = await place(cu2.token, P2.code, 100);
+  const o2 = await place(cu2.token, P2.code, SPEND);
   await cancelByKitchen(o2.data.orderId);
   const o2b = await place(cu2.token, P2.code);
   check('R2 customer used the code on a second order', o2b.status === 200, `status ${o2b.status}`);
@@ -250,6 +256,10 @@ async function main() {
   // 4. coins: taken once when the balance covers them, refused (nothing touched) when 1 short
   const cu6 = await mkCustomer(1000);
   const P6 = await mkPromo();
+  if (!loyalty) {
+    const gift = await api(`/api/customers/${cu6.id}`, { method: 'PATCH', token: admin, body: { coinsDelta: 100 } });
+    check('R4 loyalty off: giving a bonus is 409, balance stays 0', gift.status === 409 && gift.data?.code === 'LOYALTY_DISABLED' && (await cu6.coins()) === 0, `status ${gift.status}`);
+  } else {
   const o6 = await place(cu6.token, P6.code, 100);
   check('R4 coins were spent on the order', (await cu6.coins()) === 900, String(await cu6.coins()));
   await cancelByKitchen(o6.data.orderId);
@@ -261,16 +271,17 @@ async function main() {
   await api(`/api/customers/${cu6.id}`, { method: 'PATCH', token: admin, body: { coinsDelta: 1 } });
   const r6b = await reopen(o6.data.orderId);
   check('R4 enough coins: reopened, balance 0', r6b.status === 200 && (await cu6.coins()) === 0, `${r6b.status} coins ${await cu6.coins()}`);
+  }
 
   // 5. two reopens at once: one real change, one "already applied"; coins and use taken once
   const cu7 = await mkCustomer(1000);
   const P7 = await mkPromo();
-  const o7 = await place(cu7.token, P7.code, 100);
+  const o7 = await place(cu7.token, P7.code, SPEND);
   await cancelByKitchen(o7.data.orderId);
   const both = await Promise.all([reopen(o7.data.orderId), reopen(o7.data.orderId)]);
   const applied = both.filter(r => r.status === 200 && !r.data?.alreadyApplied).length;
   check('R5 parallel reopens: exactly one real change, both answered 200', both.every(r => r.status === 200) && applied === 1, both.map(r => `${r.status}${r.data?.alreadyApplied ? 'a' : ''}`).join('/'));
-  check('R5 coins taken once (900), code counted once (1)', (await cu7.coins()) === 900 && (await P7.used()) === 1, `coins ${await cu7.coins()} used ${await P7.used()}`);
+  check(`R5 coins taken once (${bal(900)}), code counted once (1)`, (await cu7.coins()) === bal(900) && (await P7.used()) === 1, `coins ${await cu7.coins()} used ${await P7.used()}`);
 
   // 6. reopen and a new order with the same code at once: only one gets the code
   const cu8 = await mkCustomer();
@@ -284,23 +295,23 @@ async function main() {
   // 7. cancel -> reopen -> cancel -> reopen: coins and used_count exact every time
   const cu9 = await mkCustomer(1000);
   const P9 = await mkPromo();
-  const o9 = await place(cu9.token, P9.code, 100);
+  const o9 = await place(cu9.token, P9.code, SPEND);
   let cycleOk = true;
   const expect = async (label, coins, used) => {
     const c = await cu9.coins();
     const u = await P9.used();
     if (c !== coins || u !== used) { cycleOk = false; console.log(`   cycle ${label}: coins ${c} (want ${coins}), used ${u} (want ${used})`); }
   };
-  await expect('placed', 900, 1);
-  await cancelByKitchen(o9.data.orderId); await expect('cancel 1', 1000, 0);
-  await reopen(o9.data.orderId); await expect('reopen 1', 900, 1);
-  await cancelByKitchen(o9.data.orderId); await expect('cancel 2', 1000, 0);
-  await reopen(o9.data.orderId); await expect('reopen 2', 900, 1);
+  await expect('placed', bal(900), 1);
+  await cancelByKitchen(o9.data.orderId); await expect('cancel 1', bal(1000), 0);
+  await reopen(o9.data.orderId); await expect('reopen 1', bal(900), 1);
+  await cancelByKitchen(o9.data.orderId); await expect('cancel 2', bal(1000), 0);
+  await reopen(o9.data.orderId); await expect('reopen 2', bal(900), 1);
   check('R7 cancel/reopen cycles keep coins and used_count exact', cycleOk);
 
   // 8. cancelled -> completed: coins taken first, cashback once, "completed" time is new
   const cu10 = await mkCustomer(1000);
-  const o10 = await place(cu10.token, '', 100);
+  const o10 = await place(cu10.token, '', SPEND);
   await cancelByKitchen(o10.data.orderId);
   const t0 = Date.now();
   const r10 = await reopen(o10.data.orderId, 'completed');
@@ -308,7 +319,7 @@ async function main() {
   const r10b = await reopen(o10.data.orderId, 'completed');
   const row10 = await orderRow(o10.data.orderId);
   check('R8 cancelled -> completed is accepted', r10.status === 200, `status ${r10.status} ${r10.data?.error || ''}`);
-  check('R8 coins: 100 taken, cashback paid (balance above 900)', afterOnce > 900, String(afterOnce));
+  check(loyalty ? 'R8 coins: 100 taken, cashback paid (balance above 900)' : 'R8 loyalty off: completed, balance unchanged', loyalty ? afterOnce > 900 : afterOnce === 0, String(afterOnce));
   check('R8 repeating it does not pay the cashback twice', r10b.status === 200 && (await cu10.coins()) === afterOnce);
   check('R8 "completed" time is new (not from before)', Number(row10?.statusTimes?.completed) >= t0 - 2000, String(row10?.statusTimes?.completed));
 

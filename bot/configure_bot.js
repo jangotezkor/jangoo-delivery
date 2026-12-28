@@ -21,6 +21,16 @@ async function apiCall(method, body) {
   return res.json();
 }
 
+// Cashback is mentioned only while the server says it is on (any error counts as off)
+async function loyaltyEnabled() {
+  try {
+    const res = await fetch(`${WEBAPP_URL}/api/settings`);
+    return (await res.json()).loyaltyEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
 async function configureBot() {
   console.log(`🤖 @Jangoo_Tezkor_bot sozlanmoqda...`);
   console.log(`🌐 WebApp URL: ${WEBAPP_URL}`);
@@ -36,11 +46,12 @@ async function configureBot() {
   console.log('1. Menyu tugmasi (Web App):', menuRes.ok ? '✅ O\'rnatildi' : `❌ ${menuRes.description}`);
 
   // 2. Set Bot Description (Profil ochilganda ko'rinadigan to'liq matn)
+  const cashback = await loyaltyEnabled();
   const descText = `🍔 JanGO Delivery — Restoran va tezkor taomlar yetkazib berish xizmati!\n\n` +
     `🔥 Bizning afzalliklarimiz:\n` +
     `⚡ 30 daqiqada Buvayda tumani bo'ylab tezkor yetkazib beramiz\n` +
     `🌯 Mazali Lavashlar, Chizzi Burgerlar, Shaurma va Shirinliklar\n` +
-    `🎁 Har bir xariddan 5% J-Coins keshbek to'plang\n` +
+    (cashback ? `🎁 Har bir xariddan 5% J-Coins keshbek to'plang\n` : '') +
     `🛵 Kuryerlarimiz tezkor va issiq holatda yetkazadi\n\n` +
     `Buyurtma berish uchun pastdagi "🍔 Buyurtma berish" tugmasini bosing.`;
 

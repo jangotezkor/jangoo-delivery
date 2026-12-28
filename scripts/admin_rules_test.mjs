@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openShop } from './lib/open-shop.mjs';
+import { loyaltyState } from './lib/loyalty.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -59,6 +60,8 @@ async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
 
 async function main() {
   console.log('Target:', BASE_URL, '\n');
+  const loyalty = await loyaltyState(BASE_URL);
+  console.log(`Loyalty: ${loyalty ? 'on' : 'off'}\n`);
   if (!adminCreds.login || !adminCreds.pass) throw new Error('No admin login: set QA_ADMIN_LOGIN / QA_ADMIN_PASS or scripts/local-test-accounts.md');
   const r = await api('/api/auth/staff-login', { method: 'POST', body: adminCreds });
   if (r.status === 429) throw new Error(`Staff login is rate limited (429: ${r.data?.error || ''}). Wait for the limit to expire and run again; this script does not work around it.`);
@@ -116,18 +119,27 @@ async function main() {
     const cid = mk.data?.customer?.id;
     cleanup.push(() => api(`/api/customers/${cid}`, { method: 'DELETE', token: admin }));
     const coinsOf = async () => ((await api('/api/customers', { token: admin })).data || []).find(c => String(c.id) === String(cid) || c.phone === custPhone)?.coins;
-    const start = await coinsOf();
-    // the customer earns 500 (cashback) while the admin form is still open with the old balance
-    await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 500 } });
-    // the admin only fixes the name: the form sends the name and nothing about coins
-    const nameEdit = await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { name: 'Coin Test 2' } });
-    check('name edit succeeds', nameEdit.status === 200, nameEdit.status);
-    check('a name edit does not touch the balance', (await coinsOf()) === start + 500, `${start} -> ${await coinsOf()}`);
-    const [a, b] = await Promise.all([
-      api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 100 } }),
-      api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 200 } }),
-    ]);
-    check('two deltas at once both apply', a.status === 200 && b.status === 200 && (await coinsOf()) === start + 800, `${await coinsOf()}`);
+    if (loyalty) {
+      const start = await coinsOf();
+      // the customer earns 500 (cashback) while the admin form is still open with the old balance
+      await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 500 } });
+      // the admin only fixes the name: the form sends the name and nothing about coins
+      const nameEdit = await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { name: 'Coin Test 2' } });
+      check('name edit succeeds', nameEdit.status === 200, nameEdit.status);
+      check('a name edit does not touch the balance', (await coinsOf()) === start + 500, `${start} -> ${await coinsOf()}`);
+      const [a, b] = await Promise.all([
+        api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 100 } }),
+        api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 200 } }),
+      ]);
+      check('two deltas at once both apply', a.status === 200 && b.status === 200 && (await coinsOf()) === start + 800, `${await coinsOf()}`);
+    } else {
+      check('loyalty off: the new customer has 0 coins', (await coinsOf()) === 0, String(await coinsOf()));
+      const gift = await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { coinsDelta: 500 } });
+      check('loyalty off: a coin delta is 409', gift.status === 409 && gift.data?.code === 'LOYALTY_DISABLED', gift.status);
+      const nameEdit = await api(`/api/customers/${cid}`, { method: 'PUT', token: admin, body: { name: 'Coin Test 2' } });
+      check('name edit succeeds', nameEdit.status === 200, nameEdit.status);
+      check('the balance is still 0', (await coinsOf()) === 0, String(await coinsOf()));
+    }
 
     // ------------------------------------------------ 3. one settings key never overwrites another
     const set = body => api('/api/settings', { method: 'POST', token: admin, body });

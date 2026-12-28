@@ -29,9 +29,11 @@ import { LoyaltyCard } from '../LoyaltyCard';
 import { CategoryBar } from '../CategoryBar';
 import { ProductCard } from '../ProductCard';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { categoryIcon } from '../../utils/categoryIcons';
 
 export const MenuTab: React.FC = () => {
+  const loyalty = useLoyaltyEnabled();
   const { 
     lang, 
     products, 
@@ -455,7 +457,7 @@ export const MenuTab: React.FC = () => {
       </div>
 
       {/* 4. Loyalty / E-Coins Bar */}
-      <LoyaltyCard />
+      {loyalty && <LoyaltyCard />}
 
       {/* 1. Yandex Eats & Uzum Tezkor Restaurant Brand Profile Banner */}
       <div className="px-4 pt-3 pb-1">

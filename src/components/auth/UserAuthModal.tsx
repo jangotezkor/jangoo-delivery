@@ -20,9 +20,11 @@ import {
   Lock
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { useTelegram, setClosingGuard } from '../../hooks/useTelegram';
 
 export const UserAuthModal: React.FC = () => {
+  const loyalty = useLoyaltyEnabled();
   const { 
     isAuthModalOpen, 
     setIsAuthModalOpen, 
@@ -229,10 +231,12 @@ export const UserAuthModal: React.FC = () => {
           </p>
 
           {/* Gift Badge */}
-          <div className="mt-3 inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-400 text-amber-950 font-black text-[11px] shadow-sm">
-            <Gift className="w-3.5 h-3.5" />
-            <span>+10 000 J-Coins sovg'a beriladi</span>
-          </div>
+          {loyalty && (
+            <div className="mt-3 inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-400 text-amber-950 font-black text-[11px] shadow-sm">
+              <Gift className="w-3.5 h-3.5" />
+              <span>+10 000 J-Coins sovg'a beriladi</span>
+            </div>
+          )}
         </div>
 
         {/* Mode Switcher Tabs */}
@@ -513,11 +517,13 @@ export const UserAuthModal: React.FC = () => {
               <h4 className="text-base font-black text-gray-900 dark:text-white">
                 {lang === 'uz' ? "Tabriklaymiz! Siz ro'yxatdan o'tdingiz" : 'Поздравляем с регистрацией!'}
               </h4>
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl inline-block text-center">
-                <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                  🎁 +10 000 J-Coins hisobingizga qo'shildi!
-                </p>
-              </div>
+              {loyalty && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl inline-block text-center">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                    🎁 +10 000 J-Coins hisobingizga qo'shildi!
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

@@ -31,6 +31,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp, CustomerData, generateStaffPassword } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
+import { isLoyaltyBanner, isLoyaltyStory } from '../../utils/loyalty';
 import { Product, PromoBanner, Story, Category, StaffAccount, Branch } from '../../types';
 import { DevOpsConsole } from './DevOpsConsole';
 import { AdminOrders } from './AdminOrders';
@@ -45,6 +47,7 @@ const ADMIN_TARGET_CSS =
   '.admin-root :is(button,select,a[href],input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file])){min-height:44px}.admin-root button{min-width:44px}.admin-root button:has(>svg:only-child){display:inline-flex;align-items:center;justify-content:center}';
 
 export const AdminPortal: React.FC = () => {
+  const loyalty = useLoyaltyEnabled();
   const { 
     isAdminLoggedIn,
     loginAdmin,
@@ -563,7 +566,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
         name: customerFormName.trim(),
         phone: customerFormPhone.trim(),
         username: '',
-        coins: Number(customerFormCoins) || 0,
+        coins: loyalty ? Number(customerFormCoins) || 0 : 0,
         totalSpent: 0,
         ordersCount: 0,
         isBlocked: false,
@@ -576,7 +579,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
       if (customerFormName.trim() !== editingCustomer.name) patch.name = customerFormName.trim();
       if (customerFormPhone.trim() !== editingCustomer.phone) patch.phone = customerFormPhone.trim();
       const delta = (Number(customerFormCoins) || 0) - (editingCustomer.coins || 0);
-      if (delta !== 0) patch.coinsDelta = delta;
+      if (loyalty && delta !== 0) patch.coinsDelta = delta;
       if (Object.keys(patch).length === 1) {
         showSaved("O'zgarish yo'q");
         setEditingCustomer(null);
@@ -1340,7 +1343,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                 </div>
 
                 {/* Cashback Percent */}
-                <div>
+                {loyalty && <div>
                   <label htmlFor="fld-7" className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-1">
                     Keshbek foizi
                   </label>
@@ -1350,7 +1353,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                     onChange={(e) => { markEdited('cashbackPercent'); setLocalSettings({ ...localSettings, cashbackPercent: e.target.value as unknown as number }); }}
                     className="w-full bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl px-3 min-h-[44px] text-base text-gray-900 dark:text-white"
                   />
-                </div>
+                </div>}
 
                 {/* Shrift / Font Family Tanlovi */}
                 <div>
@@ -1918,6 +1921,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                         </span>
                         <h4 className="font-extrabold text-sm text-gray-900 dark:text-white mt-1 truncate">{banner.titleUz}</h4>
                         <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 truncate">{banner.subtitleUz}</p>
+                        {!loyalty && isLoyaltyBanner(banner) && <span className="inline-block text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400">Mijozga ko'rinmaydi</span>}
                       </div>
                     </div>
 
@@ -1985,6 +1989,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                     <div className="truncate">
                       <h4 className="font-extrabold text-sm text-gray-900 dark:text-white truncate">{story.titleUz}</h4>
                       <span className="text-xs text-gray-500 dark:text-slate-400 font-semibold">{story.slides.length} ta slayd</span>
+                      {!loyalty && isLoyaltyStory(story) && <span className="block w-fit text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400">Mijozga ko'rinmaydi</span>}
                     </div>
                   </div>
 
@@ -2187,9 +2192,11 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                         <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 font-medium">{customer.phone}</p>
                         
                         <div className="flex items-center space-x-3 mt-1.5 text-xs">
-                          <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-black text-xs border border-amber-200 dark:border-amber-900">
-                            {(customer.coins || 0).toLocaleString('ru-RU')} J-Coins
-                          </span>
+                          {loyalty && (
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-black text-xs border border-amber-200 dark:border-amber-900">
+                              {(customer.coins || 0).toLocaleString('ru-RU')} J-Coins
+                            </span>
+                          )}
                           <span className="text-gray-400 dark:text-slate-500 text-xs">
                             {customer.ordersCount || 0} buyurtma &bull; {(customer.totalSpent || 0).toLocaleString('ru-RU')} so'm
                           </span>
@@ -2200,6 +2207,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                     {/* Quick Bonus & Action buttons */}
                     <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-center">
                       {/* Quick Bonus Buttons */}
+                      {loyalty && (<>
                       <span className="text-xs text-gray-400 dark:text-slate-500 font-bold hidden md:inline">Bonus:</span>
                       <button
                         onClick={() => {
@@ -2233,6 +2241,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                         title="+25,000 J-Coins bonus berish"
                       >
                         +25k                       </button>
+                      </>)}
 
                       <button
                         onClick={() =>
@@ -2921,7 +2930,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                 />
               </div>
 
-              <div>
+              {loyalty && <div>
                 <label htmlFor="fx-1" className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-1">
                   J-Coin balansi
                 </label>
@@ -2932,7 +2941,7 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                   placeholder="10000"
                   className="w-full bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl px-3 min-h-[44px] text-base text-gray-900 dark:text-white"
                 />
-              </div>
+              </div>}
 
               <div className="pt-2 flex space-x-2">
                 <button

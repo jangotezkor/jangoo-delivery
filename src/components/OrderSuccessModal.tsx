@@ -3,6 +3,7 @@ import { useBackLayer } from '../hooks/useBackStack';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, Clock, MapPin, Coins, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useLoyaltyEnabled } from '../hooks/useLoyalty';
 import { Order } from '../types';
 import { cashbackFor, formatSum } from '../utils/format';
 
@@ -13,6 +14,7 @@ interface OrderSuccessModalProps {
 
 export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onClose }) => {
   const { lang, setActiveTab, appSettings, openOrderStatus } = useApp();
+  const loyalty = useLoyaltyEnabled();
 
   useEffect(() => {
     if (order) {
@@ -33,7 +35,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   if (!order) return null;
 
   // Same formula as the server; credited when the order is delivered
-  const earnedCoins = cashbackFor(Number(order.subtotal) || 0, Number(order.discount) || 0, appSettings.cashbackPercent);
+  const earnedCoins = loyalty ? cashbackFor(Number(order.subtotal) || 0, Number(order.discount) || 0, appSettings.cashbackPercent) : 0;
 
   const handleTrack = () => {
     const id = order.id;

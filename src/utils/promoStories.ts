@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import type { PromoCode, Story } from '../types';
 import { formatSum } from './format';
+import { useLoyaltyEnabled } from '../hooks/useLoyalty';
+import { isLoyaltyStory } from './loyalty';
 
 export function isPromoUsable(p: PromoCode): boolean {
   if (!p.isActive) return false;
@@ -46,8 +48,9 @@ export function buildPromoStories(promos: PromoCode[]): Story[] {
 /** Promo stories first, then the stories from the database that have at least one slide. */
 export function useStoryPlaylist(): Story[] {
   const { promoCodes, stories } = useApp();
-  return useMemo(
-    () => [...buildPromoStories(promoCodes), ...stories.filter(s => Array.isArray(s.slides) && s.slides.length > 0)],
-    [promoCodes, stories],
-  );
+  const loyalty = useLoyaltyEnabled();
+  return useMemo(() => {
+    const all = [...buildPromoStories(promoCodes), ...stories.filter(s => Array.isArray(s.slides) && s.slides.length > 0)];
+    return loyalty ? all : all.filter(s => !isLoyaltyStory(s));
+  }, [promoCodes, stories, loyalty]);
 }

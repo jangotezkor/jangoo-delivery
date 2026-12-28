@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openShop } from './lib/open-shop.mjs';
+import { loyaltyState } from './lib/loyalty.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 const host = new URL(BASE_URL).hostname;
@@ -115,6 +116,8 @@ let shop = null;
 
 async function main() {
   console.log('Target:', BASE_URL, '\n');
+  const loyalty = await loyaltyState(BASE_URL);
+  console.log(`Loyalty: ${loyalty ? 'on' : 'off'}\n`);
   if (!adminCreds.login || !adminCreds.pass) throw new Error('No admin login: set QA_ADMIN_LOGIN / QA_ADMIN_PASS or scripts/local-test-accounts.md');
   const r = await api('/api/auth/staff-login', { method: 'POST', body: adminCreds });
   if (r.status === 429) throw new Error(`Staff login is rate limited (429: ${r.data?.error || ''}). Wait for the limit to expire and run again; this script does not work around it.`);
@@ -251,8 +254,15 @@ async function main() {
     check('7  J-Coins unchanged', (await coinsOf(c7)) === coins0, `${coins0} -> ${await coinsOf(c7)}`);
     check('7  promo usedCount unchanged', (await promoUsed(oneTime)) === used0, `${used0} -> ${await promoUsed(oneTime)}`);
     await setBranch({ isOpen: true });
-    const again = await place(c7, { key: key7, promoCode: oneCode, coinsUsed: 3000 });
-    check('7  after reopening the same key and the one-time promo work', again.status === 200 && again.data?.order?.discount === 6000, `${again.status} discount ${again.data?.order?.discount}`);
+    if (loyalty) {
+      const again = await place(c7, { key: key7, promoCode: oneCode, coinsUsed: 3000 });
+      check('7  after reopening the same key and the one-time promo work', again.status === 200 && again.data?.order?.discount === 6000, `${again.status} discount ${again.data?.order?.discount}`);
+    } else {
+      const off = await place(c7, { key: key7, promoCode: oneCode, coinsUsed: 3000 });
+      check('7  coins while loyalty is off: 409 LOYALTY_DISABLED, promo untouched', off.status === 409 && off.data?.code === 'LOYALTY_DISABLED' && (await promoUsed(oneTime)) === used0, `${off.status} ${off.data?.code}`);
+      const again = await place(c7, { key: key7, promoCode: oneCode });
+      check('7  the same key without coins and the one-time promo work', again.status === 200 && again.data?.order?.discount === 3000, `${again.status} discount ${again.data?.order?.discount}`);
+    }
 
     // ------------------------------------------------ 8. rejected attempts do not use the order limit
     const c8 = await newCustomer();

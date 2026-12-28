@@ -10,6 +10,8 @@ import {
   Star
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
+import { visibleNote } from '../../utils/loyalty';
 import { Order } from '../../types';
 import { useBackLayer } from '../../hooks/useBackStack';
 import { isActiveOrder } from '../../utils/orderRules';
@@ -26,6 +28,7 @@ function formatOrderDate(order: Order): string {
 
 export const OrdersTab: React.FC = () => {
   const { orders, products, lang, addToCart, setActiveTab, rateOrder, openOrderStatus } = useApp();
+  const loyalty = useLoyaltyEnabled();
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   // Rate Completed Order Modal State (UberEatsClone CompletedOrderView)
@@ -211,10 +214,10 @@ export const OrdersTab: React.FC = () => {
               )}
 
               {/* Customer Note if present */}
-              {order.note && (
+              {visibleNote(order.note, loyalty) && (
                 <div className="my-2 p-2 rounded-xl bg-gray-50 dark:bg-app-raised/80 border border-gray-200 dark:border-app-border text-xs text-gray-700 dark:text-app-muted">
                   <span className="font-bold text-gray-900 dark:text-white">{lang === 'uz' ? 'Buyurtma eslatmasi: ' : 'Примечание: '}</span>
-                  <span>{order.note}</span>
+                  <span>{visibleNote(order.note, loyalty)}</span>
                 </div>
               )}
 

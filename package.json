@@ -12,6 +12,9 @@
     "test:courier": "node scripts/courier_flow_test.mjs",
     "test:admin": "node scripts/admin_rules_test.mjs",
     "test:rules": "node scripts/order_rules_test.mjs",
+    "test:loyalty": "node scripts/loyalty_test.mjs off",
+    "test:loyalty:seed": "node scripts/loyalty_test.mjs seed",
+    "test:loyalty:on": "node scripts/loyalty_test.mjs on",
     "lint": "oxlint",
     "preview": "vite preview"
   },

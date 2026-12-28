@@ -5,6 +5,7 @@
 import type { Env } from './index';
 import { escapeHtml, normalizePhone, randomToken, safeEqual } from './security';
 import { formatSum } from './http';
+import { isLoyaltyEnabled, welcomeCoins } from './loyalty';
 import {
   STAFF_STATUS_PERMISSIONS,
   claimTelegramUpdate,
@@ -365,7 +366,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         await env.DB.prepare(
           'INSERT INTO users (id, phone, name, telegram_id, coins, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         )
-          .bind(`u_${randomToken(9)}`, phone, String(message.from?.first_name || 'Mijoz').slice(0, 50), chatId, 10000, `unused_${randomToken(24)}`, Date.now())
+          .bind(`u_${randomToken(9)}`, phone, String(message.from?.first_name || 'Mijoz').slice(0, 50), chatId, welcomeCoins(env), `unused_${randomToken(24)}`, Date.now())
           .run();
       }
       // A Telegram account that belongs to a blocked customer blocks every number linked to it, BEFORE the old
@@ -713,7 +714,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
           { role: link.role, branchId: link.branch_id, staffId: link.staff_id },
           orderId,
           nextStatus,
-          nextStatus === 'cancelled' ? { cancelBy: link.role } : {},
+          { loyalty: isLoyaltyEnabled(env), ...(nextStatus === 'cancelled' ? { cancelBy: link.role } : {}) },
         );
         if (!r.ok) {
           if (r.status === 404) {

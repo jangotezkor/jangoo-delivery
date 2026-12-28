@@ -22,6 +22,8 @@ import {
   Banknote,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
+import { visibleNote } from '../../utils/loyalty';
 import { Order } from '../../types';
 import { playCourierAlertChime } from '../../utils/audioChime';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -722,6 +724,7 @@ interface OrderCardProps {
 }
 
 const OrderCard: React.FC<OrderCardProps> = ({ order, now, branchName, mine = false, children }) => {
+  const loyalty = useLoyaltyEnabled();
   const isCash = order.paymentMethod === 'cash';
   const unpaidOnline = !isCash && order.isPaid !== true; // unknown is NOT treated as paid
   const itemCount = order.items.reduce((s, i) => s + (i.quantity || 1), 0);
@@ -799,10 +802,10 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, now, branchName, mine = fa
         {order.items.map((i) => `${i.quantity}x ${i.product.titleUz}`).join(', ')}
       </p>
 
-      {order.note && (
+      {visibleNote(order.note, loyalty) && (
         <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950 border border-amber-400 dark:border-amber-800 text-sm text-amber-900 dark:text-amber-200 break-words">
           <span className="font-bold">Eslatma: </span>
-          {order.note}
+          {visibleNote(order.note, loyalty)}
         </div>
       )}
 

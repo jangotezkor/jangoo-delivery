@@ -32,6 +32,7 @@ import {
   verifyTelegramInitData,
 } from './security';
 import { ORDER_STATUSES, applyOrderTransition, customerStatusText, ensureOrderColumns, performStaffTransition, recordStatusEvent } from './orderStatus';
+import { WELCOME_COINS, isLoyaltyEnabled, welcomeCoins } from './loyalty';
 import {
   type TelegramJob,
   deliverTelegram,
@@ -80,6 +81,8 @@ export interface Env {
   PAYMENTS_TEST_MODE?: string;
   /** "true" returns the OTP code in the API response (local development only). */
   OTP_DEV_MODE?: string;
+  /** "true" turns cashback / J-Coins on (see docs/LOYALTY.md). */
+  LOYALTY_ENABLED?: string;
 }
 
 const PAYMENT_METHODS = ['gpay', 'click', 'payme', 'paynet', 'card', 'cash'];
@@ -361,7 +364,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       if (name) await db.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run();
     } else {
       isNew = true;
-      user = { id: `u_${randomToken(9)}`, phone, name: name || 'Mijoz', coins: 10000 };
+      user = { id: `u_${randomToken(9)}`, phone, name: name || 'Mijoz', coins: welcomeCoins(env) };
       await db
         .prepare('INSERT INTO users (id, phone, name, telegram_id, coins, token, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?)')
         .bind(user.id, phone, user.name, user.coins, `unused_${randomToken(24)}`, Date.now())
@@ -1153,7 +1156,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
   if (path === '/api/settings') {
     if (method === 'GET') {
       // The Mini App shows only the payment methods that can really be used right now.
-      return json({ ...(await loadSettings(db)), availablePaymentMethods: availablePaymentMethods(env) });
+      return json({ ...(await loadSettings(db)), availablePaymentMethods: availablePaymentMethods(env), loyaltyEnabled: isLoyaltyEnabled(env) });
     }
     if (method === 'POST' || method === 'PUT') {
       requireRole(session, ['admin']);
@@ -1169,7 +1172,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
           num(body.defaultDeliveryFee, current.defaultDeliveryFee, 0, 1_000_000),
           num(body.freeDeliveryThreshold, current.freeDeliveryThreshold, 0, 100_000_000),
           num(body.minOrderAmount, current.minOrderAmount, 0, 100_000_000),
-          num(body.cashbackPercent, current.cashbackPercent, 0, 100),
+          // While loyalty is off the stored percent is kept, whatever an old admin page sends
+          isLoyaltyEnabled(env) ? num(body.cashbackPercent, current.cashbackPercent, 0, 100) : current.cashbackPercent,
           num(body.platformCommissionRate, current.platformCommissionRate, 0, 100),
           num(body.courierPayoutPerOrder, current.courierPayoutPerOrder, 0, 1_000_000),
           num(body.estimatedDeliveryMinutes, current.estimatedDeliveryMinutes, 1, 600),
@@ -1186,7 +1190,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         )
         .run();
       cachedAppSettings = null;
-      return json({ success: true, settings: await loadSettings(db) });
+      return json({ success: true, settings: { ...(await loadSettings(db)), loyaltyEnabled: isLoyaltyEnabled(env) } });
     }
   }
 
@@ -1401,7 +1405,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
       if (exists) throw new HttpError(409, "Bu raqam bilan mijoz allaqachon mavjud");
       const newId = `u_${randomToken(9)}`;
       const name = str(body.name, 50, 'Yangi Mijoz') || 'Yangi Mijoz';
-      const coins = num(body.coins, 10000, 0, 10_000_000);
+      // An old admin page always sends 10000, so the value is ignored (not rejected) while loyalty is off
+      const coins = isLoyaltyEnabled(env) ? num(body.coins, WELCOME_COINS, 0, 10_000_000) : 0;
       const createdAt = Date.now();
       await db
         .prepare('INSERT INTO users (id, phone, name, coins, token, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -1442,6 +1447,9 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     if (method === 'PUT' || method === 'PATCH') {
       const body = await readJson(request, 10_000);
       if (body.isBlocked !== undefined && typeof body.isBlocked !== 'boolean') throw new HttpError(400, "isBlocked true yoki false bo'lishi kerak");
+      if (!isLoyaltyEnabled(env) && (body.coinsDelta !== undefined || body.coins !== undefined)) {
+        throw new HttpError(409, "J-Coins hozir o'chirilgan", 'LOYALTY_DISABLED');
+      }
       const updates: string[] = [];
       const bindings: unknown[] = [];
       if (body.name) { updates.push('name = ?'); bindings.push(str(body.name, 50)); }
@@ -1797,6 +1805,15 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
         'MAINTENANCE',
       );
     }
+    // An old app may still send coins: refuse before anything is written, so the price can't change silently
+    if (session.kind === 'user' && num(body.coinsUsed, 0, 0, 10_000) > 0 && !isLoyaltyEnabled(env)) {
+      await reject(
+        409,
+        "J-Coins bilan to'lash hozir o'chirilgan. Savatda J-Coins chegirmasini bekor qiling yoki ilovani yopib qayta oching. Savatingiz saqlanadi.",
+        'Оплата J-Coins сейчас отключена. Отмените скидку J-Coins в корзине или перезапустите приложение. Корзина сохранится.',
+        'LOYALTY_DISABLED',
+      );
+    }
   } catch (e) {
     if (e instanceof Response) return e;
     throw e;
@@ -1943,7 +1960,7 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
     const u = await db.prepare('SELECT id, coins FROM users WHERE id = ?').bind(session.subjectId).first<any>();
     if (u) {
       userId = u.id;
-      coinsUsed = Math.floor(Math.min(num(body.coinsUsed, 0, 0, 10_000), Number(u.coins) || 0, subtotal * 0.3));
+      coinsUsed = isLoyaltyEnabled(env) ? Math.floor(Math.min(num(body.coinsUsed, 0, 0, 10_000), Number(u.coins) || 0, subtotal * 0.3)) : 0;
     }
   }
 
@@ -2159,6 +2176,7 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       cancelReason: str(body.cancelReason, 300) || null,
       // Only an admin who confirmed it in the panel may bring a cancelled order back
       allowReopen: s.role === 'admin' && body.reopen === true,
+      loyalty: isLoyaltyEnabled(env),
     });
     if (!r.ok) throw new HttpError(r.status, r.error);
     if (r.changed && status !== r.order.status) {

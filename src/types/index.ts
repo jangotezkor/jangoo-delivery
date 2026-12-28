@@ -283,6 +283,8 @@ export interface AppSettings {
   restaurantSloganRu?: string;
   /** Filled by GET /api/settings: methods that really work right now (always includes cash). */
   availablePaymentMethods?: string[];
+  /** Filled by GET /api/settings: cashback / J-Coins switch. */
+  loyaltyEnabled?: boolean;
 }
 
 export interface UserProfile {

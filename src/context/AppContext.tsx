@@ -576,7 +576,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(r => r.json())
       .then(data => {
         if (data && typeof data === 'object' && data.defaultDeliveryFee !== undefined) {
-          setAppSettings(prev => ({ ...prev, ...data, phone: data.supportPhone || prev.phone, ...deliveryNotice(data.estimatedDeliveryMinutes) }));
+          setAppSettings(prev => ({ ...prev, ...data, loyaltyEnabled: data.loyaltyEnabled === true, phone: data.supportPhone || prev.phone, ...deliveryNotice(data.estimatedDeliveryMinutes) }));
         }
       })
       .catch(() => {});
@@ -887,6 +887,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
   cashbackPercent: 5,
+  loyaltyEnabled: false,
   platformCommissionRate: 15,
   courierPayoutPerOrder: 15000,
   estimatedDeliveryMinutes: 30,
@@ -916,7 +917,8 @@ const INITIAL_LOGS: AuditLog[] = [];
   const [appSettings, setAppSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem('jangoo_settings');
-      return saved ? { ...DEFAULT_APP_SETTINGS, ...JSON.parse(saved) } : DEFAULT_APP_SETTINGS;
+      // loyaltyEnabled only comes from the server, never from the saved copy
+      return saved ? { ...DEFAULT_APP_SETTINGS, ...JSON.parse(saved), loyaltyEnabled: false } : DEFAULT_APP_SETTINGS;
     } catch {
       return DEFAULT_APP_SETTINGS;
     }
@@ -1041,7 +1043,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       if (rs.ok) {
         const d = await rs.json().catch(() => null);
         if (d && typeof d === 'object' && d.defaultDeliveryFee !== undefined) {
-          nextSettings = { ...cur.appSettings, ...d, phone: d.supportPhone || cur.appSettings.phone, ...deliveryNotice(d.estimatedDeliveryMinutes) };
+          nextSettings = { ...cur.appSettings, ...d, loyaltyEnabled: d.loyaltyEnabled === true, phone: d.supportPhone || cur.appSettings.phone, ...deliveryNotice(d.estimatedDeliveryMinutes) };
           setAppSettings(nextSettings);
         } else fresh = false;
       } else fresh = false;
@@ -1909,7 +1911,7 @@ const INITIAL_LOGS: AuditLog[] = [];
       ...newCustData,
       totalSpent: newCustData.totalSpent || 0,
       ordersCount: newCustData.ordersCount || 0,
-      coins: newCustData.coins !== undefined ? newCustData.coins : 10000,
+      coins: newCustData.coins !== undefined ? newCustData.coins : appSettings.loyaltyEnabled ? 10000 : 0,
       isBlocked: false,
     };
     const r = await runStaffAction<any>(`customer:add:${newCustData.phone}`, '/api/customers', 'POST', draft);
@@ -2391,7 +2393,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         }
         const code: string | undefined = typeof data.code === 'string' ? data.code : undefined;
         if (code === 'CUSTOMER_BLOCKED') setUser(prev => ({ ...prev, isBlocked: true }));
-        if (code === 'MAINTENANCE' || code === 'BRANCH_CLOSED' || code === 'CUSTOMER_BLOCKED') {
+        if (code === 'MAINTENANCE' || code === 'BRANCH_CLOSED' || code === 'CUSTOMER_BLOCKED' || code === 'LOYALTY_DISABLED') {
           // The screen may be out of date: read the real state (the saved checkout attempt is kept for a retry)
           void refreshShopState();
         }

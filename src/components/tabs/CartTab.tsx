@@ -20,6 +20,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { useTelegram, APP_COLORS } from '../../hooks/useTelegram';
 import { OrderSuccessModal } from '../OrderSuccessModal';
 import { Branch, Order, PaymentMethod } from '../../types';
@@ -95,6 +96,7 @@ export const CartTab: React.FC = () => {
   const usesMainButton = Boolean(tg?.MainButton && (tg as any).initData);
   const anyModalOpen = Boolean(isAddressModalOpen || isPaymentModalOpen || isAuthModalOpen || activeProductModal);
   const uz = lang === 'uz';
+  const loyalty = useLoyaltyEnabled();
   const som = uz ? "so'm" : 'сум';
 
   const [promoInput, setPromoInput] = useState('');
@@ -150,13 +152,13 @@ export const CartTab: React.FC = () => {
   const freeProgress = Math.min(100, Math.round((cartSubtotal / freeThreshold) * 100));
 
   // J-Coins: only for signed-in users; the server checks the real balance again (same limits).
-  const canUseCoins = isUserAuthenticated && (user.coins || 0) > 0;
+  const canUseCoins = loyalty && isUserAuthenticated && (user.coins || 0) > 0;
   const maxCoinsDiscount = canUseCoins ? Math.min(user.coins || 0, 10000, Math.floor(cartSubtotal * 0.3)) : 0;
   const coinsDiscount = useCoins ? maxCoinsDiscount : 0;
 
   const adjustedTotal = Math.max(0, cartTotal - coinsDiscount);
   const cashbackPercent = appSettings.cashbackPercent ?? 5;
-  const expectedCashback = cashbackFor(cartSubtotal, discountAmount + coinsDiscount, cashbackPercent);
+  const expectedCashback = loyalty ? cashbackFor(cartSubtotal, discountAmount + coinsDiscount, cashbackPercent) : 0;
 
   const handleApplyPromo = (code = promoInput) => {
     if (!code.trim()) return;
@@ -391,9 +393,11 @@ export const CartTab: React.FC = () => {
           className="p-3 bg-gradient-to-r from-brand-600 to-green-700 text-white rounded-2xl flex items-center justify-between cursor-pointer shadow-sm hover:opacity-95 transition-all"
         >
           <div className="flex items-center space-x-2">
-            <span className="text-base">🎁</span>
+            <span className="text-base">{loyalty ? '🎁' : '👋'}</span>
             <div>
-              <p className="text-xs font-bold">{uz ? "Kiring va +10 000 J-Coins sovg'a oling" : 'Войдите и получите +10 000 J-Coins'}</p>
+              <p className="text-xs font-bold">{loyalty
+                ? (uz ? "Kiring va +10 000 J-Coins sovg'a oling" : 'Войдите и получите +10 000 J-Coins')
+                : (uz ? 'Kirish' : 'Войти')}</p>
               <p className="text-xs text-brand-100">{uz ? 'Buyurtma berish uchun telefon raqam kerak' : 'Для заказа нужен номер телефона'}</p>
             </div>
           </div>

@@ -29,7 +29,9 @@
     // Never "true" in production: enables simulated card/GPay payments
     "PAYMENTS_TEST_MODE": "false",
     // Never "true" in production: returns the login code in the API response
-    "OTP_DEV_MODE": "false"
+    "OTP_DEV_MODE": "false",
+    // Cashback / J-Coins. "false" = archived (hidden, nothing new is credited). See docs/LOYALTY.md
+    "LOYALTY_ENABLED": "false"
   },
   "placement": {
     "mode": "smart"

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Edit3, Check, X, Sparkles, Trash2, Plus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PromoBanner } from '../types';
+import { useLoyaltyEnabled } from '../hooks/useLoyalty';
+import { isLoyaltyBanner } from '../utils/loyalty';
 
 export const HeroBanners: React.FC = () => {
   const { 
@@ -15,6 +17,10 @@ export const HeroBanners: React.FC = () => {
     addBanner
   } = useApp();
   const [activeIndex, setActiveIndex] = useState(0);
+  const loyalty = useLoyaltyEnabled();
+  const visible = loyalty ? banners : banners.filter(b => !isLoyaltyBanner(b));
+  // the list can get shorter (settings arrive after the banners)
+  const shownIndex = activeIndex < visible.length ? activeIndex : 0;
 
   // Editing banner state
   const [editingBanner, setEditingBanner] = useState<PromoBanner | null>(null);
@@ -35,14 +41,14 @@ export const HeroBanners: React.FC = () => {
 
   // Auto-slide every 5s when not editing
   useEffect(() => {
-    if (banners.length === 0 || editingBanner) return;
+    if (visible.length === 0 || editingBanner) return;
     const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % banners.length);
+      setActiveIndex((prev) => (prev + 1) % visible.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [banners.length, editingBanner]);
+  }, [visible.length, editingBanner]);
 
-  const handleBannerClick = (banner: (typeof banners)[0]) => {
+  const handleBannerClick = (banner: PromoBanner) => {
     if (editingBanner) return;
     if (banner.targetCategoryId) {
       setSelectedCategory(banner.targetCategoryId);
@@ -76,7 +82,7 @@ export const HeroBanners: React.FC = () => {
     setEditingBanner(null);
   };
 
-  if (banners.length === 0) return null;
+  if (visible.length === 0) return null;
 
   return (
     <div className="pb-2.5 px-4 transition-colors">
@@ -86,9 +92,9 @@ export const HeroBanners: React.FC = () => {
       }`}>
         <div 
           className="flex transition-transform duration-500 ease-out"
-          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+          style={{ transform: `translateX(-${shownIndex * 100}%)` }}
         >
-          {banners.map((banner) => (
+          {visible.map((banner) => (
             <div
               key={banner.id}
               onClick={() => handleBannerClick(banner)}
@@ -153,12 +159,12 @@ export const HeroBanners: React.FC = () => {
 
       {/* Pagination Dots */}
       <div className="flex items-center justify-center space-x-1.5 mt-2.5">
-        {banners.map((_, idx) => (
+        {visible.map((_, idx) => (
           <button
             key={idx}
             onClick={() => setActiveIndex(idx)}
             className={`transition-all duration-300 rounded-full h-1.5 ${
-              idx === activeIndex 
+              idx === shownIndex 
                 ? 'w-6 bg-brand-600' 
                 : 'w-1.5 bg-gray-200 dark:bg-app-hover hover:bg-gray-300'
             }`}

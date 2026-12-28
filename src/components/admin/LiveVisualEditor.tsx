@@ -13,6 +13,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { Category, Product, PromoBanner } from '../../types';
 import { ModalLayer } from './ModalLayer';
 import { ConfirmDialog } from '../staff/StaffUi';
@@ -23,6 +24,7 @@ interface LiveVisualEditorProps {
 }
 
 export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
+  const loyalty = useLoyaltyEnabled();
   const {
     isAdminLoggedIn,
     isLiveEditMode,
@@ -86,12 +88,15 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
   };
   const saveDraft = async () => {
     if (savingDraft) return;
-    const nums = { cashbackPercent: draft.cashbackPercent, defaultDeliveryFee: draft.defaultDeliveryFee, freeDeliveryThreshold: draft.freeDeliveryThreshold };
+    // while loyalty is off the percent is not sent at all
+    const nums: Record<string, string> = { ...(loyalty ? { cashbackPercent: draft.cashbackPercent } : {}), defaultDeliveryFee: draft.defaultDeliveryFee, freeDeliveryThreshold: draft.freeDeliveryThreshold };
     const out: Record<string, number> = {};
     for (const [k, v] of Object.entries(nums)) {
       const n = Number(v);
       if (v.trim() === '' || !Number.isFinite(n) || n < 0 || (k === 'cashbackPercent' && n > 100)) {
-        setDraftError("Raqamlarni to'g'ri kiriting (bo'sh qoldirib bo'lmaydi, keshbek 0 dan 100 gacha)");
+        setDraftError(loyalty
+          ? "Raqamlarni to'g'ri kiriting (bo'sh qoldirib bo'lmaydi, keshbek 0 dan 100 gacha)"
+          : "Raqamlarni to'g'ri kiriting (bo'sh qoldirib bo'lmaydi)");
         return;
       }
       out[k] = n;
@@ -241,14 +246,14 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
       {/* MODAL 1: DESIGN, BRAND & THEME COLOR CUSTOMIZER */}
       {/* ============================================================== */}
       {activeModal === 'design' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" aria-label="Yetkazish va keshbek">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" aria-label={loyalty ? 'Yetkazish va keshbek' : 'Yetkazish narxi'}>
           <ModalLayer onClose={() => setActiveModal('none')} busy={savingDraft} />
           <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-brand-200 dark:border-brand-800 p-6 space-y-4 max-h-[90vh] overflow-y-auto text-gray-900 dark:text-white">
             
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
               <div className="flex items-center space-x-2">
                 <Palette className="w-5 h-5 text-brand-700" />
-                <h3 className="font-black text-base">Yetkazish va keshbek</h3>
+                <h3 className="font-black text-base">{loyalty ? 'Yetkazish va keshbek' : 'Yetkazish narxi'}</h3>
               </div>
               <button 
                 disabled={savingDraft}
@@ -261,7 +266,7 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
 
             <div className="space-y-3.5 text-sm">
               {/* Delivery ETA & Notice */}
-              <div className="grid grid-cols-2 gap-2.5">
+              {loyalty && <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label htmlFor="lve-2" className="font-bold text-gray-600 dark:text-slate-400 block mb-1">
                     Keshbek (%)
@@ -273,7 +278,7 @@ export const LiveVisualEditor: React.FC<LiveVisualEditorProps> = () => {
                     className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 font-bold"
                   />
                 </div>
-              </div>
+              </div>}
 
               {/* Delivery Fees */}
               <div className="grid grid-cols-2 gap-2.5">

@@ -21,6 +21,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
 import { useBackLayer } from '../../hooks/useBackStack';
 import { useTelegram } from '../../hooks/useTelegram';
 import { formatSum, openTelegramLink, telLink, telegramUrl } from '../../utils/format';
@@ -62,6 +63,7 @@ export const ProfileTab: React.FC = () => {
   const { isInsideTelegram } = useTelegram();
 
   const uz = lang === 'uz';
+  const loyalty = useLoyaltyEnabled();
   const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   // System back / Escape / Telegram BackButton close these modals first
@@ -86,23 +88,29 @@ export const ProfileTab: React.FC = () => {
       {/* Auth Banner if not authenticated */}
       {!isUserAuthenticated && !isAuthResolving && (
         <div className="p-4 bg-gradient-to-r from-brand-700 to-green-800 text-white rounded-3xl shadow-lg relative overflow-hidden">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold text-xs">
-                <Gift className="w-3 h-3" />
-                <span>{uz ? "+10 000 J-Coins sovg'a" : '+10 000 J-Coins в подарок'}</span>
-              </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              {loyalty && (
+                <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold text-xs">
+                  <Gift className="w-3 h-3" />
+                  <span>{uz ? "+10 000 J-Coins sovg'a" : '+10 000 J-Coins в подарок'}</span>
+                </div>
+              )}
               <h3 className="font-black text-base leading-tight mt-1">
-                {lang === 'uz' ? "Ro'yxatdan o'ting va bonus oling!" : 'Зарегистрируйтесь и получите бонус!'}
+                {loyalty
+                  ? (uz ? "Ro'yxatdan o'ting va bonus oling!" : 'Зарегистрируйтесь и получите бонус!')
+                  : (uz ? "Ro'yxatdan o'ting yoki kiring" : 'Войдите или зарегистрируйтесь')}
               </h3>
               <p className="text-xs text-brand-100 max-w-xs leading-relaxed">
-                {uz
-                  ? "Telefon raqamingiz orqali kiring: hisobingizga 10 000 J-Coins qo'shiladi (1 J-Coin = 1 so'm)."
-                  : 'Войдите по номеру телефона: на счёт поступят 10 000 J-Coins (1 J-Coin = 1 сум).'}
+                {loyalty
+                  ? (uz
+                    ? "Telefon raqamingiz orqali kiring: hisobingizga 10 000 J-Coins qo'shiladi (1 J-Coin = 1 so'm)."
+                    : 'Войдите по номеру телефона: на счёт поступят 10 000 J-Coins (1 J-Coin = 1 сум).')
+                  : (uz ? 'Buyurtma berish uchun telefon raqamingiz orqali kiring.' : 'Войдите по номеру телефона, чтобы оформить заказ.')}
               </p>
             </div>
             <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-xl shrink-0">
-              🎁
+              {loyalty ? '🎁' : '👋'}
             </div>
           </div>
 
@@ -217,7 +225,7 @@ export const ProfileTab: React.FC = () => {
       )}
 
       {/* J-Coins balance: only for signed-in users (guests have no coins) */}
-      {isUserAuthenticated && (
+      {loyalty && isUserAuthenticated && (
         <div className="p-5 bg-gradient-to-br from-brand-800 via-brand-900 to-green-950 text-white rounded-3xl shadow-xl relative overflow-hidden border border-brand-500/30">
           <div className="absolute right-0 top-0 bottom-0 w-36 bg-brand-500/20 rounded-full blur-2xl pointer-events-none" />
           <div className="relative z-10 flex items-center justify-between gap-3">
@@ -491,6 +499,7 @@ export const ProfileTab: React.FC = () => {
       </div>
 
       {/* J-Coins explainer (visible to guests too) */}
+      {loyalty && (
       <div className="p-4 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200/80 dark:border-amber-800/60 rounded-3xl space-y-2">
         <div className="flex items-center space-x-2 text-amber-900 dark:text-amber-200">
           <Sparkles className="w-4 h-4 text-amber-700 dark:text-amber-400" />
@@ -510,6 +519,7 @@ export const ProfileTab: React.FC = () => {
           {uz ? 'Hozir buyurtma berish →' : 'Заказать сейчас →'}
         </button>
       </div>
+      )}
 
       {/* App Version Footer */}
       <div className="text-center pt-4 pb-8 space-y-1">
@@ -567,7 +577,7 @@ export const ProfileTab: React.FC = () => {
             {uz ? (
               <>
                 <p>JanGO orqali buyurtma berish uchun Telegram botga telefon raqamingizni ulashasiz. Buyurtma narxi, yetkazish va chegirmalar server tomonidan hisoblanadi; ilovada ko'rsatilgan jami summa yakuniy hisoblanadi.</p>
-                <p>Buyurtmani yuborgandan keyin 30 soniya ichida (oshxona qabul qilmaguncha) bekor qilishingiz mumkin; keyin bekor qilish uchun oshxonaga qo'ng'iroq qiling. J-Coins faqat JanGO ichida ishlatiladi, naqd pulga almashtirilmaydi; keshbek buyurtma yetkazilgach beriladi.</p>
+                <p>Buyurtmani yuborgandan keyin 30 soniya ichida (oshxona qabul qilmaguncha) bekor qilishingiz mumkin; keyin bekor qilish uchun oshxonaga qo'ng'iroq qiling.{loyalty && ' J-Coins faqat JanGO ichida ishlatiladi, naqd pulga almashtirilmaydi; keshbek buyurtma yetkazilgach beriladi.'}</p>
                 <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Maxfiylik siyosati</h4>
                 <p>Biz faqat buyurtma uchun kerakli ma'lumotlarni saqlaymiz: ismingiz, telefon raqamingiz, yetkazish manzili va buyurtmalar tarixi. Ular faqat buyurtmani bajarish va siz bilan bog'lanish uchun ishlatiladi va uchinchi shaxslarga sotilmaydi.</p>
                 <p>Ma'lumotlaringizni o'chirish yoki savollar uchun: {supportPhone}.</p>
@@ -575,7 +585,7 @@ export const ProfileTab: React.FC = () => {
             ) : (
               <>
                 <p>Чтобы заказать в JanGO, вы делитесь номером телефона с Telegram-ботом. Цены, доставку и скидки рассчитывает сервер; итоговая сумма в приложении является окончательной.</p>
-                <p>Заказ можно отменить в течение 30 секунд после отправки (пока кухня его не приняла); позже для отмены позвоните на кухню. J-Coins используются только в JanGO и не обмениваются на деньги; кэшбэк начисляется после доставки заказа.</p>
+                <p>Заказ можно отменить в течение 30 секунд после отправки (пока кухня его не приняла); позже для отмены позвоните на кухню.{loyalty && ' J-Coins используются только в JanGO и не обмениваются на деньги; кэшбэк начисляется после доставки заказа.'}</p>
                 <h4 className="font-bold text-sm text-gray-900 dark:text-white pt-2">Политика конфиденциальности</h4>
                 <p>Мы храним только данные, нужные для заказа: имя, номер телефона, адрес доставки и историю заказов. Они используются только для выполнения заказа и связи с вами и не продаются третьим лицам.</p>
                 <p>Удалить данные или задать вопрос: {supportPhone}.</p>

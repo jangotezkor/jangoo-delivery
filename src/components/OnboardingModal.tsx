@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useBackLayer } from '../hooks/useBackStack';
-import { X, ArrowRight, CheckCircle2, Bike, Utensils, Coins } from 'lucide-react';
+import { X, ArrowRight, CheckCircle2, Bike, Utensils, Coins, CreditCard } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useLoyaltyEnabled } from '../hooks/useLoyalty';
 
 export const OnboardingModal: React.FC = () => {
   const { isOnboardingOpen, setIsOnboardingOpen, lang } = useApp();
   const [step, setStep] = useState(0);
+  const loyalty = useLoyaltyEnabled();
 
   // System back / Escape / Telegram BackButton close this modal
   useBackLayer(isOnboardingOpen, () => { setIsOnboardingOpen(false); setStep(0); });
@@ -31,7 +33,7 @@ export const OnboardingModal: React.FC = () => {
       descUz: "Kuryer eshigingizgacha olib keladi, buyurtmani jonli kuzatasiz.",
       descRu: 'Наши курьеры доставят заказ прямо до вашей двери, а вы сможете отслеживать статус в реальном времени.',
     },
-    {
+    loyalty ? {
       icon: Coins,
       emoji: '🪙',
       color: 'from-amber-500 to-orange-600',
@@ -39,6 +41,14 @@ export const OnboardingModal: React.FC = () => {
       titleRu: '5% кешбэк J-Coins и удобная оплата',
       descUz: "Click, Payme yoki naqd to'lang, har xariddan J-Coins yig'ing.",
       descRu: 'Оплачивайте через Google Pay, Click, Payme или наличными и копите бонусы J-Coins с каждой покупки.',
+    } : {
+      icon: CreditCard,
+      emoji: '💳',
+      color: 'from-amber-500 to-orange-600',
+      titleUz: "Oson to'lov",
+      titleRu: 'Удобная оплата',
+      descUz: "Savatda o'zingizga qulay to'lov usulini tanlang.",
+      descRu: 'Выберите удобный способ оплаты в корзине.',
     }
   ];
 

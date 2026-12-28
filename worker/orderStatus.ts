@@ -222,6 +222,8 @@ export async function applyOrderTransition(
   /** Extra WHERE conditions (e.g. "AND courier_id IS NULL") evaluated in the same atomic UPDATE. */
   guardSql = '',
   guardBindings: unknown[] = [],
+  /** LOYALTY_ENABLED: false = no new cashback. Refunds on cancel / reopen don't depend on it. */
+  loyalty = false,
 ): Promise<boolean> {
   // Reopening has its own all-or-nothing function (performStaffTransition calls it)
   if (expectedStatus === 'cancelled' && next !== 'cancelled') return false;
@@ -236,7 +238,7 @@ export async function applyOrderTransition(
   if (!res.meta?.changes) return false;
   if (next !== expectedStatus) {
     await recordStatusEvent(db, orderId, next);
-    await applyCoinEffects(db, orderId, next);
+    await applyCoinEffects(db, orderId, next, loyalty);
   }
   return true;
 }
@@ -307,6 +309,7 @@ export async function reopenCancelledOrder(
   next: string,
   extraSets: string[] = [],
   extraBindings: unknown[] = [],
+  loyalty = false,
 ): Promise<ReopenResult> {
   const T = crypto.randomUUID();
   const now = Date.now();
@@ -353,7 +356,7 @@ export async function reopenCancelledOrder(
   if (res[0]?.meta?.changes) {
     await recordStatusEvent(db, orderId, next);
     // cancelled -> completed: the cashback is paid now (the coins were taken first)
-    if (next === 'completed') await applyCoinEffects(db, orderId, next);
+    if (next === 'completed') await applyCoinEffects(db, orderId, next, loyalty);
     return { ok: true };
   }
   // Nothing changed: say why
@@ -418,7 +421,9 @@ export async function performStaffTransition(
     cancelReason?: string | null;
     /** Admin confirmed bringing a cancelled order back (never set by the bot or the kitchen). */
     allowReopen?: boolean;
-  } = {},
+    /** LOYALTY_ENABLED; required so no caller can forget it. */
+    loyalty: boolean;
+  },
 ): Promise<StaffTransitionResult> {
   const extraSets = [...(opts.extraSets || [])];
   const extraBindings = [...(opts.extraBindings || [])];
@@ -481,12 +486,12 @@ export async function performStaffTransition(
   }
 
   if (changing && order.status === 'cancelled') {
-    const rr = await reopenCancelledOrder(db, orderId, next, extraSets, extraBindings);
+    const rr = await reopenCancelledOrder(db, orderId, next, extraSets, extraBindings, opts.loyalty);
     if (rr.ok) return { ok: true, changed: !rr.alreadyApplied, alreadyApplied: Boolean(rr.alreadyApplied), order };
     return { ok: false, status: 409, error: rr.error };
   }
 
-  const changed = await applyOrderTransition(db, orderId, order.status, next, extraSets, extraBindings, guardSql, guardBindings);
+  const changed = await applyOrderTransition(db, orderId, order.status, next, extraSets, extraBindings, guardSql, guardBindings, opts.loyalty);
   if (changed) return { ok: true, changed: true, alreadyApplied: false, order };
 
   // Lost a race (or a double tap): look again and apply the same rules to what is there now
@@ -516,7 +521,8 @@ async function cashbackPercent(db: D1Database): Promise<number> {
   return Number.isFinite(p) && p >= 0 && p <= 100 ? p : 5;
 }
 
-async function applyCoinEffects(db: D1Database, orderId: string, next: string): Promise<void> {
+async function applyCoinEffects(db: D1Database, orderId: string, next: string, loyalty: boolean): Promise<void> {
+  if (!loyalty) return;
   const o = await db
     .prepare('SELECT user_id, subtotal, discount, delivery_fee, coins_used, cashback_amount, coins_refunded FROM orders WHERE id = ?')
     .bind(orderId)

@@ -33,6 +33,8 @@ import {
   Banknote,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
+import { visibleNote } from '../../utils/loyalty';
 import { Product, Order, OrderStatus } from '../../types';
 import { playKitchenChime, startKitchenAlertLoop, stopKitchenAlertLoop } from '../../utils/audioChime';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -1240,6 +1242,7 @@ const KitchenCard: React.FC<KitchenCardProps> = ({
   onHandover,
   onCancel,
 }) => {
+  const loyalty = useLoyaltyEnabled();
   const pickup = order.deliveryType === 'pickup';
   const unpaid = isUnpaidOnline(order);
   const itemCount = order.items.reduce((s, i) => s + (i.quantity || 1), 0);
@@ -1295,10 +1298,10 @@ const KitchenCard: React.FC<KitchenCardProps> = ({
           )}
         </div>
 
-        {order.note && (
+        {visibleNote(order.note, loyalty) && (
           <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950 border border-amber-400 dark:border-amber-800 text-sm text-amber-900 dark:text-amber-200 break-words">
             <span className="font-bold">Eslatma: </span>
-            {order.note}
+            {visibleNote(order.note, loyalty)}
           </div>
         )}
 
