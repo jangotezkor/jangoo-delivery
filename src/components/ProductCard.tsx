@@ -88,7 +88,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product }) => {
       >
         <div>
           {/* Product Image Container */}
-          <div className="relative w-full aspect-4/3 rounded-2xl overflow-hidden bg-gray-50 dark:bg-app-bg mb-2.5">
+          <div className="relative isolate w-full aspect-4/3 rounded-2xl overflow-hidden bg-gray-50 dark:bg-app-bg mb-2.5">
             <img
               src={product.image}
               alt={lang === 'uz' ? product.titleUz : product.titleRu}

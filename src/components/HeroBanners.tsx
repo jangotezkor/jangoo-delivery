@@ -81,7 +81,7 @@ export const HeroBanners: React.FC = () => {
   return (
     <div className="pb-2.5 px-4 transition-colors">
       {/* Banner Card Container */}
-      <div className={`relative overflow-hidden rounded-3xl shadow-sm transition-all ${
+      <div className={`relative isolate overflow-hidden rounded-3xl shadow-sm transition-all ${
         isAdminLoggedIn && isLiveEditMode ? 'ring-2 ring-purple-500/40' : ''
       }`}>
         <div 

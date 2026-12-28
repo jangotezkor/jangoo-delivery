@@ -150,7 +150,7 @@ export const RestaurantDetailModal: React.FC = () => {
       </div>
 
       {/* Category Pill Tabs (RestTab) */}
-      <div className="px-4 pt-4 pb-2 mt-3 shrink-0 flex items-center space-x-2 overflow-x-auto no-scrollbar sticky top-0 bg-[#EFF0F0]/95 dark:bg-app-bg/95 backdrop-blur-md z-10">
+      <div className="px-4 pt-4 pb-2 mt-3 shrink-0 flex items-center space-x-2 overflow-x-auto no-scrollbar sticky top-0 bg-[#EFF0F0]/95 dark:bg-app-bg/95 backdrop-blur-md z-20">
         <button
           type="button"
           onClick={() => setSelectedCatId('all')}
