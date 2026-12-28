@@ -1549,7 +1549,7 @@ function availablePaymentMethods(env: Env): string[] {
 const DEFAULT_SETTINGS = {
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
-  minOrderAmount: 35000,
+  minOrderAmount: 35000, // stored, but not checked on orders
   cashbackPercent: 5,
   platformCommissionRate: 15,
   courierPayoutPerOrder: 15000,
@@ -1895,24 +1895,6 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
       },
     };
   });
-
-  // ---- Minimum order: the dish total before promo, coins and delivery (pickup too) ----
-  const minOrder = Math.max(0, Number(settings.minOrderAmount) || 0);
-  if (minOrder > 0 && subtotal < minOrder) {
-    const missing = minOrder - subtotal;
-    const again = await replay();
-    if (again) return again;
-    throw new HttpError(
-      409,
-      `Minimal buyurtma: ${formatSum(minOrder)} so'm. Yana ${formatSum(missing)} so'mlik taom qo'shing.`,
-      'MIN_ORDER',
-      {
-        errorRu: `Минимальный заказ: ${formatSum(minOrder)} сум. Добавьте блюд ещё на ${formatSum(missing)} сум.`,
-        minOrderAmount: minOrder,
-        missing,
-      },
-    );
-  }
 
   // ---- Delivery fee, promo code and coins are recomputed server-side ----
   const deliveryType = body.deliveryType === 'pickup' ? 'pickup' : 'delivery';

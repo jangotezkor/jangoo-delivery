@@ -1,8 +1,9 @@
 // Test helper (LOCAL ONLY): makes the shop accept orders for the duration of a test and puts everything back.
 //
-// Since the server now rejects orders when the branch is closed (hours, manual close, blocked), when maintenance
-// is on, or when the cart is below the minimum, a test that places orders must first make sure none of that applies.
-// This helper changes only the local data of the branch "b-buv-markaz" and two settings, and restores them.
+// Since the server rejects orders when the branch is closed (hours, manual close, blocked) or when maintenance
+// is on, a test that places orders must first make sure none of that applies.
+// This helper changes only the local data of the branch "b-buv-markaz" and the maintenance setting, and restores
+// them (the stored minOrderAmount is remembered and written back too).
 // It never bypasses a server rule: it uses the normal admin API with the admin token the script already has.
 //
 //   const shop = await openShop({ baseUrl, adminToken });   // right after the admin login
@@ -93,7 +94,7 @@ export async function openShop({ baseUrl, adminToken, branchId = 'b-buv-markaz' 
 
   try {
     const b = await call(`/api/branches/${encodeURIComponent(branchId)}`, 'PUT', { status: 'active', isOpen: true, workHours: '24/7' });
-    const s = await call('/api/settings', 'POST', { maintenanceMode: false, minOrderAmount: 0 });
+    const s = await call('/api/settings', 'POST', { maintenanceMode: false });
     if (b.status !== 200 || s.status !== 200) throw new Error(`open-shop: could not open the shop (branch ${b.status}, settings ${s.status})`);
   } catch (e) {
     await restore().catch(re => console.error(re.message)); // whatever failed while opening, put things back

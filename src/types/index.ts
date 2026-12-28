@@ -261,7 +261,6 @@ export interface AppSettings {
   phone: string;
   defaultDeliveryFee: number;
   freeDeliveryThreshold: number;
-  minOrderAmount: number;
   cashbackPercent: number;
   platformCommissionRate: number;
   courierPayoutPerOrder: number;

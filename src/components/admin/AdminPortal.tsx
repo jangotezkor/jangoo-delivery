@@ -691,7 +691,6 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
     const numericKeys = [
       ['defaultDeliveryFee', 'Yetkazish narxi'],
       ['freeDeliveryThreshold', 'Bepul yetkazish chegarasi'],
-      ['minOrderAmount', 'Minimal buyurtma summasi'],
       ['estimatedDeliveryMinutes', 'Yetkazish vaqti'],
       ['courierPayoutPerOrder', 'Kuryer haqi'],
       ['platformCommissionRate', 'Komissiya'],
@@ -1296,21 +1295,6 @@ const formatLogTime = (ts: string, createdAt?: number | string) => {
                     value={localSettings.freeDeliveryThreshold}
                     onChange={(e) => { markEdited('freeDeliveryThreshold'); setLocalSettings({ ...localSettings, freeDeliveryThreshold: e.target.value as unknown as number }); }}
                     className="w-full bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl px-3 min-h-[44px] text-base text-gray-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="set-minOrderAmount" className="block text-sm font-semibold text-gray-800 dark:text-slate-200 mb-1">
-                    Minimal buyurtma summasi (so'm)
-                  </label>
-                  <input
-                    id="set-minOrderAmount"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={localSettings.minOrderAmount}
-                    onChange={(e) => { markEdited('minOrderAmount'); setLocalSettings({ ...localSettings, minOrderAmount: e.target.value as unknown as number }); }}
-                    className="w-full min-h-[44px] bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl px-3 text-base text-gray-900 dark:text-white"
                   />
                 </div>
 

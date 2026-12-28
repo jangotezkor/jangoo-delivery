@@ -28,22 +28,20 @@ import { BranchState, branchStateText, getBranchState } from '../../utils/branch
 import { serverNow } from '../../utils/serverTime';
 import { useNow } from '../../hooks/useNow';
 
-/** Why the order button cannot send an order right now (precedence: maintenance, closed, minimum). */
-type Block = { kind: 'maintenance' } | { kind: 'closed'; state: BranchState } | { kind: 'min'; missing: number; min: number };
+/** Why the order button cannot send an order right now (precedence: maintenance, closed). */
+type Block = { kind: 'maintenance' } | { kind: 'closed'; state: BranchState };
 
-function blockFor(maintenance: boolean, branch: Branch, subtotal: number, minOrder: number, now: number): Block | null {
+function blockFor(maintenance: boolean, branch: Branch, now: number): Block | null {
   if (maintenance) return { kind: 'maintenance' };
   const state = getBranchState(branch, now);
   if (!state.open) return { kind: 'closed', state };
-  if (minOrder > 0 && subtotal < minOrder) return { kind: 'min', missing: minOrder - subtotal, min: minOrder };
   return null;
 }
 
 /** Short text for the order button. */
 function blockLabel(b: Block, uz: boolean): string {
   if (b.kind === 'maintenance') return uz ? 'Texnik ishlar ketmoqda' : 'Технические работы';
-  if (b.kind === 'closed') return branchStateText(b.state, uz ? 'uz' : 'ru');
-  return uz ? `Yana ${formatSum(b.missing)} so'm qo'shing` : `Добавьте ещё на ${formatSum(b.missing)} сум`;
+  return branchStateText(b.state, uz ? 'uz' : 'ru');
 }
 
 const PAYMENT_OPTIONS: { id: PaymentMethod; nameUz: string; nameRu: string; hintUz: string; hintRu: string }[] = [
@@ -113,7 +111,7 @@ export const CartTab: React.FC = () => {
 
   // Re-render every 30 s so a branch that opens or closes changes the button without a tap
   useNow(30_000);
-  const block = blockFor(Boolean(appSettings.maintenanceMode), selectedBranch, cartSubtotal, Number(appSettings.minOrderAmount) || 0, serverNow());
+  const block = blockFor(Boolean(appSettings.maintenanceMode), selectedBranch, serverNow());
   const blockText = block ? blockLabel(block, uz) : null;
   const branchState = getBranchState(selectedBranch, serverNow());
 
@@ -790,13 +788,6 @@ export const CartTab: React.FC = () => {
             <span className={`font-bold ${deliveryFee === 0 ? 'text-brand-700 dark:text-brand-400' : 'text-gray-900 dark:text-white'}`}>
               {deliveryFee === 0 ? (uz ? 'BEPUL' : 'БЕСПЛАТНО') : `${formatSum(deliveryFee)} ${som}`}
             </span>
-          </div>
-        )}
-
-        {block?.kind === 'min' && (
-          <div className="flex items-center justify-between text-red-600 dark:text-red-400 font-bold">
-            <span>{uz ? `Minimal buyurtma: ${formatSum(block.min)} ${som}` : `Минимальный заказ: ${formatSum(block.min)} ${som}`}</span>
-            <span>{uz ? `Yana ${formatSum(block.missing)} ${som}` : `Ещё ${formatSum(block.missing)} ${som}`}</span>
           </div>
         )}
 

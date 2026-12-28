@@ -886,7 +886,6 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   phone: '+998 (71) 200-88-00',
   defaultDeliveryFee: 15000,
   freeDeliveryThreshold: 120000,
-  minOrderAmount: 35000,
   cashbackPercent: 5,
   platformCommissionRate: 15,
   courierPayoutPerOrder: 15000,
@@ -2392,7 +2391,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         }
         const code: string | undefined = typeof data.code === 'string' ? data.code : undefined;
         if (code === 'CUSTOMER_BLOCKED') setUser(prev => ({ ...prev, isBlocked: true }));
-        if (code === 'MAINTENANCE' || code === 'BRANCH_CLOSED' || code === 'MIN_ORDER' || code === 'CUSTOMER_BLOCKED') {
+        if (code === 'MAINTENANCE' || code === 'BRANCH_CLOSED' || code === 'CUSTOMER_BLOCKED') {
           // The screen may be out of date: read the real state (the saved checkout attempt is kept for a retry)
           void refreshShopState();
         }

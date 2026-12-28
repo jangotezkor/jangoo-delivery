@@ -1,4 +1,4 @@
-// Order rules: closed branch, maintenance, minimum order, blocked customer, no deletes (LOCAL ONLY).
+// Order rules: closed branch, maintenance, no order minimum, blocked customer, no deletes (LOCAL ONLY).
 //
 //   node scripts/order_rules_test.mjs          # local worker on http://localhost:8787
 //   BASE_URL=http://127.0.0.1:8787 node scripts/order_rules_test.mjs
@@ -78,7 +78,7 @@ const rejections = []; // every new-rule rejection, for the errorRu check
 function place(cust, opts = {}) {
   const key = opts.key || `rk-${Date.now().toString(36)}-${rand()}`;
   const body = {
-    items: [{ cartItemId: `c-${rand()}`, quantity: opts.qty ?? 2, product: { id: productId } }],
+    items: [{ cartItemId: `c-${rand()}`, quantity: opts.qty ?? 2, product: { id: opts.productId || productId } }],
     branchId: opts.branchId ?? branchId,
     deliveryType: opts.deliveryType || 'delivery',
     address: 'Test manzil 1',
@@ -129,7 +129,6 @@ async function main() {
     const cats = (await api('/api/categories')).data || [];
     const pr = await api('/api/products', { method: 'POST', token: admin, body: { id: productId, categoryId: cats[0]?.id || 'lavash', titleUz: 'Qoida taomi', titleRu: 'Блюдо', descriptionUz: '', descriptionRu: '', price: PRICE, image: '', inStock: true } });
     if (pr.status !== 200) throw new Error(`test product not created (${pr.status})`);
-    const subtotal = PRICE * 2;
 
     // ------------------------------------------------ 1. open / manually closed / blocked / pending branch
     const c1 = await newCustomer();
@@ -192,21 +191,31 @@ async function main() {
     const m2 = await place(c4);
     check('4  maintenance off: accepted right away', m2.status === 200, `${m2.status} ${m2.data?.error || ''}`);
 
-    // ------------------------------------------------ 5. minimum order
+    // ------------------------------------------------ 5. no order minimum (only a promo code has its own)
     const c5 = await newCustomer();
-    await setSettings({ minOrderAmount: subtotal + 1 });
-    const short = await place(c5);
-    check('5  1 so\'m short: 409 MIN_ORDER with the right numbers', short.status === 409 && short.data?.code === 'MIN_ORDER' && short.data?.missing === 1 && short.data?.minOrderAmount === subtotal + 1, `${short.status} ${JSON.stringify(short.data?.missing)}`);
-    const shortPickup = await place(c5, { deliveryType: 'pickup' });
-    check('5  pickup is checked too', shortPickup.status === 409 && shortPickup.data?.code === 'MIN_ORDER', shortPickup.status);
-    await setSettings({ minOrderAmount: subtotal });
-    const equal = await place(c5);
-    check('5  exactly the minimum: accepted', equal.status === 200, `${equal.status} ${equal.data?.error || ''}`);
+    await setSettings({ minOrderAmount: 1_000_000 });
+    const cfg = (await api('/api/settings')).data || {};
+    check('5  the stored minOrderAmount is kept', Number(cfg.minOrderAmount) === 1_000_000, String(cfg.minOrderAmount));
+    const fee = Number(cfg.freeDeliveryThreshold) > PRICE ? Number(cfg.defaultDeliveryFee) : 0;
+    const one = await place(c5, { qty: 1 });
+    check('5  one dish, delivery: accepted with the usual fee', one.status === 200 && one.data?.order?.subtotal === PRICE && one.data?.order?.deliveryFee === fee, `${one.status} subtotal ${one.data?.order?.subtotal} fee ${one.data?.order?.deliveryFee} want ${fee}`);
+    const onePickup = await place(c5, { qty: 1, deliveryType: 'pickup' });
+    check('5  one dish, pickup: accepted with no fee', onePickup.status === 200 && onePickup.data?.order?.deliveryFee === 0, `${onePickup.status} fee ${onePickup.data?.order?.deliveryFee}`);
+    const cheapId = `p-cheap${uid}`;
+    try {
+      await api('/api/products', { method: 'POST', token: admin, body: { id: cheapId, categoryId: cats[0]?.id || 'lavash', titleUz: 'Arzon taom', titleRu: 'Дешёвое блюдо', descriptionUz: '', descriptionRu: '', price: 1_000, image: '', inStock: true } });
+      const cheap = await place(c5, { qty: 1, deliveryType: 'pickup', productId: cheapId });
+      check('5  a 1 000 so\'m order: accepted', cheap.status === 200 && cheap.data?.order?.subtotal === 1_000, `${cheap.status} ${cheap.data?.error || ''}`);
+    } finally {
+      await api(`/api/products/${cheapId}`, { method: 'DELETE', token: admin }).catch(() => {});
+    }
     const pid = `pr-rul${uid}`;
     promoIds.push(pid);
-    await api('/api/promos', { method: 'POST', token: admin, body: { id: pid, code: `RUL${uid.toUpperCase()}`, discountType: 'fixed', discountValue: 5000, minOrderAmount: 0, maxUses: 500, isActive: true, oncePerUser: false, descriptionUz: 'test' } });
-    const withPromo = await place(c5, { promoCode: `RUL${uid.toUpperCase()}` });
-    check('5  a discount that drops the total below the minimum is still accepted', withPromo.status === 200 && withPromo.data?.order?.discount === 5000, `${withPromo.status} discount ${withPromo.data?.order?.discount}`);
+    await api('/api/promos', { method: 'POST', token: admin, body: { id: pid, code: `RUL${uid.toUpperCase()}`, discountType: 'fixed', discountValue: 5000, minOrderAmount: 2 * PRICE, maxUses: 500, isActive: true, oncePerUser: false, descriptionUz: 'test' } });
+    const under = await place(c5, { qty: 1, promoCode: `RUL${uid.toUpperCase()}` });
+    check('5  below the promo minimum: accepted without the discount', under.status === 200 && under.data?.order?.discount === 0, `${under.status} discount ${under.data?.order?.discount}`);
+    const reached = await place(c5, { qty: 2, promoCode: `RUL${uid.toUpperCase()}` });
+    check('5  at the promo minimum: the discount applies', reached.status === 200 && reached.data?.order?.discount === 5000, `${reached.status} discount ${reached.data?.order?.discount}`);
     await setSettings({ minOrderAmount: 0 });
 
     // ------------------------------------------------ 6. replay beats every new rule
@@ -351,7 +360,8 @@ async function main() {
 
     // ------------------------------------------------ 13. Russian text on every new code
     const codesSeen = new Set(rejections.map(x => x.data.code));
-    check('13 all four codes were produced', ['MAINTENANCE', 'BRANCH_CLOSED', 'MIN_ORDER', 'CUSTOMER_BLOCKED'].every(c => codesSeen.has(c)), [...codesSeen].join(','));
+    check('13 all three codes were produced', ['MAINTENANCE', 'BRANCH_CLOSED', 'CUSTOMER_BLOCKED'].every(c => codesSeen.has(c)), [...codesSeen].join(','));
+    check('13 MIN_ORDER is never produced', !codesSeen.has('MIN_ORDER'), [...codesSeen].join(','));
     check('13 errorRu is present on every rejection', rejections.every(x => typeof x.data.errorRu === 'string' && x.data.errorRu.length > 5), `${rejections.length} rejections`);
   } finally {
     // cancel the test orders (they cannot be deleted), then remove the temporary data
