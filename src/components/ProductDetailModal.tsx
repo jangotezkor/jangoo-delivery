@@ -107,7 +107,7 @@ export const ProductDetailModal: React.FC = () => {
         </div>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto overscroll-contain no-scrollbar pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        <div className="overflow-y-auto overscroll-contain no-scrollbar pb-[calc(8.5rem+env(safe-area-inset-bottom))]">
           {/* Header Image */}
           <div className="relative w-full aspect-[4/3] max-h-[42dvh] sm:max-h-80 shrink-0 overflow-hidden bg-gray-100 dark:bg-app-raised">
             <img
@@ -269,9 +269,9 @@ export const ProductDetailModal: React.FC = () => {
               {/* Add to Cart Submit Button */}
               <button
                 onClick={handleAddToCart}
-                className="grow basis-[11rem] min-w-0 py-3.5 px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex items-center justify-between gap-2"
+                className="grow basis-auto py-3.5 px-3 min-[360px]:px-4 bg-brand-600 hover:bg-brand-700 active:scale-98 transition-all text-white font-extrabold text-sm rounded-2xl shadow-lg shadow-brand-700/20 flex flex-wrap items-center justify-between gap-x-2"
               >
-                <span className="min-w-0 truncate text-left">{lang === 'uz' ? "Savatga qo'shish" : 'Добавить в корзину'}</span>
+                <span className="whitespace-nowrap">{lang === 'uz' ? "Qo'shish" : 'Добавить'}</span>
                 <span className="whitespace-nowrap">{totalPrice.toLocaleString('ru-RU')} {lang === 'uz' ? "so'm" : 'сум'}</span>
               </button>
             </>
