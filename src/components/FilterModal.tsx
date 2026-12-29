@@ -10,6 +10,7 @@ export const FilterModal: React.FC = () => {
     isFilterModalOpen,
     setIsFilterModalOpen,
     categories,
+    products,
     advancedFilter,
     setAdvancedFilter,
     lang
@@ -90,7 +91,7 @@ export const FilterModal: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-4 gap-2.5">
-              {categories.slice(0, 8).map(cat => {
+              {categories.filter(c => products.some(p => p.categoryId === c.id)).map(cat => {
                 const isSelected = advancedFilter.categories.includes(cat.id);
                 return (
                   <button

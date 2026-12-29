@@ -1,4 +1,4 @@
-import { Flame, Percent, Sparkles, Sandwich, Beef, Hamburger, Soup, Popcorn, CupSoda, CakeSlice, UtensilsCrossed, LayoutGrid, type LucideIcon } from 'lucide-react';
+import { Flame, Percent, Sparkles, Sandwich, Beef, Hamburger, Soup, Popcorn, CupSoda, CakeSlice, UtensilsCrossed, LayoutGrid, Package, type LucideIcon } from 'lucide-react';
 
 const MAP: Record<string, LucideIcon> = {
   all: LayoutGrid,
@@ -12,6 +12,7 @@ const MAP: Record<string, LucideIcon> = {
   gazaklar: Popcorn,
   ichimliklar: CupSoda,
   shirinliklar: CakeSlice,
+  kombo: Package,
 };
 
 export const categoryIcon = (id: string): LucideIcon => MAP[id] ?? UtensilsCrossed;

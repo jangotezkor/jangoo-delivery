@@ -141,7 +141,7 @@ export const MenuTab: React.FC = () => {
       return list.filter(p => p.categoryId === 'lavash' || p.categoryId === 'shaurma' || p.categoryId === 'gazaklar');
     }
     if (quickFilter === 'combos') {
-      return list.filter(p => p.categoryId === 'kombo' || p.categoryId === 'chizzi');
+      return list.filter(p => p.categoryId === 'kombo');
     }
     if (quickFilter === 'drinks') {
       return list.filter(p => p.categoryId === 'ichimliklar');
