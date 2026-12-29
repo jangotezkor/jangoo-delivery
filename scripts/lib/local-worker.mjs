@@ -198,6 +198,8 @@ export async function startLocalWorker({ port, host, skipMigrations = [], onTele
       await mf.setOptions(options(next));
       db = await mf.getD1Database('DB');
     },
+    /** Fires the cron trigger (worker scheduled()) and waits for it. */
+    runCron: async () => (await mf.getWorker()).scheduled({ cron: '*/5 * * * *' }),
     dispose: () => mf.dispose(),
   };
 }

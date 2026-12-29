@@ -351,7 +351,7 @@ interface AppContextType {
     todayDeliveriesCount: number;
   } | null;
   acceptOrderAsCourier: (orderId: string, opts?: StaffActionOpts) => Promise<ActionResult>;
-  deliverOrderAsCourier: (orderId: string, opts?: StaffActionOpts) => Promise<ActionResult>;
+  deliverOrderAsCourier: (orderId: string, code?: string, opts?: StaffActionOpts) => Promise<ActionResult>;
 
   // Promos CMS & Generator
   promoCodes: PromoCode[];
@@ -407,6 +407,7 @@ interface AppContextType {
     orderId: string,
     input: { foodStars?: number; courierStars?: number; comment?: string },
   ) => Promise<ActionResult<{ alreadyRated: boolean; rating: NonNullable<Order['rating']>; canRateCourier: boolean }>>;
+  reportNotReceived: (orderId: string) => Promise<ActionResult>;
   clearOrderHistory: () => Promise<ActionResult>;
 }
 
@@ -1519,7 +1520,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     ordersRef.current = orders;
     try {
       // Never cache other people's orders on a staff device.
-      if (!getStaffToken()) localStorage.setItem('jangoo_my_orders', JSON.stringify(orders.slice(0, 30)));
+      // Owner-only fields are never cached: after a reload a stored code could be out of date
+      const cached = orders.slice(0, 30).map(({ deliveryCode: _code, canReportNotReceived: _report, ...o }) => o);
+      if (!getStaffToken()) localStorage.setItem('jangoo_my_orders', JSON.stringify(cached));
       else localStorage.removeItem('jangoo_my_orders');
     } catch {}
   }, [orders]);
@@ -1672,7 +1675,8 @@ const INITIAL_LOGS: AuditLog[] = [];
               });
             }
             // Spread-merge: anonymous polls return status only, so keep the local address/phone
-            const merged = base.map(o => (byId.has(o.id) ? { ...o, ...(byId.get(o.id) as Order) } : o));
+            // Owner-only fields come from this answer or not at all: a guest answer has no such keys
+            const merged = base.map(o => (byId.has(o.id) ? { ...o, deliveryCode: null, canReportNotReceived: false, ...(byId.get(o.id) as Order) } : o));
             const known = new Set(base.map(o => o.id));
             return [...sanitized.filter(o => !known.has(o.id)), ...merged];
           });
@@ -2031,6 +2035,46 @@ const INITIAL_LOGS: AuditLog[] = [];
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, rating: data.rating, canRateCourier } : o)));
       hapticNotification('success');
       return { ok: true, data: { alreadyRated: Boolean(data.alreadyRated), rating: data.rating, canRateCourier } };
+    } catch {
+      ordersMutRef.current++;
+      return {
+        ok: false,
+        error: lang === 'ru' ? 'Нет связи с сервером. Попробуйте ещё раз.' : "Internet aloqasi yo'q. Qayta urinib ko'ring.",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /** "I did not get my order": local state changes only from the server's answer. */
+  const reportNotReceived: AppContextType['reportNotReceived'] = async orderId => {
+    const signIn = lang === 'ru' ? 'Войдите снова' : 'Qayta kiring';
+    const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+    if (!token) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: signIn, status: 401 };
+    }
+    ordersMutRef.current++;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/not-received`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        signal: ctl.signal,
+      });
+      const data = await res.json().catch(() => ({} as any));
+      ordersMutRef.current++;
+      if (!res.ok || !data.success) {
+        if (res.status === 401) setIsAuthModalOpen(true);
+        if (res.status === 403 || res.status === 409) refreshOrdersNow();
+        const serverText = lang === 'ru' ? data.errorRu || data.error : data.error;
+        const fallback = lang === 'ru' ? 'Не удалось отправить сообщение' : "Xabarni yuborib bo'lmadi";
+        return { ok: false, error: serverText || (res.status === 401 ? signIn : fallback), status: res.status };
+      }
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, notReceivedAt: Date.now(), canReportNotReceived: false } : o)));
+      hapticNotification('success');
+      return { ok: true };
     } catch {
       ordersMutRef.current++;
       return {
@@ -2666,9 +2710,9 @@ const INITIAL_LOGS: AuditLog[] = [];
     return r;
   };
 
-  const deliverOrderAsCourier = async (orderId: string, opts?: StaffActionOpts): Promise<ActionResult> => {
+  const deliverOrderAsCourier = async (orderId: string, code?: string, opts?: StaffActionOpts): Promise<ActionResult> => {
     hapticImpact('heavy');
-    const r = await patchStaffOrder(orderId, { status: 'completed' }, opts);
+    const r = await patchStaffOrder(orderId, { status: 'completed', ...(code ? { deliveryCode: code } : {}) }, opts);
     if (r.ok) {
       setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: 'completed' } : o)));
       void refreshCourierStats();
@@ -2897,6 +2941,7 @@ const INITIAL_LOGS: AuditLog[] = [];
         deleteSavedAddress,
         setDefaultAddress,
         rateOrder,
+        reportNotReceived,
         clearOrderHistory
       }}
     >

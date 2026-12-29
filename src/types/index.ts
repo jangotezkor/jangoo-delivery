@@ -166,6 +166,17 @@ export interface Order {
   rating?: { foodStars: number; courierStars: number | null; comment: string | null };
   /** Owner only: this completed order has a courier that can be rated. */
   canRateCourier?: boolean;
+  /** Owner only: 4 digits to tell the courier, present while the order is on the way. */
+  deliveryCode?: string | null;
+  /** Owner only: closed without the code, so "not received" can still be reported. */
+  canReportNotReceived?: boolean;
+  /** Owner and admin: when the customer reported that nothing arrived. */
+  notReceivedAt?: number | null;
+  /** Admin only. */
+  courierTakenAt?: number | null;
+  deliveryConfirmedBy?: 'code' | 'admin' | null;
+  /** Admin only: too many wrong codes, only an admin can complete the order. */
+  codeLocked?: boolean;
   isDelayed?: boolean;
   /** Server time the order was created (ms). */
   createdAt?: number;

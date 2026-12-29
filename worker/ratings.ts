@@ -19,6 +19,9 @@ export interface RatingOrder {
   branch_id: string | null;
   delivery_type: string | null;
   courier_id: string | null;
+  delivery_confirmed_by: string | null;
+  not_received_at: number | null;
+  delivered_at: number | null;
 }
 
 export interface Rating {
@@ -33,7 +36,9 @@ const RATING_SQL = 'SELECT food_stars as foodStars, courier_stars as courierStar
 
 export function loadRatingOrder(db: D1Database, id: string): Promise<RatingOrder | null> {
   return db
-    .prepare('SELECT id, status, phone, customer_phone, branch_id, delivery_type, courier_id FROM orders WHERE id = ?')
+    .prepare(
+      'SELECT id, status, phone, customer_phone, branch_id, delivery_type, courier_id, delivery_confirmed_by, not_received_at, delivered_at FROM orders WHERE id = ?',
+    )
     .bind(id)
     .first<RatingOrder>();
 }

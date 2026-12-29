@@ -10,6 +10,7 @@ import { getEta, getOrderStatusView, getTimeline, paymentLabel } from '../../uti
 import { toServerTime } from '../../utils/serverTime';
 import { CustomerCancelControl } from './CustomerCancelControl';
 import { CancelOrderDialog } from './CancelOrderDialog';
+import { NotReceivedDialog } from './NotReceivedDialog';
 import type { Order } from '../../types';
 
 const TONE: Record<'active' | 'success' | 'danger', string> = {
@@ -26,6 +27,7 @@ export const OrderStatusPage: React.FC = () => {
   const ru = lang === 'ru';
   const now = useNow(15000, !!activeOrderId);
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [reporting, setReporting] = useState<Order | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -142,6 +144,19 @@ export const OrderStatusPage: React.FC = () => {
                   </a>
                 )}
               </section>
+
+              {/* Delivery code: the customer tells it to the courier at hand-over */}
+              {order.status === 'delivering' && order.deliveryType !== 'pickup' && order.deliveryCode && (
+                <section className={`${card} text-center`}>
+                  <h3 className="text-sm font-extrabold">{ru ? 'Код доставки' : 'Yetkazish kodi'}</h3>
+                  <p className="mt-2 font-mono text-4xl font-black tracking-[0.3em] select-all">{order.deliveryCode}</p>
+                  <p className="mt-2 text-sm text-gray-600 dark:text-app-muted">
+                    {ru
+                      ? 'Назвав код, вы подтверждаете получение. Называйте его курьеру только когда еда у вас в руках.'
+                      : "Kodni aytsangiz, buyurtmani olgan hisoblanasiz. Uni kuryerga faqat taom qo'lingizda bo'lganda ayting."}
+                  </p>
+                </section>
+              )}
 
               {/* Order number */}
               <section className={`${card} flex items-center gap-3`}>
@@ -270,6 +285,19 @@ export const OrderStatusPage: React.FC = () => {
               {/* Help */}
               <section className={card}>
                 <h3 className="text-sm font-extrabold mb-3">{ru ? 'Возникла проблема?' : "Muammo bo'ldimi?"}</h3>
+                {order.notReceivedAt ? (
+                  <p role="status" className="mb-3 text-sm font-semibold text-amber-800 dark:text-amber-400">
+                    {ru ? 'Ваше сообщение отправлено администратору. Мы свяжемся с вами.' : "Xabaringiz administratorga yuborilgan. Siz bilan bog'lanamiz."}
+                  </p>
+                ) : order.canReportNotReceived ? (
+                  <button
+                    type="button"
+                    onClick={() => setReporting(order)}
+                    className="mb-2 w-full min-h-11 px-3 rounded-xl border border-red-200 dark:border-red-900 text-sm font-bold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                  >
+                    {ru ? 'Я не получил заказ' : 'Buyurtmani olmadim'}
+                  </button>
+                ) : null}
                 <div className="flex flex-col min-[400px]:flex-row gap-2">
                   {phone && (
                     <a
@@ -296,6 +324,7 @@ export const OrderStatusPage: React.FC = () => {
       </div>
 
       <CancelOrderDialog order={cancelling} onClose={() => setCancelling(null)} />
+      <NotReceivedDialog order={reporting} onClose={() => setReporting(null)} />
     </div>
   );
 };

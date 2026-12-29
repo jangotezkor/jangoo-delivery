@@ -48,6 +48,9 @@ async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
   return { status: res.status, data, headers: res.headers };
 }
 const sql = (q, ...args) => w.db.prepare(q).bind(...args);
+const codeOf = async id => (await sql('SELECT delivery_code AS c FROM orders WHERE id = ?', id).first())?.c;
+/** A courier completes with the code the customer would tell him. */
+const handOver = async (id, token) => patch(id, token, 'completed', { deliveryCode: await codeOf(id) });
 const row = id => sql('SELECT * FROM order_ratings WHERE order_id = ?', id).first();
 const survey = id => sql('SELECT * FROM rating_surveys WHERE order_id = ?', id).first();
 const clearLimits = () => sql('DELETE FROM rate_limits').run();
@@ -107,7 +110,7 @@ async function deliver(cust, id, { courier = T.courier, pickup = false } = {}) {
   if (pickup) await must(patch(id, T.kitchen, 'completed'));
   else if (courier) {
     await must(patch(id, courier, 'delivering'));
-    await must(patch(id, courier, 'completed'));
+    await must(handOver(id, courier));
   } else await must(patch(id, T.admin, 'completed'));
   if (cust.tg && !(await waitCompleted(cust.tg, id))) throw new Error(`no "completed" message for ${id}`);
 }
@@ -182,7 +185,10 @@ async function surveys() {
   const chat = 8_000_001;
   await sql("INSERT OR REPLACE INTO staff_bot_links (chat_id, staff_id, role, branch_id, linked_at) VALUES (?, 'qa-courier', 'courier', NULL, ?)", chat, Date.now()).run();
   const staffTap = () => webhook({ update_id: 10_000 + next(), callback_query: { id: `s${next()}`, from: { id: chat }, data: `staff_status|${botId}|completed`, message: { message_id: 9, chat: { id: chat } } } }, '/webhook/staff-bot');
+  // The first tap only asks for the code; the courier answers that prompt
   await staffTap();
+  const codePrompt = await w.tg.waitFor(x => x.bot === 'staff' && x.body.chat_id === chat && x.body.text?.startsWith(`Yetkazish kodi: buyurtma #${botId}`));
+  await webhook({ update_id: 10_000 + next(), message: { message_id: next(), chat: { id: chat }, from: { id: chat }, text: await codeOf(botId), reply_to_message: { message_id: 9, from: { id: 2, is_bot: true }, text: codePrompt?.body.text } } }, '/webhook/staff-bot');
   await waitCompleted(c.tg, botId);
   await staffTap();
   await sleep(300);
@@ -205,7 +211,8 @@ async function surveys() {
   await w.tg.waitFor(() => completedMessages(c.tg, id).length === 2);
   await sleep(300);
   msgs = completedMessages(c.tg, id);
-  check('3  completed -> back -> completed: the second message is plain', msgs.length === 2 && msgs[1].body.text === completedText(id) && same(buttons(msgs[1].body.reply_markup), [['track']]), msgs.map(m => m.body.text));
+  // Closed by the admin without a code: the customer may report "not received"
+  check('3  completed -> back -> completed: the second message is plain', msgs.length === 2 && msgs[1].body.text === completedText(id) && same(buttons(msgs[1].body.reply_markup), [[`nr|${id}`], ['track']]), msgs.map(m => m.body.text));
 
   check('4  other statuses carry no stars', customerMessages(c.tg).filter(m => !/yetkazildi!|topshirildi!/.test(m.body.text)).every(m => !JSON.stringify(m.body).includes('rf|')));
   const un = await customer({ linked: false });
@@ -224,7 +231,7 @@ async function surveys() {
   await sleep(300);
   msgs = completedMessages(c.tg, dropped);
   check('5  rating_surveys missing: status change still 200', st.status === 200, st.status);
-  check('5  rating_surveys missing: plain message', msgs.length === 1 && msgs[0].body.text === completedText(dropped) && same(buttons(msgs[0].body.reply_markup), [['track']]), msgs.map(m => m.body.text));
+  check('5  rating_surveys missing: plain message', msgs.length === 1 && msgs[0].body.text === completedText(dropped) && same(buttons(msgs[0].body.reply_markup), [[`nr|${dropped}`], ['track']]), msgs.map(m => m.body.text));
   await runSqlFile(w.db, 'migrations/0008_order_ratings.sql');
 
   const limited = await order(c);
@@ -236,7 +243,7 @@ async function surveys() {
   await sleep(1500);
   msgs = completedMessages(c.tg, limited);
   check('6  429: queued and delivered once', same(msgs.map(m => m.status), [429, 200]), msgs.map(m => m.status));
-  check('6  429: the delivered message keeps its buttons', msgs.length === 2 && same(msgs[1].body.reply_markup, msgs[0].body.reply_markup) && same(buttons(msgs[1].body.reply_markup), [stars('rf', limited), ['track']]));
+  check('6  429: the delivered message keeps its buttons', msgs.length === 2 && same(msgs[1].body.reply_markup, msgs[0].body.reply_markup) && same(buttons(msgs[1].body.reply_markup), [stars('rf', limited), [`nr|${limited}`], ['track']]));
 }
 
 async function slowTelegram() {
@@ -533,12 +540,12 @@ async function apiTests() {
   check('21 no courier is stored with the food star', (await row(redo)).courier_id === null);
   await must(patch(redo, T.admin, 'ready'));
   await must(patch(redo, T.courier2, 'delivering'));
-  await must(patch(redo, T.courier2, 'completed'));
+  await must(handOver(redo, T.courier2));
   await rate(c, redo, { courierStars: 5 });
   check('21 the star goes to the courier who delivered', (await row(redo)).courier_id === T.courier2Id, (await row(redo)).courier_id);
   await must(patch(redo, T.admin, 'ready'));
   await must(patch(redo, T.courier, 'delivering'));
-  await must(patch(redo, T.courier, 'completed'));
+  await must(handOver(redo, T.courier));
   await rate(c, redo, { courierStars: 1, comment: 'x' });
   check('21 a stored courier star and its courier never move', (await row(redo)).courier_id === T.courier2Id && (await row(redo)).courier_stars === 5);
 

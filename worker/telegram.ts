@@ -3,7 +3,7 @@
 // =========================================================================
 
 import type { Env } from './index';
-import { escapeHtml, normalizePhone, randomToken, safeEqual } from './security';
+import { escapeHtml, normalizePhone, randomToken, rateLimit, safeEqual } from './security';
 import { formatSum } from './http';
 import { isLoyaltyEnabled, welcomeCoins } from './loyalty';
 import {
@@ -24,6 +24,7 @@ import {
   ownsOrder,
   saveRating,
 } from './ratings';
+import { canReportNotReceived, claimNotReceived } from './delivery';
 
 export const DEFAULT_WEBAPP_URL = 'https://jangoo-delivery.jangotezkor.workers.dev';
 
@@ -171,6 +172,10 @@ async function setMessageButtons(token: string | undefined, message: any, inline
 }
 
 const STALE_BUTTON_TEXT = 'Bu xabar eskirgan. /start ni bosing.';
+const PRIVATE_ONLY_TEXT = 'Bot faqat shaxsiy chatda ishlaydi.';
+
+/** Both bots work only one-to-one: in a group, members would see codes and could press each other's buttons. */
+const isSharedChat = (chat: any) => Boolean(chat?.type) && chat.type !== 'private';
 
 const contactKeyboard = (label: string) => ({
   keyboard: [[{ text: label, request_contact: true }]],
@@ -280,6 +285,10 @@ const NOT_COMPLETED_TEXT = 'Buyurtma hali yakunlanmagan.';
 const CANCELLED_TEXT = 'Buyurtma bekor qilingan.';
 const NOT_FOUND_TEXT = 'Buyurtma topilmadi.';
 const COMMENT_EXISTS_TEXT = 'Izohingiz avval saqlangan';
+const NOT_RECEIVED_RE = /^nr\|([A-Za-z0-9_-]{3,40})$/;
+const CODE_PROMPT_RE = /^Yetkazish kodi: buyurtma #([A-Za-z0-9_-]{3,40})(?=\s|$)/;
+
+const notReceivedRow = (orderId: string) => [{ text: '❌ Buyurtmani olmadim', callback_data: `nr|${orderId}` }];
 
 function trackingRow(env: Env, orderId?: string) {
   return [{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders${orderId ? `&order=${encodeURIComponent(orderId)}` : ''}` } }];
@@ -303,6 +312,7 @@ function ratingView(env: Env, order: RatingOrder, rating: Rating | null): { text
     text = `${base}\n\nTaom: ${rating.foodStars}⭐${courier}\n\n🙏 <b>Bahoyingiz uchun rahmat!</b>`;
     if (!rating.comment) rows.push([{ text: '✍️ Izoh qoldirish', callback_data: `rm|${order.id}` }]);
   }
+  if (canReportNotReceived(order)) rows.push(notReceivedRow(order.id));
   rows.push(trackingRow(env, order.id));
   return { text, rows };
 }
@@ -418,6 +428,56 @@ async function handleRatingComment(env: Env, message: any, orderId: string, text
 }
 
 // -------------------------------------------------------------------------
+// "NOT RECEIVED" (customer bot)
+// -------------------------------------------------------------------------
+
+/** Takes only the "not received" button off the pressed message; the other buttons stay. */
+async function removeNotReceivedButton(token: string | undefined, message: any) {
+  const rows: any[][] = message?.reply_markup?.inline_keyboard || [];
+  if (!rows.length) return;
+  const kept = rows.map(row => row.filter(b => !String(b?.callback_data || '').startsWith('nr|'))).filter(row => row.length > 0);
+  await setMessageButtons(token, message, kept);
+}
+
+async function handleNotReceivedCallback(env: Env, cb: any, orderId: string) {
+  const token = env.BOT_TOKEN;
+  let answerText: string;
+  let removeButton = false;
+  let alertAdmins = false;
+  try {
+    const order = await loadRatingOrder(env.DB, orderId);
+    const owner = order ? await ratingOwner(env, cb.from?.id, order) : null;
+    if (!order) {
+      answerText = NOT_FOUND_TEXT;
+    } else if (!owner) {
+      answerText = NOT_YOURS_TEXT;
+    } else if (!(await rateLimit(env.DB, `not-received:${owner.id}`, 10, 10 * 60_000))) {
+      answerText = "Juda ko'p so'rov. Birozdan keyin urinib ko'ring.";
+    } else {
+      // The database decides: an old or forged button can't get past these rules
+      const result = await claimNotReceived(env.DB, orderId);
+      const answers = {
+        stored: "Xabaringiz administratorga yuborildi. Siz bilan bog'lanamiz.",
+        already: 'Xabaringiz avval yuborilgan.',
+        confirmed_by_code: "Buyurtma siz aytgan kod bilan topshirilgan. Muammo bo'lsa, qo'ng'iroq qiling.",
+        expired: "Xabar berish muddati (24 soat) o'tgan. Qo'ng'iroq qiling.",
+        not_completed: order.status === 'cancelled' ? CANCELLED_TEXT : NOT_COMPLETED_TEXT,
+        pickup: 'Bu olib ketiladigan buyurtma.',
+      };
+      answerText = answers[result];
+      removeButton = result !== 'not_completed';
+      alertAdmins = result === 'stored';
+    }
+  } catch (e) {
+    console.error('Not received callback error:', e);
+    answerText = "Xatolik yuz berdi. Qayta urinib ko'ring.";
+  }
+  await answerCallback(token, cb.id, answerText, true);
+  if (removeButton) await removeNotReceivedButton(token, cb.message);
+  if (alertAdmins) await notifyAdminsAboutOrder(env, orderId, 'not_received').catch(e => console.error('Not received alert error:', e));
+}
+
+// -------------------------------------------------------------------------
 // CUSTOMER BOT
 // -------------------------------------------------------------------------
 
@@ -485,9 +545,18 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       const cb = update.callback_query;
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || '');
+      if (isSharedChat(cb.message?.chat)) {
+        await answerCallback(token, cb.id, PRIVATE_ONLY_TEXT, true);
+        return new Response('OK');
+      }
       const ratingMatch = RATING_CALLBACK_RE.exec(data);
       if (ratingMatch) {
         await handleRatingCallback(env, cb, ratingMatch);
+        return new Response('OK');
+      }
+      const notReceivedMatch = NOT_RECEIVED_RE.exec(data);
+      if (notReceivedMatch) {
+        await handleNotReceivedCallback(env, cb, notReceivedMatch[1]);
         return new Response('OK');
       }
       const known = ['cb_branches', 'cb_contact', 'cb_status'].includes(data);
@@ -511,7 +580,7 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
     }
 
     const message = update.message;
-    if (!message?.chat) return new Response('OK');
+    if (!message?.chat || isSharedChat(message.chat)) return new Response('OK');
 
     const chatId: number = message.chat.id;
     const firstName = escapeHtml(message.from?.first_name || 'Xaridor');
@@ -712,13 +781,16 @@ async function sendOrderStatus(_token: string | undefined, chatId: number, env: 
     }
 
     if (order) {
+      // The owner's order on the way: the code again, so it can be found without scrolling back
+      const codeText = order.status === 'delivering' ? await deliveryCodeText(env, order.id).catch(() => '') : '';
       const text =
         `📦 <b>Buyurtma holati:</b> #${escapeHtml(order.id)}\n\n` +
         `🔄 <b>Holat:</b> ${order.delivery_type === 'pickup' && order.status === 'completed' ? 'Olib ketildi ✅' : STATUS_LABELS[order.status] || escapeHtml(order.status)}\n` +
         `💵 <b>Summa:</b> ${formatSum(Number(order.total || 0))} so'm\n` +
         `📍 <b>Manzil:</b> ${escapeHtml(order.address || 'Buvayda markaz')}\n` +
         `⏱ <b>${order.delivery_type === 'pickup' ? 'Taxminiy tayyor bo\'lish' : 'Taxminiy yetkazish'}:</b> ${escapeHtml(order.eta || '30 daqiqa')}\n\n` +
-        `<i>Buyurtma holatini ilovada kuzatishingiz mumkin:</i>`;
+        `<i>Buyurtma holatini ilovada kuzatishingiz mumkin:</i>` +
+        codeText;
       await deliverTelegram(env, 'customer', chatId, text, {
         inline_keyboard: [[{ text: '🛵 Buyurtmani kuzatish', web_app: { url: `${webappUrl}?tab=orders&order=${encodeURIComponent(order.id)}` } }]],
       });
@@ -868,6 +940,11 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         await answerCallback(token, cb.id);
         return new Response('OK');
       }
+      // Only the linked person in their own chat may press staff buttons
+      if (isSharedChat(cb.message.chat) || String(cb.from?.id) !== String(chatId)) {
+        await answerCallback(token, cb.id, PRIVATE_ONLY_TEXT, true);
+        return new Response('OK');
+      }
 
       const link = await getStaffLink(env, chatId);
       if (!link) {
@@ -894,6 +971,18 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
           { loyalty: isLoyaltyEnabled(env), ...(nextStatus === 'cancelled' ? { cancelBy: link.role } : {}) },
         );
         if (!r.ok) {
+          if (r.code?.startsWith('DELIVERY_CODE_')) {
+            // The order is still the courier's to finish: the buttons stay
+            if (r.code === 'DELIVERY_CODE_REQUIRED') {
+              await answerCallback(token, cb.id, "Mijozdan kodni so'rang");
+              await sendCodePrompt(env, chatId, orderId);
+            } else {
+              await answerCallback(token, cb.id, `⛔ ${r.error}`, true);
+              if (r.event) await notifyDeliveryCodeEvent(env, r.order, r.event).catch(e => console.error('Delivery code notify error:', e));
+              if (r.code === 'DELIVERY_CODE_SENT') await sendCodePrompt(env, chatId, orderId);
+            }
+            return new Response('OK');
+          }
           if (r.status === 404) {
             await answerCallback(token, cb.id, 'Buyurtma topilmadi (o\'chirilgan bo\'lishi mumkin).', true);
             await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId));
@@ -916,6 +1005,9 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, nextStatus));
         await notifyOrderStatus(env, r.order, nextStatus).catch(e => console.error('Customer status notify error:', e));
         if (nextStatus === 'ready') await notifyCouriersOrderReady(env, orderId).catch(e => console.error('Courier ready notify error:', e));
+        if (link.role === 'courier' && nextStatus === 'cancelled') {
+          await notifyAdminsAboutOrder(env, orderId, 'courier_cancelled').catch(e => console.error('Courier cancel alert error:', e));
+        }
         return new Response('OK');
       }
 
@@ -929,7 +1021,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
     }
 
     const message = update.message;
-    if (!message?.chat) return new Response('OK');
+    if (!message?.chat || isSharedChat(message.chat)) return new Response('OK');
     const chatId: number = message.chat.id;
     const firstName = escapeHtml(message.from?.first_name || 'Xodim');
     const text = String(message.text || '').trim();
@@ -976,6 +1068,21 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
       return new Response('OK');
     }
     const staffReplyKeyboard = staffKeyboard(link.role, webappUrl);
+
+    // A courier's reply to the delivery code prompt
+    if (link.role === 'courier') {
+      const repliedTo = message.reply_to_message;
+      const codePrompt = repliedTo?.from?.is_bot ? CODE_PROMPT_RE.exec(String(repliedTo.text || '')) : null;
+      const isMenu = lowerText.includes('faol buyurtmalar') || lowerText.includes('statistika');
+      if (codePrompt && text && !text.startsWith('/') && !isMenu) {
+        await handleDeliveryCodeReply(env, link, chatId, codePrompt[1], text, staffReplyKeyboard);
+        return new Response('OK');
+      }
+      if (/^\d{4}$/.test(text)) {
+        await deliverTelegram(env, 'staff', chatId, 'Kodni yozish uchun buyurtmadagi "✅ Yetkazildi" tugmasini bosing va chiqqan xabarga javob qiling.', staffReplyKeyboard);
+        return new Response('OK');
+      }
+    }
 
     if (text.startsWith('/start')) {
       const roleLine: Record<string, string> = {
@@ -1048,6 +1155,42 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
     console.error('Staff bot webhook error:', err);
     return new Response('OK', { status: 200 });
   }
+}
+
+// -------------------------------------------------------------------------
+// DELIVERY CODE (staff bot)
+// -------------------------------------------------------------------------
+
+async function sendCodePrompt(env: Env, chatId: number, orderId: string) {
+  await deliverTelegram(
+    env,
+    'staff',
+    chatId,
+    `Yetkazish kodi: buyurtma #${orderId}\n\nMijozdan 4 xonali kodni so'rang va shu xabarga javob qilib yozing. Mijoz kodni bot xabarida yoki ilovadagi buyurtma sahifasida ko'radi.`,
+    { force_reply: true, input_field_placeholder: '4 xonali kod' },
+  );
+}
+
+/** The courier typed a code: same rules and limits as the HTTP API. The text is never echoed back. */
+async function handleDeliveryCodeReply(env: Env, link: StaffLink, chatId: number, orderId: string, text: string, keyboard: unknown) {
+  const say = (reply: string, markup: unknown = keyboard) => deliverTelegram(env, 'staff', chatId, reply, markup);
+  const r = await performStaffTransition(env.DB, { role: link.role, branchId: link.branch_id, staffId: link.staff_id }, orderId, 'completed', {
+    loyalty: isLoyaltyEnabled(env),
+    deliveryCode: text,
+  });
+  if (r.ok) {
+    if (r.alreadyApplied) {
+      await say('Bu buyurtma allaqachon yetkazilgan.');
+      return;
+    }
+    await say(`✅ #${orderId}: Yetkazildi`);
+    await notifyOrderStatus(env, r.order, 'completed').catch(e => console.error('Customer status notify error:', e));
+    return;
+  }
+  const retry = ['DELIVERY_CODE_WRONG', 'DELIVERY_CODE_FORMAT', 'DELIVERY_CODE_SENT'].includes(r.code || '');
+  await say(`⛔ ${r.error}`, retry ? null : keyboard);
+  if (r.event) await notifyDeliveryCodeEvent(env, r.order, r.event).catch(e => console.error('Delivery code notify error:', e));
+  if (retry) await sendCodePrompt(env, chatId, orderId);
 }
 
 /**
@@ -1240,6 +1383,112 @@ export async function notifyCustomer(env: Env, phone: string, text: string, orde
   });
 }
 
+// -------------------------------------------------------------------------
+// DELIVERY ALERTS
+// -------------------------------------------------------------------------
+
+export async function notifyDeliveryCodeEvent(
+  env: Env,
+  order: { id: string; phone?: string | null; customer_phone?: string | null; delivery_type?: string | null },
+  event: 'code_created' | 'code_locked',
+) {
+  if (event === 'code_created') await notifyOrderStatus(env, order, 'delivering');
+  else await notifyAdminsAboutOrder(env, order.id, 'code_locked');
+}
+
+export type AdminAlertKind = 'late' | 'not_received' | 'code_locked' | 'courier_cancelled';
+
+const CONFIRMED_LABELS: Record<string, string> = { code: 'mijoz kodi bilan tasdiqlangan', admin: 'admin kodsiz yakunlagan' };
+
+/** Sends one alert about an order to every linked, active admin. All stored text is escaped. */
+export async function notifyAdminsAboutOrder(env: Env, orderId: string, kind: AdminAlertKind, minutes?: number, limitMinutes?: number) {
+  if (!env.STAFF_BOT_TOKEN) return;
+  // Never select delivery_code here
+  const o = await env.DB.prepare(
+    'SELECT id, courier_name, courier_phone, customer_name, customer_phone, phone, address, cancel_reason, delivery_confirmed_by FROM orders WHERE id = ?',
+  )
+    .bind(orderId)
+    .first<any>();
+  if (!o) return;
+  const { results } = await env.DB.prepare(
+    `SELECT l.chat_id FROM staff_bot_links l JOIN staff_accounts s ON s.id = l.staff_id
+      WHERE s.is_active = 1 AND s.role = 'admin' LIMIT 100`,
+  ).all<any>();
+  if (!results || results.length === 0) return;
+
+  const id = escapeHtml(o.id);
+  let head: string;
+  if (kind === 'late') {
+    head = `⏰ <b>Yetkazish kechikmoqda #${id}</b>\nKuryer olganiga ${minutes} daqiqa bo'ldi (me'yor: ${limitMinutes} daqiqa).`;
+  } else if (kind === 'not_received') {
+    const reports = await env.DB.prepare('SELECT COUNT(*) AS n FROM orders WHERE phone = ? AND not_received_at > ?')
+      .bind(o.phone, Date.now() - 90 * 86_400_000)
+      .first<{ n: number }>();
+    head =
+      `🚨 <b>Mijoz: buyurtmani olmadim! #${id}</b>\nTopshirish: ${CONFIRMED_LABELS[o.delivery_confirmed_by] || "noma'lum"}\n` +
+      `Bu mijozning 90 kun ichidagi xabarlari: ${Number(reports?.n) || 0} ta`;
+  } else if (kind === 'code_locked') {
+    head = `🔒 <b>Yetkazish kodi 5 marta noto'g'ri kiritildi #${id}</b>\nKuryer endi yakunlay olmaydi. Mijozga qo'ng'iroq qiling. Taomni olgan bo'lsa, buyurtmani o'zingiz yakunlang.`;
+  } else {
+    head = `⚠️ <b>Kuryer olgan buyurtmasini bekor qildi #${id}</b>\nSabab: ${escapeHtml(o.cancel_reason || "ko'rsatilmagan")}\nTaom kuryerda qolgan bo'lishi mumkin.`;
+  }
+  const text =
+    `${head}\n🛵 Kuryer: ${escapeHtml(o.courier_name || 'biriktirilmagan')}, ${escapeHtml(o.courier_phone || '-')}\n` +
+    `👤 Mijoz: ${escapeHtml(o.customer_name || 'Mijoz')}, ${escapeHtml(o.customer_phone || o.phone || '-')}\n` +
+    `📍 ${escapeHtml(o.address || '-')}`;
+  const markup = { inline_keyboard: [[portalButtons(webappUrlOf(env)).admin]] };
+  for (const row of results) await deliverTelegram(env, 'staff', Number(row.chat_id), text, markup);
+}
+
+/** Cron: one alert per take for orders on the way longer than `limitMinutes`. */
+export async function notifyLateDeliveries(env: Env, limitMinutes: number) {
+  // Nothing could be sent: claim nothing
+  if (!env.STAFF_BOT_TOKEN) return;
+  const now = Date.now();
+  const { results } = await env.DB.prepare(
+    "SELECT id, courier_id, courier_taken_at, address FROM orders WHERE status = 'delivering' AND late_alerted_at IS NULL AND courier_taken_at < ? ORDER BY courier_taken_at LIMIT 10",
+  )
+    .bind(now - limitMinutes * 60_000)
+    .all<any>();
+  for (const o of results || []) {
+    try {
+      const claim = await env.DB.prepare(
+        "UPDATE orders SET late_alerted_at = ? WHERE id = ? AND status = 'delivering' AND late_alerted_at IS NULL AND courier_taken_at = ?",
+      )
+        .bind(now, o.id, o.courier_taken_at)
+        .run();
+      if (!claim.meta?.changes) continue;
+      const minutes = Math.floor((now - Number(o.courier_taken_at)) / 60_000);
+      await notifyAdminsAboutOrder(env, o.id, 'late', minutes, limitMinutes);
+      if (!o.courier_id) continue;
+      const { results: chats } = await env.DB.prepare(
+        `SELECT l.chat_id FROM staff_bot_links l JOIN staff_accounts s ON s.id = l.staff_id
+          WHERE s.is_active = 1 AND s.role = 'courier' AND s.id = ? LIMIT 10`,
+      )
+        .bind(o.courier_id)
+        .all<any>();
+      const text =
+        `⏰ <b>Buyurtma #${escapeHtml(o.id)} kechikmoqda</b>\nOlganingizga ${minutes} daqiqa bo'ldi.\n📍 ${escapeHtml(o.address || '-')}\n` +
+        `Yetkazgan bo'lsangiz, mijozdan kodni so'rab, "Yetkazildi"ni bosing.`;
+      const markup = { inline_keyboard: [[{ text: '✅ Yetkazildi', callback_data: `staff_status|${o.id}|completed` }]] };
+      for (const row of chats || []) await deliverTelegram(env, 'staff', Number(row.chat_id), text, markup);
+    } catch (e) {
+      console.error('Late delivery alert error:', o.id, e);
+    }
+  }
+}
+
+/** The code block of the "courier is on the way" message, read at send time. */
+async function deliveryCodeText(env: Env, orderId: string): Promise<string> {
+  const row = await env.DB.prepare("SELECT delivery_code AS c FROM orders WHERE id = ? AND status = 'delivering'").bind(orderId).first<{ c: string | null }>();
+  if (!row?.c) return '';
+  const code = escapeHtml(row.c);
+  return (
+    `\n\n🔐 Yetkazish kodi: <b>${code}</b>\nKodni aytsangiz, buyurtmani olgan hisoblanasiz. Uni kuryerga faqat taom qo'lingizda bo'lganda ayting.\nAgar bir nechta kod kelgan bo'lsa, eng oxirgisi amal qiladi.` +
+    `\n\n🔐 Код доставки: <b>${code}</b>\nНазвав код, вы подтверждаете получение. Называйте его курьеру только когда еда у вас в руках.\nЕсли кодов несколько, действует последний.`
+  );
+}
+
 /** Tells the customer about a status change. The first "completed" message also asks for a rating. */
 export async function notifyOrderStatus(
   env: Env,
@@ -1250,6 +1499,13 @@ export async function notifyOrderStatus(
   let text = customerStatusText(escapeHtml(order.id), status, safeReason, order.delivery_type || 'delivery');
   const phone = order.customer_phone || order.phone;
   if (!text || !phone) return;
+  if (status === 'delivering' && env.BOT_TOKEN) {
+    try {
+      text += await deliveryCodeText(env, order.id);
+    } catch (e) {
+      console.error('Delivery code message error:', e);
+    }
+  }
   const extraRows: any[][] = [];
   if (status === 'completed' && env.BOT_TOKEN) {
     // The survey is an extra: if it can't be claimed, the status message still goes out
@@ -1260,6 +1516,12 @@ export async function notifyOrderStatus(
       }
     } catch (e) {
       console.error('Rating survey error:', e);
+    }
+    try {
+      const o = await loadRatingOrder(env.DB, order.id);
+      if (o && canReportNotReceived(o)) extraRows.push(notReceivedRow(o.id));
+    } catch (e) {
+      console.error('Not received button error:', e);
     }
   }
   await notifyCustomer(env, phone, text, order.id, extraRows);

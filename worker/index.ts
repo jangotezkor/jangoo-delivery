@@ -38,8 +38,11 @@ import {
   deliverTelegram,
   handleStaffTelegramWebhook,
   handleTelegramWebhook,
+  notifyAdminsAboutOrder,
   notifyCouriersOrderReady,
   notifyCustomer,
+  notifyDeliveryCodeEvent,
+  notifyLateDeliveries,
   notifyOrderStatus,
   notifyStaffBotNewOrder,
   notifyStaffOrderCancelled,
@@ -56,6 +59,7 @@ import {
   ownsOrder,
   saveRating,
 } from './ratings';
+import { CAN_REPORT_SQL, DELIVERY_CODE_MAX_TRIES, claimNotReceived, type ClaimNotReceivedResult } from './delivery';
 
 export interface OrderEvent {
   type: string;
@@ -191,6 +195,18 @@ export default {
     return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
   },
 
+  // Cron (wrangler.jsonc): tells the admins and the courier about deliveries that take too long
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    try {
+      await ensureSecuritySchema(env.DB);
+      await ensureOrderColumns(env.DB);
+      const settings = await loadSettings(env.DB, true);
+      await notifyLateDeliveries(env, Number(settings.estimatedDeliveryMinutes) || 30);
+    } catch (err) {
+      console.error('Scheduled job failed:', err);
+    }
+  },
+
   // Cloudflare Queues consumer: async audit logging of order events
   async queue(batch: MessageBatch<OrderEvent | TelegramJob>, env: Env): Promise<void> {
     for (const msg of batch.messages) {
@@ -320,7 +336,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
         env,
         'customer',
         telegramId,
-        `🔐 <b>JanGO Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!`,
+        `🔐 <b>JanGO Tezkor tasdiqlash kodi</b>\n\nKodingiz: <code>${code}</code>\n\nKod 5 daqiqa amal qiladi. Uni hech kimga bermang!\nKuryerga ham aytmang: unga faqat 4 xonali yetkazish kodi aytiladi.`,
         null,
         { maxWaitS: 3 },
       );
@@ -348,26 +364,38 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     const code = String(body.code || '').trim();
     const name = str(body.name, 50);
 
-    if (await isRateLimited(db, `otp-fail:${phone}`, OTP_MAX_FAILS_PER_DAY, DAY_MS)) {
-      await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
-      throw new HttpError(429, "Bu raqam uchun juda ko'p noto'g'ri kod kiritildi. 24 soatdan keyin urinib ko'ring.");
-    }
-    const record = await db.prepare('SELECT code, expires_at, attempts FROM otp_codes WHERE phone = ?').bind(phone).first<any>();
-    if (!record || Date.now() > Number(record.expires_at)) {
-      throw new HttpError(400, "Kod muddati tugagan yoki topilmadi. Yangi kod so'rang.");
-    }
-    if (Number(record.attempts) >= 5) {
-      await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+    const failKey = `otp-fail:${phone}`;
+    const dailyLimit = () => new HttpError(429, "Bu raqam uchun juda ko'p noto'g'ri kod kiritildi. 24 soatdan keyin urinib ko'ring.");
+    const expired = () => new HttpError(400, "Kod muddati tugagan yoki topilmadi. Yangi kod so'rang.");
+    const giveBackSlot = () =>
+      db.batch([
+        db.prepare('UPDATE rate_limits SET count = count - 1 WHERE key = ? AND count > 0').bind(failKey),
+        db.prepare('DELETE FROM rate_limits WHERE key = ? AND count <= 0').bind(failKey),
+      ]);
+    // The code row stays: a parallel request may be holding the last slot with the correct code
+    if (await isRateLimited(db, failKey, OTP_MAX_FAILS_PER_DAY, DAY_MS)) throw dailyLimit();
+    // The attempt is taken BEFORE comparing, so parallel requests can't get more than 5 guesses per code
+    const record = await db
+      .prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? AND attempts < 5 AND expires_at >= ? RETURNING code')
+      .bind(phone, Date.now())
+      .first<{ code: string }>();
+    if (!record) {
+      const stale = await db.prepare('SELECT expires_at FROM otp_codes WHERE phone = ?').bind(phone).first<any>();
+      if (!stale || Date.now() > Number(stale.expires_at)) throw expired();
+      // The row stays (it is already spent): deleting it would break a parallel request that holds a valid attempt
       throw new HttpError(429, "Juda ko'p noto'g'ri urinish. Yangi kod so'rang.");
     }
-    const valid = OTP_RE.test(code) && (await safeEqual(await sha256Hex(`${phone}:${code}`), String(record.code)));
-    if (!valid) {
-      await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').bind(phone).run();
-      // Per-phone daily cap, so rotating IP addresses doesn't help guessing
-      await rateLimit(db, `otp-fail:${phone}`, OTP_MAX_FAILS_PER_DAY, DAY_MS);
-      throw new HttpError(400, "Kiritilgan kod noto'g'ri!");
+    // Per-phone daily cap (rotating IP addresses doesn't help): also taken before comparing, given back on success
+    if (!(await rateLimit(db, failKey, OTP_MAX_FAILS_PER_DAY, DAY_MS))) {
+      await giveBackSlot(); // nothing was compared
+      throw dailyLimit();
     }
-    await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+    const valid = OTP_RE.test(code) && (await safeEqual(await sha256Hex(`${phone}:${code}`), String(record.code)));
+    if (!valid) throw new HttpError(400, "Kiritilgan kod noto'g'ri!");
+    await giveBackSlot();
+    // One code opens one session: only the request that removes it goes on
+    const consumed = await db.prepare('DELETE FROM otp_codes WHERE phone = ? AND code = ?').bind(phone, record.code).run();
+    if (!consumed.meta?.changes) throw expired();
 
     let user = await db.prepare('SELECT id, phone, name, coins FROM users WHERE phone = ?').bind(phone).first<any>();
     let isNew = false;
@@ -602,7 +630,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     const upper = query.toUpperCase();
     const readOnly = /^(SELECT|WITH|EXPLAIN|PRAGMA\s+TABLE_INFO\s*\()/.test(upper);
     const forbidden = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|VACUUM|REINDEX|TRUNCATE)\b/.test(upper);
-    const secretTables = /\b(AUTH_SESSIONS|OTP_CODES|RATE_LIMITS|STAFF_ACCOUNTS|STAFF_BOT_LINKS)\b/.test(upper) || /\b(PASS|TOKEN)\b/.test(upper);
+    const secretTables = /\b(AUTH_SESSIONS|OTP_CODES|RATE_LIMITS|STAFF_ACCOUNTS|STAFF_BOT_LINKS)\b/.test(upper) || /\b(PASS|TOKEN|DELIVERY_CODE)\b/.test(upper);
     if (!readOnly || forbidden || query.includes(';')) {
       throw new HttpError(400, "Konsol faqat o'qish uchun: bitta SELECT so'rovi yuboring. O'zgartirishlar uchun admin paneldan foydalaning.");
     }
@@ -610,10 +638,11 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 
     const start = performance.now();
     try {
-      const res = await db.prepare(query).all();
+      const res = await db.prepare(query).all<Record<string, unknown>>();
       return json({
         success: true,
-        results: (res.results || []).slice(0, 500),
+        // SELECT * doesn't name the column, so it is removed from the rows too
+        results: (res.results || []).slice(0, 500).map(({ delivery_code: _code, ...row }) => row),
         durationMs: Math.round((performance.now() - start) * 100) / 100,
         changes: 0,
       });
@@ -654,7 +683,7 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     ]);
     return json({
       exportedAt: new Date().toISOString(),
-      orders: orders.results,
+      orders: (orders.results as Record<string, unknown>[]).map(({ delivery_code: _code, ...row }) => row),
       products: products.results,
       staff: staff.results,
       branches: branches.results,
@@ -880,6 +909,9 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
 
   const ratingPath = /^\/api\/orders\/([A-Za-z0-9_-]{3,40})\/rating$/.exec(path);
   if (ratingPath && method === 'POST') return rateOrderApi(request, env, ratingPath[1], session);
+
+  const notReceivedPath = /^\/api\/orders\/([A-Za-z0-9_-]{3,40})\/not-received$/.exec(path);
+  if (notReceivedPath && method === 'POST') return reportNotReceivedApi(request, env, notReceivedPath[1], session, ctx);
 
   if (path === '/api/admin/ratings' && method === 'GET') {
     requireRole(session, ['admin']);
@@ -1638,7 +1670,7 @@ function formatOrderRow(r: any) {
       },
     };
   });
-  const { itemsJson: _ignored, statusTimesJson, isPaid, courierId, courierName, courierPhone, courierPayout, ratingJson, canRateCourier: rateCourier, ...rest } = r;
+  const { itemsJson: _ignored, statusTimesJson, isPaid, courierId, courierName, courierPhone, courierPayout, ratingJson, canRateCourier: rateCourier, codeLocked, canReportNotReceived: canReport, ...rest } = r;
   const courierFields: Record<string, unknown> = {};
   if (courierId) {
     courierFields.courierId = courierId;
@@ -1661,6 +1693,8 @@ function formatOrderRow(r: any) {
     ...(statusTimes ? { statusTimes } : {}),
     ...(ratingJson ? { rating: JSON.parse(ratingJson) } : {}),
     ...(rateCourier !== undefined ? { canRateCourier: Boolean(Number(rateCourier)) } : {}),
+    ...(codeLocked !== undefined ? { codeLocked: Boolean(Number(codeLocked)) } : {}),
+    ...(canReport !== undefined ? { canReportNotReceived: Boolean(Number(canReport)) } : {}),
     items: normalizedItems,
     total: Number(r.total) || 0,
     subtotal: Number(r.subtotal) || 0,
@@ -1677,8 +1711,9 @@ const ORDER_COLUMNS_STAFF = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng
 const ORDER_COLUMNS_CUSTOMER = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng, ${STATUS_TIMES_COLUMN}`;
 // Ratings are shown only to the admin and to the logged-in customer who owns the order.
 const RATING_COLUMN = "(SELECT json_object('foodStars', r.food_stars, 'courierStars', r.courier_stars, 'comment', r.comment) FROM order_ratings r WHERE r.order_id = orders.id) as ratingJson";
-const ORDER_COLUMNS_ADMIN = `${ORDER_COLUMNS_STAFF}, ${RATING_COLUMN}`;
-const ORDER_COLUMNS_OWNER = `${ORDER_COLUMNS_CUSTOMER}, ${RATING_COLUMN}, (status = 'completed' AND ${COURIER_RATEABLE_SQL}) as canRateCourier`;
+// The delivery code itself is selected ONLY for the owner (and only while the courier is on the way).
+const ORDER_COLUMNS_ADMIN = `${ORDER_COLUMNS_STAFF}, ${RATING_COLUMN}, courier_taken_at as courierTakenAt, delivery_confirmed_by as deliveryConfirmedBy, not_received_at as notReceivedAt, (status = 'delivering' AND COALESCE(delivery_code_tries, 0) >= ${DELIVERY_CODE_MAX_TRIES}) as codeLocked`;
+const ORDER_COLUMNS_OWNER = `${ORDER_COLUMNS_CUSTOMER}, ${RATING_COLUMN}, (status = 'completed' AND ${COURIER_RATEABLE_SQL}) as canRateCourier, CASE WHEN status = 'delivering' THEN delivery_code END as deliveryCode, not_received_at as notReceivedAt, (${CAN_REPORT_SQL}) as canReportNotReceived`;
 
 /**
  * Admin sees all orders; kitchen staff see their branch; couriers see only
@@ -2188,6 +2223,37 @@ async function rateOrderApi(request: Request, env: Env, id: string, session: Ses
   return json({ success: true, rating: r.rating, canRateCourier: canRateCourier(order), alreadyRated: !r.stored });
 }
 
+/** The customer reports that a finished delivery never arrived. Nothing but the report is stored. */
+async function reportNotReceivedApi(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
+  const db = env.DB;
+  const fail = (status: number, uz: string, ru: string, code?: string) => new HttpError(status, uz, code, { errorRu: ru });
+  if (!session) throw fail(401, 'Qayta kiring', 'Войдите снова');
+  if (session.kind !== 'user') throw fail(403, 'Faqat mijoz xabar bera oladi', 'Сообщить может только клиент');
+  if (
+    !(await rateLimit(db, `not-received-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
+    !(await rateLimit(db, `not-received:${session.subjectId}`, 10, 10 * 60_000))
+  ) {
+    throw fail(429, "Juda ko'p so'rov", 'Слишком много запросов');
+  }
+  const order = await loadRatingOrder(db, id);
+  if (!order) throw fail(404, 'Buyurtma topilmadi', 'Заказ не найден');
+  if (!session.phone || !ownsOrder(order, session.phone)) throw fail(403, 'Bu buyurtma sizga tegishli emas', 'Это не ваш заказ');
+
+  const result = await claimNotReceived(db, id);
+  const refusals: Record<Exclude<ClaimNotReceivedResult, 'stored' | 'already'>, () => HttpError> = {
+    pickup: () => fail(400, 'Bu olib ketiladigan buyurtma', 'Это заказ на самовывоз'),
+    not_completed: () => fail(409, 'Buyurtma hali yakunlanmagan', 'Заказ ещё не завершён', 'NOT_COMPLETED'),
+    confirmed_by_code: () =>
+      fail(409, "Buyurtma siz aytgan kod bilan topshirilgan. Muammo bo'lsa, qo'ng'iroq qiling.", 'Заказ передан по вашему коду. Если есть проблема, позвоните нам.', 'CONFIRMED_BY_CODE'),
+    expired: () => fail(409, "Xabar berish muddati (24 soat) o'tgan. Qo'ng'iroq qiling.", 'Срок обращения (24 часа) истёк. Позвоните нам.', 'NOT_RECEIVED_EXPIRED'),
+  };
+  if (result !== 'stored' && result !== 'already') throw refusals[result]();
+  if (result === 'stored') {
+    ctx.waitUntil(notifyAdminsAboutOrder(env, id, 'not_received').catch(e => console.error('Not received alert error:', e)));
+  }
+  return json({ success: true, alreadyReported: result === 'already' });
+}
+
 const CUSTOMER_CANCEL_WINDOW_MS = 30_000;
 
 async function updateOrder(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
@@ -2230,6 +2296,15 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
           if (!c || c.role !== 'courier' || !c.is_active) throw new HttpError(400, 'Kuryer topilmadi yoki faol emas');
           extraSets.push('courier_id = ?', 'courier_name = ?', 'courier_phone = ?');
           extraBindings.push(c.id, c.name || null, c.phone || null);
+          if (status === undefined || status === order.status) {
+            // Another courier on an order already on the way: lateness counts from now. The code stays.
+            // (SQLite reads the OLD courier_id on the right-hand side.)
+            extraSets.push(
+              "courier_taken_at = CASE WHEN status = 'delivering' AND COALESCE(courier_id, '') != ? THEN ? ELSE courier_taken_at END",
+              "late_alerted_at = CASE WHEN status = 'delivering' AND COALESCE(courier_id, '') != ? THEN NULL ELSE late_alerted_at END",
+            );
+            extraBindings.push(c.id, Date.now(), c.id);
+          }
         }
       }
     }
@@ -2274,13 +2349,20 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
       // Only an admin who confirmed it in the panel may bring a cancelled order back
       allowReopen: s.role === 'admin' && body.reopen === true,
       loyalty: isLoyaltyEnabled(env),
+      deliveryCode: s.role === 'courier' && (typeof body.deliveryCode === 'string' || typeof body.deliveryCode === 'number') ? String(body.deliveryCode) : undefined,
     });
-    if (!r.ok) throw new HttpError(r.status, r.error);
+    if (!r.ok) {
+      if (r.event) ctx.waitUntil(notifyDeliveryCodeEvent(env, r.order, r.event).catch(e => console.error('Delivery code notify error:', e)));
+      throw new HttpError(r.status, r.error, r.code, r.attemptsLeft !== undefined ? { attemptsLeft: r.attemptsLeft } : undefined);
+    }
     if (r.changed && status !== r.order.status) {
       ctx.waitUntil(
         notifyOrderStatus(env, r.order, status, escapeHtml(str(body.cancelReason, 300))).catch(e => console.error('Order status telegram update error:', e)),
       );
       if (status === 'ready') ctx.waitUntil(notifyCouriersOrderReady(env, id).catch(e => console.error('Courier ready notify error:', e)));
+      if (s.role === 'courier' && status === 'cancelled') {
+        ctx.waitUntil(notifyAdminsAboutOrder(env, id, 'courier_cancelled').catch(e => console.error('Courier cancel alert error:', e)));
+      }
     }
     return json({ success: true, id, status, ...(r.alreadyApplied ? { alreadyApplied: true } : {}) });
   }
@@ -2381,9 +2463,7 @@ async function autoDispatch(env: Env, ctx: ExecutionContext): Promise<Response> 
     if (!claimed) continue;
     load.set(best.courierId, (load.get(best.courierId) || 0) + 1);
     assignments.push({ orderId: order.id, courierId: best.courierId, courierName: best.name, distanceKm: Number(bestDist.toFixed(2)) });
-    const phone = order.customer_phone || order.phone;
-    const text = customerStatusText(escapeHtml(order.id), 'delivering', '', order.delivery_type);
-    if (text && phone) ctx.waitUntil(notifyCustomer(env, phone, text, order.id).catch(e => console.error('Dispatch customer notify error:', e)));
+    ctx.waitUntil(notifyOrderStatus(env, order, 'delivering').catch(e => console.error('Dispatch customer notify error:', e)));
   }
 
   return json({

@@ -363,18 +363,27 @@ const CourierDashboard: React.FC = () => {
     cashResolveRef.current = null;
     resolve?.(ok);
   };
-  const completeOrder = async (order: Order): Promise<boolean> => {
-    const r = await deliverOrderAsCourier(order.id, { silent: true });
+  // A courier needs the customer's code; an admin using this portal does not
+  const needsCode = !isAdminLoggedIn;
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const paidOnline = cashOrder !== null && cashOrder.paymentMethod !== 'cash' && cashOrder.isPaid === true;
+  const completeOrder = async (order: Order, code?: string): Promise<boolean> => {
+    const r = await deliverOrderAsCourier(order.id, code, { silent: true });
     if (r.ok) {
       show(`#${order.id} topshirildi`);
       return true;
     }
-    show(r.error, 'error');
+    // With a code the dialog is open: the reason is shown next to the field
+    if (needsCode) setCodeError(r.error);
+    else show(r.error, 'error');
     refreshOrders();
     return false;
   };
   const requestComplete = (order: Order): Promise<boolean> => {
-    if (order.paymentMethod !== 'cash' && order.isPaid === true) return completeOrder(order);
+    setCodeInput('');
+    setCodeError('');
+    if (!needsCode && order.paymentMethod !== 'cash' && order.isPaid === true) return completeOrder(order);
     return new Promise<boolean>((resolve) => {
       cashResolveRef.current = resolve;
       setCashOrder(order);
@@ -580,10 +589,12 @@ const CourierDashboard: React.FC = () => {
       {/* Payment confirmation before handing over */}
       <ConfirmDialog
         open={cashOrder !== null}
-        title={cashOrder?.paymentMethod === 'cash' ? "Naqd to'lov" : "To'lov tasdiqlanmagan"}
+        title={paidOnline ? 'Buyurtmani topshirish' : cashOrder?.paymentMethod === 'cash' ? "Naqd to'lov" : "To'lov tasdiqlanmagan"}
         message={
           cashOrder &&
-          (cashOrder.paymentMethod === 'cash' ? (
+          (paidOnline ? (
+            <span className="text-base font-bold">To'langan, pul olmang</span>
+          ) : cashOrder.paymentMethod === 'cash' ? (
             <span className="text-base font-bold">Mijozdan {money(cashOrder.total)} oling</span>
           ) : (
             <span className="space-y-2 block">
@@ -600,10 +611,12 @@ const CourierDashboard: React.FC = () => {
             </span>
           ))
         }
-        confirmLabel={cashOrder?.paymentMethod === 'cash' ? 'Oldim, topshirdim' : 'Ha, topshirdim'}
+        confirmLabel={paidOnline ? 'Topshirdim' : cashOrder?.paymentMethod === 'cash' ? 'Oldim, topshirdim' : 'Ha, topshirdim'}
+        confirmDisabled={needsCode && !/^\d{4}$/.test(codeInput)}
         onConfirm={async () => {
           if (!cashOrder) return false;
-          const ok = await completeOrder(cashOrder);
+          setCodeError('');
+          const ok = await completeOrder(cashOrder, needsCode ? codeInput : undefined);
           if (ok) settleCash(true);
           return ok;
         }}
@@ -611,7 +624,34 @@ const CourierDashboard: React.FC = () => {
           settleCash(false);
           setCashOrder(null);
         }}
-      />
+      >
+        {needsCode && (
+          <div className="space-y-1">
+            <label className="block text-sm font-semibold" htmlFor="courier-delivery-code">
+              Mijozdagi 4 xonali kod
+            </label>
+            <input
+              id="courier-delivery-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={4}
+              value={codeInput}
+              onChange={(e) => {
+                setCodeInput(e.target.value.replace(/\D/g, ''));
+                setCodeError('');
+              }}
+              className="w-full min-h-[48px] text-center text-2xl font-mono font-bold tracking-[0.5em] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-gray-900 dark:text-white"
+            />
+            <p className="text-xs text-gray-600 dark:text-slate-400">Kod mijozning Telegram xabarida va ilovasidagi buyurtma sahifasida</p>
+            {codeError && (
+              <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-400">
+                {codeError}
+              </p>
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
 
       {/* Cancel dialog: stays open on error */}
       <ConfirmDialog

@@ -17,6 +17,7 @@
     "test:loyalty:on": "node scripts/loyalty_test.mjs on",
     "test:rating": "node scripts/rating_test.mjs",
     "test:history": "node scripts/clear_history_test.mjs",
+    "test:delivery": "node scripts/delivery_code_test.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

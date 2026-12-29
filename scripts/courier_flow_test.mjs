@@ -97,6 +97,8 @@ async function main() {
     });
   const patch = (id, token, body) => api(`/api/orders/${id}`, { method: 'PATCH', token, body });
   const list = async t => (await api('/api/orders', { token: t })).data || [];
+  // Only the customer sees the delivery code; a courier needs it to complete
+  const codeOf = async id => (await list(cust)).find(o => o.id === id)?.deliveryCode;
   const readyOrder = async (type = 'delivery') => {
     const id = (await mkOrder(type)).data.orderId;
     await patch(id, kitchen, { status: 'cooking' });
@@ -131,7 +133,7 @@ async function main() {
   const mine = (await list(winner.t)).find(o => o.id === del);
   check('winner sees courier fields, isPaid and statusTimes', mine && mine.courierId && mine.courierName && mine.isPaid === false && mine.statusTimes);
   const before = (await api('/api/courier/stats', { token: winner.t })).data;
-  check('winner completes', (await patch(del, winner.t, { status: 'completed' })).status === 200);
+  check('winner completes', (await patch(del, winner.t, { status: 'completed', deliveryCode: await codeOf(del) })).status === 200);
   const after = (await api('/api/courier/stats', { token: winner.t })).data;
   check('stats: count +1 and earnings grow by the frozen payout', after.todayCount === before.todayCount + 1 && after.todayEarnings > before.todayEarnings);
   check('stats rejects customer and anonymous', (await api('/api/courier/stats', { token: cust })).status === 403 && (await api('/api/courier/stats')).status === 401);
@@ -167,7 +169,7 @@ async function main() {
   const legacy = await readyOrder();
   check('admin sets delivering without a courier', (await patch(legacy, admin, { status: 'delivering' })).status === 200);
   check('courier sees a delivering order that has no courier yet', (await list(c1)).some(o => o.id === legacy));
-  check('and can complete it', (await patch(legacy, c1, { status: 'completed' })).status === 200);
+  check('and can complete it', (await patch(legacy, c1, { status: 'completed', deliveryCode: await codeOf(legacy) })).status === 200);
 
   // 3. a repeated cancel does not rewrite who / why
   const cancelMe = (await mkOrder('delivery')).data.orderId;

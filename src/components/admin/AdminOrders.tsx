@@ -560,6 +560,24 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, estMinutes, now, busy, sel
         </p>
       )}
       {order.courierName && <p className="text-sm text-gray-700 dark:text-slate-300 break-words">Kuryer: {order.courierName}</p>}
+      {order.status === 'delivering' && order.courierTakenAt && (
+        <p className={`text-sm ${now - order.courierTakenAt >= estMinutes * 60_000 ? 'font-semibold text-red-700 dark:text-red-400' : 'text-gray-700 dark:text-slate-300'}`}>
+          Kuryer olganiga: {formatElapsed(Math.max(0, Math.floor((now - order.courierTakenAt) / 60_000)))}
+        </p>
+      )}
+      {order.codeLocked && (
+        <p className="text-sm font-semibold text-red-700 dark:text-red-400">
+          Kod 5 marta noto'g'ri kiritildi. Mijozga qo'ng'iroq qilib, buyurtmani o'zingiz yakunlang.
+        </p>
+      )}
+      {order.status === 'completed' && order.deliveryType !== 'pickup' && order.deliveryConfirmedBy && (
+        <p className="text-sm text-gray-700 dark:text-slate-300">
+          Topshirish: {order.deliveryConfirmedBy === 'code' ? 'mijoz kodi bilan' : 'admin kodsiz yakunlagan'}
+        </p>
+      )}
+      {order.notReceivedAt && (
+        <p className="text-sm font-bold text-red-700 dark:text-red-400">Mijoz: buyurtmani olmadim ({clockTime(order.notReceivedAt)})</p>
+      )}
       {order.rating && (
         <div className="text-sm text-amber-800 dark:text-amber-300">
           <p className="font-semibold">

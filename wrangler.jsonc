@@ -33,6 +33,10 @@
     // Cashback / J-Coins. "false" = archived (hidden, nothing new is credited). See docs/LOYALTY.md
     "LOYALTY_ENABLED": "false"
   },
+  // Every 5 minutes: alert about deliveries that take too long (worker scheduled())
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "placement": {
     "mode": "smart"
   },

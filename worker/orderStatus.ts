@@ -4,6 +4,8 @@
 // Used by both the HTTP API and the staff Telegram bot.
 // =========================================================================
 
+import { DELIVERY_CODE_MAX_TRIES, checkDeliveryCode, cleanDeliveryCode, codeLockedFailure, deliverySets } from './delivery';
+
 export const ORDER_STATUSES = ['received', 'cooking', 'ready', 'delivering', 'completed', 'cancelled'] as const;
 
 /** Which order statuses each staff role may set. */
@@ -136,6 +138,14 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['transition_token', 'TEXT'],
     // Customer cleared this finished order from their own list (also migrations/0010_order_history_clear.sql)
     ['customer_hidden_at', 'INTEGER'],
+    // Delivery code, lateness alert, "not received" (also migrations/0011_delivery_code.sql)
+    ['delivery_code', 'TEXT'],
+    ['delivery_code_tries', 'INTEGER DEFAULT 0'],
+    ['courier_taken_at', 'INTEGER'],
+    ['late_alerted_at', 'INTEGER'],
+    ['delivery_confirmed_by', 'TEXT'],
+    ['delivered_at', 'INTEGER'],
+    ['not_received_at', 'INTEGER'],
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
@@ -261,11 +271,17 @@ export async function applyOrderTransition(
     return cancelWithRelease(db, orderId, expectedStatus, extraSets, extraBindings, guardSql, guardBindings);
   }
   const sets = ['status = ?', ...extraSets];
-  // A real status change brings the order back into the customer's list
-  if (next !== expectedStatus) sets.push('customer_hidden_at = NULL');
+  const bindings = [next, ...extraBindings];
+  if (next !== expectedStatus) {
+    // A real status change brings the order back into the customer's list
+    sets.push('customer_hidden_at = NULL');
+    const delivery = deliverySets(next);
+    sets.push(...delivery.sets);
+    bindings.push(...delivery.bindings);
+  }
   const res = await db
     .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
-    .bind(next, ...extraBindings, orderId, expectedStatus, ...guardBindings)
+    .bind(...bindings, orderId, expectedStatus, ...guardBindings)
     .run();
   if (!res.meta?.changes) return false;
   if (next !== expectedStatus) {
@@ -291,7 +307,7 @@ async function cancelWithRelease(
   guardBindings: unknown[],
 ): Promise<boolean> {
   const T = crypto.randomUUID();
-  const sets = ["status = 'cancelled'", 'transition_token = ?', 'customer_hidden_at = NULL', ...extraSets];
+  const sets = ["status = 'cancelled'", 'transition_token = ?', 'customer_hidden_at = NULL', ...extraSets, ...deliverySets('cancelled').sets];
   const res = await db.batch([
     db
       .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
@@ -345,7 +361,8 @@ export async function reopenCancelledOrder(
 ): Promise<ReopenResult> {
   const T = crypto.randomUUID();
   const now = Date.now();
-  const sets = ['status = ?', 'transition_token = ?', 'cancel_reason = NULL', 'cancelled_by = NULL', 'customer_hidden_at = NULL', ...extraSets];
+  const delivery = deliverySets(next);
+  const sets = ['status = ?', 'transition_token = ?', 'cancel_reason = NULL', 'cancelled_by = NULL', 'customer_hidden_at = NULL', ...extraSets, ...delivery.sets];
   const res = await db.batch([
     db
       .prepare(
@@ -359,7 +376,7 @@ export async function reopenCancelledOrder(
  AND NOT (promo_id IS NULL AND COALESCE(discount, 0) > COALESCE(coins_used, 0)
           AND NOT EXISTS (SELECT 1 FROM promo_redemptions r WHERE r.order_id = orders.id))`,
       )
-      .bind(next, T, ...extraBindings, orderId),
+      .bind(next, T, ...extraBindings, ...delivery.bindings, orderId),
     db
       .prepare(
         'UPDATE users SET coins = coins - (SELECT COALESCE(coins_used, 0) FROM orders WHERE id = ?) WHERE id = (SELECT user_id FROM orders WHERE id = ? AND transition_token = ? AND COALESCE(coins_refunded, 0) = 1 AND COALESCE(coins_used, 0) > 0)',
@@ -421,8 +438,9 @@ export async function reopenCancelledOrder(
 
 export type StaffTransitionResult =
   | { ok: true; changed: boolean; alreadyApplied: boolean; order: any }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; code?: string; attemptsLeft?: number; event?: 'code_created' | 'code_locked'; order?: any };
 
+// Never add delivery_code here: the row is handed back to callers
 const TRANSITION_ROW_SQL =
   'SELECT id, status, phone, customer_phone, branch_id, delivery_type, courier_id, payment_method, created_at FROM orders WHERE id = ?';
 
@@ -455,6 +473,8 @@ export async function performStaffTransition(
     allowReopen?: boolean;
     /** LOYALTY_ENABLED; required so no caller can forget it. */
     loyalty: boolean;
+    /** What a courier typed to complete a delivery. Staff other than couriers need none. */
+    deliveryCode?: string;
   },
 ): Promise<StaffTransitionResult> {
   const extraSets = [...(opts.extraSets || [])];
@@ -467,6 +487,13 @@ export async function performStaffTransition(
   const changing = next !== order.status;
   if (changing && order.status === 'cancelled' && !opts.allowReopen) {
     return { ok: false, status: 409, error: 'Buyurtma bekor qilingan. Qayta faollashtirish uchun admin panelda tasdiqlang.' };
+  }
+  // A courier completes only with the customer's code
+  const courierCompletes = changing && next === 'completed' && actor.role === 'courier';
+  const typedCode = cleanDeliveryCode(opts.deliveryCode);
+  if (courierCompletes) {
+    const refused = await checkDeliveryCode(db, orderId, actor.staffId ?? '', typedCode);
+    if (refused) return { ok: false, ...refused, order };
   }
   if (changing && next === 'cancelled') {
     if (opts.cancelReason !== undefined) {
@@ -506,7 +533,16 @@ export async function performStaffTransition(
       guardBindings.push(actor.staffId);
     }
   }
+  if (courierCompletes) {
+    // Evaluated in the completing UPDATE itself; a missing code never matches
+    guardSql += ` AND delivery_code = ? AND COALESCE(delivery_code_tries, 0) < ${DELIVERY_CODE_MAX_TRIES}`;
+    guardBindings.push(typedCode);
+  }
   if (next === 'completed' && next !== order.status) {
+    if (order.delivery_type !== 'pickup') {
+      extraSets.push('delivery_confirmed_by = ?');
+      extraBindings.push(actor.role === 'courier' ? 'code' : 'admin');
+    }
     // Freeze today's payout rate on the order so a later rate change doesn't rewrite old earnings
     const payout = await courierPayoutSetting(db);
     if (actor.role === 'courier') {
@@ -532,6 +568,11 @@ export async function performStaffTransition(
   const denial2 = staffTransitionDenial(actor, now, next);
   if (denial2) return { ok: false, status: denial2.status, error: denial2.message };
   if (now.status === next) return { ok: true, changed: false, alreadyApplied: true, order: now };
+  if (courierCompletes && now.status === 'delivering') {
+    // Parallel wrong tries may have locked the order meanwhile (the request that did it sends the alert)
+    const row = await db.prepare('SELECT delivery_code_tries AS n FROM orders WHERE id = ?').bind(orderId).first<{ n: number | null }>();
+    if (Number(row?.n) >= DELIVERY_CODE_MAX_TRIES) return { ok: false, ...codeLockedFailure(), order: now };
+  }
   return { ok: false, status: 409, error: "Buyurtma holati hozirgina o'zgardi. Sahifani yangilab, qayta urinib ko'ring." };
 }
 
