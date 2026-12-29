@@ -31,7 +31,7 @@ import {
   verifyPassword,
   verifyTelegramInitData,
 } from './security';
-import { ORDER_STATUSES, applyOrderTransition, customerStatusText, ensureOrderColumns, performStaffTransition, recordStatusEvent } from './orderStatus';
+import { CUSTOMER_VISIBLE_SQL, ORDER_STATUSES, applyOrderTransition, customerStatusText, ensureOrderColumns, performStaffTransition, recordStatusEvent } from './orderStatus';
 import { WELCOME_COINS, isLoyaltyEnabled, welcomeCoins } from './loyalty';
 import {
   type TelegramJob,
@@ -886,6 +886,8 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     return json(await adminRatings(db));
   }
 
+  if (path === '/api/orders/clear-history' && method === 'POST') return clearOrderHistory(request, env, session);
+
   if (path.startsWith('/api/orders/')) {
     const id = decodeURIComponent(path.slice('/api/orders/'.length));
     if (!ANY_ORDER_ID_RE.test(id)) throw new HttpError(400, "Buyurtma ID noto'g'ri");
@@ -1721,7 +1723,7 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
         )
         .bind(session.phone, session.phone, ...wanted);
     } else {
-      stmt = db.prepare(`SELECT ${ORDER_COLUMNS_OWNER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
+      stmt = db.prepare(`SELECT ${ORDER_COLUMNS_OWNER} FROM orders WHERE (phone = ? OR customer_phone = ?) AND ${CUSTOMER_VISIBLE_SQL} ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
     }
   } else {
     // A sent-but-invalid token with no ids must not look like an empty guest list
@@ -2114,6 +2116,33 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
 
   const balance = userId ? await db.prepare('SELECT coins FROM users WHERE id = ?').bind(userId).first<any>() : null;
   return json({ success: true, order: { ...order, items }, orderId: id, ...(balance ? { coins: Number(balance.coins) || 0 } : {}) });
+}
+
+/** The customer removes their finished orders from their OWN list. Nothing is deleted. */
+async function clearOrderHistory(request: Request, env: Env, session: Session | null): Promise<Response> {
+  const db = env.DB;
+  const fail = (status: number, uz: string, ru: string) => new HttpError(status, uz, undefined, { errorRu: ru });
+  if (!session) throw fail(401, 'Qayta kiring', 'Войдите снова');
+  if (session.kind !== 'user' || !session.phone) throw fail(403, "Faqat mijoz o'z tarixini tozalay oladi", 'Очистить историю может только клиент');
+  if (
+    !(await rateLimit(db, `clear-history-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
+    !(await rateLimit(db, `clear-history:${session.subjectId}`, 10, 10 * 60_000))
+  ) {
+    throw fail(429, "Juda ko'p so'rov", 'Слишком много запросов');
+  }
+  const body = await readJson(request, 10_000);
+  // Orders the app still shows as active stay, even if they finished on the server a moment ago
+  const keepIds: string[] = (Array.isArray(body.keepIds) ? body.keepIds : [])
+    .filter((v: unknown): v is string => typeof v === 'string' && ANY_ORDER_ID_RE.test(v))
+    .slice(0, 50);
+  const keep = keepIds.length > 0 ? ` AND id NOT IN (${keepIds.map(() => '?').join(',')})` : '';
+  const res = await db
+    .prepare(
+      `UPDATE orders SET customer_hidden_at = ? WHERE (phone = ? OR customer_phone = ?) AND status IN ('completed', 'cancelled') AND customer_hidden_at IS NULL${keep}`,
+    )
+    .bind(Date.now(), session.phone, session.phone, ...keepIds)
+    .run();
+  return json({ success: true, hidden: res.meta?.changes || 0 });
 }
 
 /** The customer rates a completed order from the Mini App (the bot does the same with buttons). */

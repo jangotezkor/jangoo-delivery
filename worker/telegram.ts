@@ -7,6 +7,7 @@ import { escapeHtml, normalizePhone, randomToken, safeEqual } from './security';
 import { formatSum } from './http';
 import { isLoyaltyEnabled, welcomeCoins } from './loyalty';
 import {
+  CUSTOMER_VISIBLE_SQL,
   STAFF_STATUS_PERMISSIONS,
   claimTelegramUpdate,
   customerStatusText,
@@ -704,7 +705,7 @@ async function sendOrderStatus(_token: string | undefined, chatId: number, env: 
     let order: any = null;
     if (dbUser?.phone) {
       order = await env.DB.prepare(
-        'SELECT id, status, total, address, eta, delivery_type FROM orders WHERE customer_phone = ? OR phone = ? ORDER BY created_at DESC LIMIT 1',
+        `SELECT id, status, total, address, eta, delivery_type FROM orders WHERE (customer_phone = ? OR phone = ?) AND ${CUSTOMER_VISIBLE_SQL} ORDER BY created_at DESC LIMIT 1`,
       )
         .bind(dbUser.phone, dbUser.phone)
         .first();

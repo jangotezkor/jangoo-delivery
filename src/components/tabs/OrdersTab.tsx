@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   CheckCircle2, 
   MapPin, 
@@ -7,7 +7,8 @@ import {
   Ban,
   ChevronRight,
   X,
-  Star
+  Star,
+  Trash2
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useLoyaltyEnabled } from '../../hooks/useLoyalty';
@@ -16,6 +17,8 @@ import { Order } from '../../types';
 import { useBackLayer } from '../../hooks/useBackStack';
 import { isActiveOrder } from '../../utils/orderRules';
 import { ActiveOrderCard } from '../orders/ActiveOrderCard';
+import { ClearHistoryDialog } from '../orders/ClearHistoryDialog';
+import { getStaffToken } from '../../utils/apiAuth';
 import { getOrderStatusView, paymentLabel } from '../../utils/orderStatusView';
 
 const canAddCourierStars = (o: Order) => Boolean(o.canRateCourier) && !o.rating?.courierStars;
@@ -58,6 +61,7 @@ export const OrdersTab: React.FC = () => {
   const { orders, products, lang, addToCart, setActiveTab, rateOrder, openOrderStatus } = useApp();
   const loyalty = useLoyaltyEnabled();
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const [clearOpen, setClearOpen] = useState(false);
 
   // Rate Completed Order Modal State (UberEatsClone CompletedOrderView)
   const [ratingOrderId, setRatingOrderId] = useState<string | null>(null);
@@ -130,6 +134,14 @@ export const OrdersTab: React.FC = () => {
     : filter === 'completed' 
     ? completedOrders 
     : orders;
+
+  // History emptied: close the dialog (else it reopens with the next finished order) and leave a blank Tarix tab
+  const historyEmpty = completedOrders.length === 0;
+  useEffect(() => {
+    if (!historyEmpty) return;
+    setClearOpen(false);
+    setFilter(f => (f === 'completed' ? 'all' : f));
+  }, [historyEmpty]);
 
   if (orders.length === 0) {
     return (
@@ -211,6 +223,20 @@ export const OrdersTab: React.FC = () => {
           {lang === 'uz' ? 'Tarix' : 'История'} ({completedOrders.length})
         </button>
       </div>
+
+      {/* Clear history: never on a staff device, where the list holds other people's orders */}
+      {filter !== 'active' && completedOrders.length > 0 && !getStaffToken() && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setClearOpen(true)}
+            className="min-h-11 px-3 rounded-xl flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-app-muted hover:bg-gray-100 dark:hover:bg-app-raised"
+          >
+            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{lang === 'uz' ? 'Tarixni tozalash' : 'Очистить историю'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Orders List */}
       <div className="space-y-4">
@@ -367,6 +393,8 @@ export const OrdersTab: React.FC = () => {
           );
         })}
       </div>
+
+      <ClearHistoryDialog open={clearOpen} onClose={() => setClearOpen(false)} />
 
       {/* ORDER RATING MODAL (UberEatsClone CompletedOrderView Rate) */}
       {ratingOrder && (

@@ -103,7 +103,7 @@ export const OrderStatusPage: React.FC = () => {
               <div className={`${card} text-center py-10`}>
                 <h3 className="text-lg font-black">{ru ? 'Заказ не найден' : 'Buyurtma topilmadi'}</h3>
                 <p className="text-sm text-gray-500 dark:text-app-muted mt-1">
-                  {ru ? 'Возможно, заказ сделан с другого аккаунта.' : "Ehtimol, buyurtma boshqa akkauntdan berilgan."}
+                  {ru ? 'Возможно, заказ убран из истории или сделан с другого аккаунта.' : "Buyurtma tarixdan olib tashlangan yoki boshqa akkauntdan berilgan bo'lishi mumkin."}
                 </p>
                 <button
                   type="button"

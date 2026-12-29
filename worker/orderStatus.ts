@@ -103,6 +103,9 @@ export function checkStaffTransition(actor: StaffActor, order: OrderForTransitio
   return staffTransitionDenial(actor, order, next)?.message ?? null;
 }
 
+/** SQL condition on an `orders` row: the customer's own list shows it. */
+export const CUSTOMER_VISIBLE_SQL = "(customer_hidden_at IS NULL OR status NOT IN ('completed', 'cancelled'))";
+
 let orderColumnsReady = false;
 
 /** Adds the coin bookkeeping columns to `orders` / `promo_codes` if they are missing (once per isolate). */
@@ -131,6 +134,8 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
     ['promo_id', 'TEXT'],
     ['promo_released', 'INTEGER DEFAULT 0'],
     ['transition_token', 'TEXT'],
+    // Customer cleared this finished order from their own list (also migrations/0010_order_history_clear.sql)
+    ['customer_hidden_at', 'INTEGER'],
   ];
   for (const [name, type] of wanted) {
     if (!orderCols.has(name)) await db.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${type}`).run().catch(() => {});
@@ -256,6 +261,8 @@ export async function applyOrderTransition(
     return cancelWithRelease(db, orderId, expectedStatus, extraSets, extraBindings, guardSql, guardBindings);
   }
   const sets = ['status = ?', ...extraSets];
+  // A real status change brings the order back into the customer's list
+  if (next !== expectedStatus) sets.push('customer_hidden_at = NULL');
   const res = await db
     .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
     .bind(next, ...extraBindings, orderId, expectedStatus, ...guardBindings)
@@ -284,7 +291,7 @@ async function cancelWithRelease(
   guardBindings: unknown[],
 ): Promise<boolean> {
   const T = crypto.randomUUID();
-  const sets = ["status = 'cancelled'", 'transition_token = ?', ...extraSets];
+  const sets = ["status = 'cancelled'", 'transition_token = ?', 'customer_hidden_at = NULL', ...extraSets];
   const res = await db.batch([
     db
       .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ? AND status = ? ${guardSql}`)
@@ -338,7 +345,7 @@ export async function reopenCancelledOrder(
 ): Promise<ReopenResult> {
   const T = crypto.randomUUID();
   const now = Date.now();
-  const sets = ['status = ?', 'transition_token = ?', 'cancel_reason = NULL', 'cancelled_by = NULL', ...extraSets];
+  const sets = ['status = ?', 'transition_token = ?', 'cancel_reason = NULL', 'cancelled_by = NULL', 'customer_hidden_at = NULL', ...extraSets];
   const res = await db.batch([
     db
       .prepare(

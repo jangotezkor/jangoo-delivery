@@ -407,6 +407,7 @@ interface AppContextType {
     orderId: string,
     input: { foodStars?: number; courierStars?: number; comment?: string },
   ) => Promise<ActionResult<{ alreadyRated: boolean; rating: NonNullable<Order['rating']>; canRateCourier: boolean }>>;
+  clearOrderHistory: () => Promise<ActionResult>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -1659,10 +1660,13 @@ const INITIAL_LOGS: AuditLog[] = [];
           setOrders(prev => {
             const byId = new Map(sanitized.map(o => [o.id, o]));
             let base = prev;
-            if (isFullCustomerList && fromCustomerSession && sanitized.length < 50) {
-              // Orders deleted on the server: drop local active ones that are missing (and not brand new)
+            if (isFullCustomerList && fromCustomerSession) {
+              // Missing finished orders were cleared from the history (or are past the newest 50): drop them.
+              // Missing active ones are dropped only if deleted on the server: short list and not brand new.
               base = prev.filter(o => {
-                if (byId.has(o.id) || !isActiveOrder(o)) return true;
+                if (byId.has(o.id)) return true;
+                if (!isActiveOrder(o)) return false;
+                if (sanitized.length >= 50) return true;
                 const age = o.createdAt ? serverNow() - o.createdAt : o.placedAt ? Date.now() - o.placedAt : Infinity;
                 return age < 120_000;
               });
@@ -2029,6 +2033,52 @@ const INITIAL_LOGS: AuditLog[] = [];
       return { ok: true, data: { alreadyRated: Boolean(data.alreadyRated), rating: data.rating, canRateCourier } };
     } catch {
       ordersMutRef.current++;
+      return {
+        ok: false,
+        error: lang === 'ru' ? 'Нет связи с сервером. Попробуйте ещё раз.' : "Internet aloqasi yo'q. Qayta urinib ko'ring.",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /** Removes finished orders from this customer's own list; active ones stay. */
+  const clearOrderHistory: AppContextType['clearOrderHistory'] = async () => {
+    const signIn = lang === 'ru' ? 'Войдите снова' : 'Qayta kiring';
+    const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+    if (!token) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: signIn, status: 401 };
+    }
+    // Shown as active here but maybe already finished on the server: the clear must not hide these
+    const keepIds = ordersRef.current.filter(isActiveOrder).map(o => o.id).slice(0, 50);
+    ordersMutRef.current++;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const res = await fetch('/api/orders/clear-history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ keepIds }),
+        signal: ctl.signal,
+      });
+      const data = await res.json().catch(() => ({} as any));
+      ordersMutRef.current++;
+      if (!res.ok || !data.success) {
+        if (res.status === 401) setIsAuthModalOpen(true);
+        else refreshOrdersNow();
+        const serverText = lang === 'ru' ? data.errorRu || data.error : data.error;
+        const fallback = lang === 'ru' ? 'Не удалось очистить историю' : "Tarixni tozalab bo'lmadi";
+        return { ok: false, error: serverText || (res.status === 401 ? signIn : fallback), status: res.status };
+      }
+      setOrders(prev => prev.filter(o => isActiveOrder(o) || keepIds.includes(o.id)));
+      refreshOrdersNow();
+      hapticNotification('success');
+      return { ok: true };
+    } catch {
+      ordersMutRef.current++;
+      // The server may have applied the clear before the connection dropped
+      refreshOrdersNow();
       return {
         ok: false,
         error: lang === 'ru' ? 'Нет связи с сервером. Попробуйте ещё раз.' : "Internet aloqasi yo'q. Qayta urinib ko'ring.",
@@ -2846,7 +2896,8 @@ const INITIAL_LOGS: AuditLog[] = [];
         addSavedAddress,
         deleteSavedAddress,
         setDefaultAddress,
-        rateOrder
+        rateOrder,
+        clearOrderHistory
       }}
     >
       {children}
