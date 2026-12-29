@@ -162,8 +162,10 @@ export interface Order {
   courierPayout?: number;
   /** Staff only: a paid payment row exists for this order. */
   isPaid?: boolean;
-  customerRating?: number;
-  customerReview?: string;
+  /** Server-saved rating (owner and admin only). */
+  rating?: { foodStars: number; courierStars: number | null; comment: string | null };
+  /** Owner only: this completed order has a courier that can be rated. */
+  canRateCourier?: boolean;
   isDelayed?: boolean;
   /** Server time the order was created (ms). */
   createdAt?: number;

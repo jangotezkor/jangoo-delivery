@@ -205,6 +205,31 @@ export async function ensureOrderColumns(db: D1Database): Promise<void> {
       )`,
     )
     .run();
+  // Same schema as migrations/0008_order_ratings.sql
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS order_ratings (
+        order_id TEXT PRIMARY KEY,
+        user_id TEXT,
+        phone TEXT,
+        branch_id TEXT,
+        courier_id TEXT,
+        food_stars INTEGER NOT NULL CHECK (food_stars BETWEEN 1 AND 5),
+        courier_stars INTEGER CHECK (courier_stars BETWEEN 1 AND 5),
+        comment TEXT,
+        source TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    )
+    .run()
+    .catch(() => {});
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_order_ratings_courier ON order_ratings(courier_id)').run().catch(() => {});
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_order_ratings_branch ON order_ratings(branch_id)').run().catch(() => {});
+  await db
+    .prepare('CREATE TABLE IF NOT EXISTS rating_surveys (order_id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL)')
+    .run()
+    .catch(() => {});
   orderColumnsReady = true;
 }
 

@@ -403,7 +403,10 @@ interface AppContextType {
   deleteSavedAddress: (id: string) => void;
   setDefaultAddress: (id: string) => void;
 
-  rateOrder: (orderId: string, rating: number, comment?: string) => void;
+  rateOrder: (
+    orderId: string,
+    input: { foodStars?: number; courierStars?: number; comment?: string },
+  ) => Promise<ActionResult<{ alreadyRated: boolean; rating: NonNullable<Order['rating']>; canRateCourier: boolean }>>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -1993,12 +1996,46 @@ const INITIAL_LOGS: AuditLog[] = [];
     return r;
   };
 
-  const rateOrder = (orderId: string, rating: number, comment?: string) => {
-    hapticNotification('success');
-    setOrders(prev => prev.map(o =>
-      o.id === orderId ? { ...o, customerRating: rating, customerReview: comment } : o
-    ));
-    logAction('customer', user.firstName || 'Mijoz', 'Buyurtma baholandi', `#${orderId} uchun ${rating}/5 yulduz qo'yildi${comment ? `: "${comment}"` : ''}`, 'success');
+  /** Customer rating: local state changes only from the server's answer. */
+  const rateOrder: AppContextType['rateOrder'] = async (orderId, input) => {
+    const signIn = lang === 'ru' ? 'Войдите снова' : 'Qayta kiring';
+    const token = (() => { try { return localStorage.getItem('jangoo_user_token'); } catch { return null; } })();
+    if (!token) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: signIn, status: 401 };
+    }
+    ordersMutRef.current++;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/rating`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(input),
+        signal: ctl.signal,
+      });
+      const data = await res.json().catch(() => ({} as any));
+      ordersMutRef.current++;
+      if (!res.ok || !data.success || !data.rating) {
+        if (res.status === 401) setIsAuthModalOpen(true);
+        if (res.status === 403 || res.status === 409) syncOrdersRef.current?.();
+        const serverText = lang === 'ru' ? data.errorRu || data.error : data.error;
+        const fallback = lang === 'ru' ? 'Не удалось сохранить оценку' : "Bahoni saqlab bo'lmadi";
+        return { ok: false, error: serverText || (res.status === 401 ? signIn : fallback), status: res.status };
+      }
+      const canRateCourier = Boolean(data.canRateCourier);
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, rating: data.rating, canRateCourier } : o)));
+      hapticNotification('success');
+      return { ok: true, data: { alreadyRated: Boolean(data.alreadyRated), rating: data.rating, canRateCourier } };
+    } catch {
+      ordersMutRef.current++;
+      return {
+        ok: false,
+        error: lang === 'ru' ? 'Нет связи с сервером. Попробуйте ещё раз.' : "Internet aloqasi yo'q. Qayta urinib ko'ring.",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   // Cart operations

@@ -40,11 +40,22 @@ import {
   handleTelegramWebhook,
   notifyCouriersOrderReady,
   notifyCustomer,
+  notifyOrderStatus,
   notifyStaffBotNewOrder,
   notifyStaffOrderCancelled,
   runTelegramJob,
   webappUrlOf,
 } from './telegram';
+import {
+  COURIER_RATEABLE_SQL,
+  RATING_COMMENT_MAX,
+  adminRatings,
+  canRateCourier,
+  getRating,
+  loadRatingOrder,
+  ownsOrder,
+  saveRating,
+} from './ratings';
 
 export interface OrderEvent {
   type: string;
@@ -867,6 +878,14 @@ async function handleApi(request: Request, env: Env, url: URL, session: Session 
     return autoDispatch(env, ctx);
   }
 
+  const ratingPath = /^\/api\/orders\/([A-Za-z0-9_-]{3,40})\/rating$/.exec(path);
+  if (ratingPath && method === 'POST') return rateOrderApi(request, env, ratingPath[1], session);
+
+  if (path === '/api/admin/ratings' && method === 'GET') {
+    requireRole(session, ['admin']);
+    return json(await adminRatings(db));
+  }
+
   if (path.startsWith('/api/orders/')) {
     const id = decodeURIComponent(path.slice('/api/orders/'.length));
     if (!ANY_ORDER_ID_RE.test(id)) throw new HttpError(400, "Buyurtma ID noto'g'ri");
@@ -1617,7 +1636,7 @@ function formatOrderRow(r: any) {
       },
     };
   });
-  const { itemsJson: _ignored, statusTimesJson, isPaid, courierId, courierName, courierPhone, courierPayout, ...rest } = r;
+  const { itemsJson: _ignored, statusTimesJson, isPaid, courierId, courierName, courierPhone, courierPayout, ratingJson, canRateCourier: rateCourier, ...rest } = r;
   const courierFields: Record<string, unknown> = {};
   if (courierId) {
     courierFields.courierId = courierId;
@@ -1638,6 +1657,8 @@ function formatOrderRow(r: any) {
     ...courierFields,
     ...(isPaid !== undefined ? { isPaid: Boolean(Number(isPaid)) } : {}),
     ...(statusTimes ? { statusTimes } : {}),
+    ...(ratingJson ? { rating: JSON.parse(ratingJson) } : {}),
+    ...(rateCourier !== undefined ? { canRateCourier: Boolean(Number(rateCourier)) } : {}),
     items: normalizedItems,
     total: Number(r.total) || 0,
     subtotal: Number(r.subtotal) || 0,
@@ -1652,6 +1673,10 @@ const STATUS_TIMES_COLUMN = '(SELECT json_group_object(status, at) FROM order_st
 // Customers never get courier details; staff also get payment state and status times.
 const ORDER_COLUMNS_STAFF = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng, courier_id as courierId, courier_name as courierName, courier_phone as courierPhone, courier_payout as courierPayout, EXISTS(SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.status = 'paid') as isPaid, ${STATUS_TIMES_COLUMN}`;
 const ORDER_COLUMNS_CUSTOMER = `${ORDER_COLUMNS}, delivery_lat as lat, delivery_lng as lng, ${STATUS_TIMES_COLUMN}`;
+// Ratings are shown only to the admin and to the logged-in customer who owns the order.
+const RATING_COLUMN = "(SELECT json_object('foodStars', r.food_stars, 'courierStars', r.courier_stars, 'comment', r.comment) FROM order_ratings r WHERE r.order_id = orders.id) as ratingJson";
+const ORDER_COLUMNS_ADMIN = `${ORDER_COLUMNS_STAFF}, ${RATING_COLUMN}`;
+const ORDER_COLUMNS_OWNER = `${ORDER_COLUMNS_CUSTOMER}, ${RATING_COLUMN}, (status = 'completed' AND ${COURIER_RATEABLE_SQL}) as canRateCourier`;
 
 /**
  * Admin sees all orders; kitchen staff see their branch; couriers see only
@@ -1666,7 +1691,7 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
   let customerScope = false;
 
   if (session?.role === 'admin') {
-    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders ORDER BY created_at DESC LIMIT 200`);
+    stmt = db.prepare(`SELECT ${ORDER_COLUMNS_ADMIN} FROM orders ORDER BY created_at DESC LIMIT 200`);
   } else if (session?.role === 'restaurant' && session.branchId) {
     stmt = db
       .prepare(`SELECT ${ORDER_COLUMNS_STAFF} FROM orders WHERE branch_id = ? OR branch_id IS NULL OR branch_id = '' ORDER BY created_at DESC LIMIT 200`)
@@ -1692,11 +1717,11 @@ async function getOrders(request: Request, env: Env, url: URL, session: Session 
     if (wanted.length > 0) {
       stmt = db
         .prepare(
-          `SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE (phone = ? OR customer_phone = ?) AND id IN (${wanted.map(() => '?').join(',')}) ORDER BY created_at DESC`,
+          `SELECT ${ORDER_COLUMNS_OWNER} FROM orders WHERE (phone = ? OR customer_phone = ?) AND id IN (${wanted.map(() => '?').join(',')}) ORDER BY created_at DESC`,
         )
         .bind(session.phone, session.phone, ...wanted);
     } else {
-      stmt = db.prepare(`SELECT ${ORDER_COLUMNS_CUSTOMER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
+      stmt = db.prepare(`SELECT ${ORDER_COLUMNS_OWNER} FROM orders WHERE phone = ? OR customer_phone = ? ORDER BY created_at DESC LIMIT 50`).bind(session.phone, session.phone);
     }
   } else {
     // A sent-but-invalid token with no ids must not look like an empty guest list
@@ -2091,6 +2116,49 @@ async function createOrder(request: Request, env: Env, session: Session | null, 
   return json({ success: true, order: { ...order, items }, orderId: id, ...(balance ? { coins: Number(balance.coins) || 0 } : {}) });
 }
 
+/** The customer rates a completed order from the Mini App (the bot does the same with buttons). */
+async function rateOrderApi(request: Request, env: Env, id: string, session: Session | null): Promise<Response> {
+  const db = env.DB;
+  const fail = (status: number, uz: string, ru: string, code?: string) => new HttpError(status, uz, code, { errorRu: ru });
+  if (!session) throw fail(401, 'Qayta kiring', 'Войдите снова');
+  if (session.kind !== 'user') throw fail(403, 'Faqat mijoz baholay oladi', 'Оценить может только клиент');
+  if (
+    !(await rateLimit(db, `rating-ip:${clientIp(request)}`, IP_FLOOD_LIMIT, 10 * 60_000)) ||
+    !(await rateLimit(db, `rating:${session.subjectId}`, 20, 10 * 60_000))
+  ) {
+    throw fail(429, "Juda ko'p so'rov", 'Слишком много запросов');
+  }
+  const body = await readJson(request, 10_000);
+  const stars = (value: unknown): number | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 5) {
+      throw fail(400, "Baho 1 dan 5 gacha butun son bo'lishi kerak", 'Оценка должна быть целым числом от 1 до 5');
+    }
+    return value;
+  };
+  const foodStars = stars(body.foodStars);
+  const courierStars = stars(body.courierStars);
+  if (body.comment !== undefined && typeof body.comment !== 'string') throw fail(400, "Izoh matn bo'lishi kerak", 'Комментарий должен быть текстом');
+  const comment = String(body.comment ?? '').trim() || null;
+  if (comment && comment.length > RATING_COMMENT_MAX) {
+    throw fail(400, `Izoh ${RATING_COMMENT_MAX} belgidan oshmasligi kerak`, `Комментарий не длиннее ${RATING_COMMENT_MAX} символов`);
+  }
+  if (foodStars === undefined && courierStars === undefined && !comment) throw fail(400, 'Baho yuborilmadi', 'Оценка не отправлена');
+
+  const order = await loadRatingOrder(db, id);
+  if (!order) throw fail(404, 'Buyurtma topilmadi', 'Заказ не найден');
+  if (!session.phone || !ownsOrder(order, session.phone)) throw fail(403, 'Bu buyurtma sizga tegishli emas', 'Это не ваш заказ');
+  const notCompleted = () => fail(409, 'Buyurtma hali yakunlanmagan', 'Заказ ещё не завершён', 'NOT_COMPLETED');
+  const needFood = () => fail(400, 'Avval taomni baholang', 'Сначала оцените блюдо');
+  if (order.status !== 'completed') throw notCompleted();
+  if (courierStars !== undefined && !canRateCourier(order)) throw fail(400, "Bu buyurtmada kuryerni baholab bo'lmaydi", 'В этом заказе нельзя оценить курьера');
+  if (foodStars === undefined && !(await getRating(db, id))) throw needFood();
+
+  const r = await saveRating(db, order, { foodStars, courierStars, comment, userId: session.subjectId, phone: session.phone, source: 'app' });
+  if (!r.ok) throw r.reason === 'need_food' ? needFood() : notCompleted();
+  return json({ success: true, rating: r.rating, canRateCourier: canRateCourier(order), alreadyRated: !r.stored });
+}
+
 const CUSTOMER_CANCEL_WINDOW_MS = 30_000;
 
 async function updateOrder(request: Request, env: Env, id: string, session: Session | null, ctx: ExecutionContext): Promise<Response> {
@@ -2180,9 +2248,9 @@ async function updateOrder(request: Request, env: Env, id: string, session: Sess
     });
     if (!r.ok) throw new HttpError(r.status, r.error);
     if (r.changed && status !== r.order.status) {
-      const text = customerStatusText(escapeHtml(id), status, escapeHtml(str(body.cancelReason, 300)), r.order.delivery_type);
-      const phone = r.order.customer_phone || r.order.phone;
-      if (text && phone) ctx.waitUntil(notifyCustomer(env, phone, text, id).catch(e => console.error('Order status telegram update error:', e)));
+      ctx.waitUntil(
+        notifyOrderStatus(env, r.order, status, escapeHtml(str(body.cancelReason, 300))).catch(e => console.error('Order status telegram update error:', e)),
+      );
       if (status === 'ready') ctx.waitUntil(notifyCouriersOrderReady(env, id).catch(e => console.error('Courier ready notify error:', e)));
     }
     return json({ success: true, id, status, ...(r.alreadyApplied ? { alreadyApplied: true } : {}) });

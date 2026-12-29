@@ -15,6 +15,7 @@
     "test:loyalty": "node scripts/loyalty_test.mjs off",
     "test:loyalty:seed": "node scripts/loyalty_test.mjs seed",
     "test:loyalty:on": "node scripts/loyalty_test.mjs on",
+    "test:rating": "node scripts/rating_test.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

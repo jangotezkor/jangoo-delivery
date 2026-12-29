@@ -560,6 +560,14 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, estMinutes, now, busy, sel
         </p>
       )}
       {order.courierName && <p className="text-sm text-gray-700 dark:text-slate-300 break-words">Kuryer: {order.courierName}</p>}
+      {order.rating && (
+        <div className="text-sm text-amber-800 dark:text-amber-300">
+          <p className="font-semibold">
+            Taom {order.rating.foodStars}/5{order.rating.courierStars ? `, Kuryer ${order.rating.courierStars}/5` : ''}
+          </p>
+          {order.rating.comment && <p className="break-words">{order.rating.comment}</p>}
+        </div>
+      )}
       <div className="flex gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
         {next && (
           <StaffButton loading={busy} onClick={onAdvance} className="flex-1">

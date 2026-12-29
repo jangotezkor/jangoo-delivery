@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { EmptyState, LoadingState, StaffCard } from '../staff/StaffUi';
+import { AdminRatings } from './AdminRatings';
 
 type Period = 'today' | 'week' | 'month';
 
@@ -95,6 +96,8 @@ export const AdminReport: React.FC = () => {
       <p className="text-sm text-gray-600 dark:text-slate-400">
         Hisob yuklangan buyurtmalar bo'yicha ({orders.length} ta). Tushum faqat yakunlangan buyurtmalardan olinadi. Hisobot buyurtma yaratilgan vaqt bo'yicha, oshxona kassasi esa yakunlangan vaqt bo'yicha sanaydi, shuning uchun raqamlar farq qilishi mumkin.
       </p>
+
+      <AdminRatings />
     </div>
   );
 };

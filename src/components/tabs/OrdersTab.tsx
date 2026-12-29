@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { 
   CheckCircle2, 
   MapPin, 
@@ -18,6 +18,34 @@ import { isActiveOrder } from '../../utils/orderRules';
 import { ActiveOrderCard } from '../orders/ActiveOrderCard';
 import { getOrderStatusView, paymentLabel } from '../../utils/orderStatusView';
 
+const canAddCourierStars = (o: Order) => Boolean(o.canRateCourier) && !o.rating?.courierStars;
+
+const StarRow: React.FC<{ label: string; value: number; disabled: boolean; onChange: (star: number) => void }> = ({
+  label,
+  value,
+  disabled,
+  onChange,
+}) => (
+  <div role="group" aria-label={label}>
+    <p className="text-xs font-bold text-center">{label}</p>
+    <div className="flex items-center">
+      {[1, 2, 3, 4, 5].map(star => (
+        <button
+          key={star}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(star)}
+          aria-label={`${label}: ${star}/5`}
+          aria-pressed={value === star}
+          className="flex-1 min-w-0 min-h-11 p-1 flex items-center justify-center active:scale-125 transition-transform disabled:opacity-50"
+        >
+          <Star className={`w-full max-w-8 h-auto aspect-square ${star <= value ? 'text-amber-700 dark:text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-gray-500'}`} />
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
 /** "26.12, 10:53" from the server's created time; falls back to the stored text. */
 function formatOrderDate(order: Order): string {
   if (!order.createdAt) return order.date;
@@ -32,9 +60,53 @@ export const OrdersTab: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   // Rate Completed Order Modal State (UberEatsClone CompletedOrderView)
-  const [ratingOrder, setRatingOrder] = useState<Order | null>(null);
-  const [ratingStars, setRatingStars] = useState<number>(5);
-  const [ratingComment, setRatingComment] = useState<string>('');
+  const [ratingOrderId, setRatingOrderId] = useState<string | null>(null);
+  const [foodStars, setFoodStars] = useState(0);
+  const [courierStars, setCourierStars] = useState(0);
+  const [ratingComment, setRatingComment] = useState('');
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const ratingBusyRef = useRef(false);
+  const [ratingError, setRatingError] = useState('');
+  // Set only after the server answered
+  const [ratingResult, setRatingResult] = useState<{ alreadyRated: boolean } | null>(null);
+
+  const ratingOrder = orders.find(o => o.id === ratingOrderId);
+  const needsFood = !ratingOrder?.rating;
+  const needsCourier = ratingOrder ? canAddCourierStars(ratingOrder) : false;
+  const showSaved = Boolean(ratingOrder?.rating) && (ratingResult !== null || !needsCourier);
+  const canSubmit = needsFood ? foodStars > 0 : courierStars > 0;
+
+  const openRating = (id: string) => {
+    setRatingOrderId(id);
+    setFoodStars(0);
+    setCourierStars(0);
+    setRatingComment('');
+    setRatingError('');
+    setRatingResult(null);
+  };
+
+  /** Refuses while the request is in flight. */
+  const closeRating = () => {
+    if (ratingBusyRef.current) return false;
+    setRatingOrderId(null);
+    return true;
+  };
+
+  const submitRating = async () => {
+    if (!ratingOrder || !canSubmit || ratingBusyRef.current) return;
+    ratingBusyRef.current = true;
+    setRatingBusy(true);
+    setRatingError('');
+    const res = await rateOrder(ratingOrder.id, {
+      foodStars: needsFood ? foodStars : undefined,
+      courierStars: needsCourier && courierStars > 0 ? courierStars : undefined,
+      comment: ratingOrder.rating?.comment ? undefined : ratingComment.trim() || undefined,
+    });
+    ratingBusyRef.current = false;
+    setRatingBusy(false);
+    if (res.ok === false) setRatingError(res.error);
+    else setRatingResult({ alreadyRated: Boolean(res.data?.alreadyRated) });
+  };
 
   const handleReorder = (order: Order) => {
     (order.items || []).forEach((item: any) => {
@@ -47,7 +119,7 @@ export const OrdersTab: React.FC = () => {
     setActiveTab('cart');
   };
 
-  useBackLayer(!!ratingOrder, () => setRatingOrder(null));
+  useBackLayer(!!ratingOrder, closeRating);
 
   // Filter orders
   const activeOrders = orders.filter(isActiveOrder);
@@ -246,7 +318,7 @@ export const OrdersTab: React.FC = () => {
               </div>
 
               {/* Total & Action Buttons */}
-              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex items-center justify-between">
+              <div className="pt-3 border-t border-gray-100 dark:border-app-border flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center space-x-1.5">
                     <span className="text-xs text-gray-500 dark:text-app-muted">{lang === 'uz' ? 'Jami:' : 'Итого:'} </span>
@@ -259,27 +331,26 @@ export const OrdersTab: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  {order.status === 'completed' && (
-                    order.customerRating ? (
-                      <span className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
-                        <span>{order.customerRating}/5</span>
+                <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+                  {order.status === 'completed' && order.rating && (
+                    <span className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center space-x-1">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
+                      <span>{order.rating.foodStars}/5</span>
+                    </span>
+                  )}
+                  {order.status === 'completed' && (!order.rating || canAddCourierStars(order)) && (
+                    <button
+                      type="button"
+                      onClick={() => openRating(order.id)}
+                      className="min-h-11 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 transition-all text-xs font-bold flex items-center space-x-1 active:scale-95"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
+                      <span>
+                        {order.rating
+                          ? lang === 'uz' ? 'Kuryerni baholash' : 'Оценить курьера'
+                          : lang === 'uz' ? 'Baholash' : 'Оценить'}
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRatingOrder(order);
-                          setRatingStars(5);
-                          setRatingComment('');
-                        }}
-                        className="min-h-11 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 hover:bg-amber-500 hover:text-white text-amber-700 dark:text-amber-300 transition-all text-xs font-bold flex items-center space-x-1 active:scale-95"
-                      >
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-700 dark:text-amber-400" />
-                        <span>{lang === 'uz' ? 'Baholash' : 'Оценить'}</span>
-                      </button>
-                    )
+                    </button>
                   )}
 
                   <button
@@ -300,65 +371,107 @@ export const OrdersTab: React.FC = () => {
       {/* ORDER RATING MODAL (UberEatsClone CompletedOrderView Rate) */}
       {ratingOrder && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-app-surface rounded-3xl max-w-sm w-full p-5 border border-gray-100 dark:border-app-border shadow-2xl space-y-4 text-gray-900 dark:text-white">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === 'uz' ? 'Buyurtmani baholang' : 'Оцените заказ'}
+            className="bg-white dark:bg-app-surface rounded-3xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-gray-100 dark:border-app-border shadow-2xl space-y-4 text-gray-900 dark:text-white"
+          >
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-app-border pb-2.5">
-              <div className="flex items-center space-x-2">
-                <Star className="w-5 h-5 text-amber-700 dark:text-amber-400 fill-amber-400" />
-                <h3 className="font-bold text-sm">
+              <div className="flex items-center space-x-2 min-w-0">
+                <Star className="w-5 h-5 shrink-0 text-amber-700 dark:text-amber-400 fill-amber-400" />
+                <h3 className="font-bold text-sm min-w-0 break-words">
                   {lang === 'uz' ? 'Buyurtmani baholang' : 'Оцените заказ'} (#{ratingOrder.id})
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setRatingOrder(null)}
+                onClick={closeRating}
+                disabled={ratingBusy}
                 aria-label={lang === 'uz' ? 'Yopish' : 'Закрыть'}
-                className="min-h-11 min-w-11 -mr-2 rounded-full flex items-center justify-center hover:bg-gray-100 dark:hover:bg-app-raised"
+                className="min-h-11 min-w-11 -mr-2 shrink-0 rounded-full flex items-center justify-center hover:bg-gray-100 dark:hover:bg-app-raised disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center justify-center space-x-2 py-2">
-              {[1, 2, 3, 4, 5].map(star => (
+            {showSaved && ratingOrder.rating ? (
+              <>
+                <div role="status" className="space-y-1.5 text-center">
+                  <p className="text-sm font-bold">
+                    {ratingResult && !ratingResult.alreadyRated
+                      ? lang === 'uz' ? 'Rahmat! Bahoyingiz saqlandi' : 'Спасибо! Ваша оценка сохранена'
+                      : lang === 'uz' ? 'Bahoyingiz avval saqlangan' : 'Ваша оценка уже сохранена'}
+                  </p>
+                  <p className="text-sm">
+                    {lang === 'uz' ? 'Taom' : 'Блюда'}: {ratingOrder.rating.foodStars}/5
+                  </p>
+                  {ratingOrder.rating.courierStars && (
+                    <p className="text-sm">
+                      {lang === 'uz' ? 'Kuryer' : 'Курьер'}: {ratingOrder.rating.courierStars}/5
+                    </p>
+                  )}
+                  {ratingOrder.rating.comment && (
+                    <p className="text-xs text-gray-600 dark:text-app-muted break-words">{ratingOrder.rating.comment}</p>
+                  )}
+                </div>
                 <button
-                  key={star}
                   type="button"
-                  onClick={() => setRatingStars(star)}
-                  aria-label={`${star}/5`}
-                  className="p-1.5 active:scale-125 transition-transform"
+                  onClick={closeRating}
+                  className="w-full min-h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-md"
                 >
-                  <Star className={`w-8 h-8 ${star <= ratingStars ? 'text-amber-700 dark:text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-gray-500'}`} />
+                  {lang === 'uz' ? 'Yopish' : 'Закрыть'}
                 </button>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                {needsFood && (
+                  <StarRow label={lang === 'uz' ? 'Taom' : 'Блюда'} value={foodStars} disabled={ratingBusy} onChange={setFoodStars} />
+                )}
+                {needsCourier && (
+                  <StarRow label={lang === 'uz' ? 'Kuryer' : 'Курьер'} value={courierStars} disabled={ratingBusy} onChange={setCourierStars} />
+                )}
 
-            <textarea
-              rows={2}
-              value={ratingComment}
-              onChange={(e) => setRatingComment(e.target.value)}
-              placeholder={lang === 'uz' ? "Taom va kuryer xizmati haqida fikringiz (ixtiyoriy)..." : 'Ваш отзыв о заказе...'}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-app-bg border border-gray-200 dark:border-app-border text-xs font-semibold focus:outline-hidden focus:border-brand-500"
-            />
+                {!ratingOrder.rating?.comment && (
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={ratingComment}
+                    disabled={ratingBusy}
+                    onChange={(e) => setRatingComment(e.target.value)}
+                    aria-label={lang === 'uz' ? 'Fikringiz (ixtiyoriy)' : 'Ваш отзыв (необязательно)'}
+                    placeholder={lang === 'uz' ? 'Fikringiz (ixtiyoriy)' : 'Ваш отзыв (необязательно)'}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-gray-50 dark:bg-app-bg border border-gray-200 dark:border-app-border text-xs font-semibold focus:outline-hidden focus:border-brand-500 disabled:opacity-50"
+                  />
+                )}
 
-            <div className="flex space-x-2">
-              <button
-                type="button"
-                onClick={() => setRatingOrder(null)}
-                className="flex-1 min-h-11 rounded-xl border border-gray-200 dark:border-app-border text-xs font-bold"
-              >
-                {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  rateOrder(ratingOrder.id, ratingStars, ratingComment);
-                  setRatingOrder(null);
-                }}
-                className="flex-1 min-h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-md"
-              >
-                {lang === 'uz' ? 'Yuborish' : 'Отправить'}
-              </button>
-            </div>
+                {ratingError && (
+                  <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-400 break-words">{ratingError}</p>
+                )}
+
+                <div className="flex space-x-2">
+                  <button
+                    type="button"
+                    onClick={closeRating}
+                    disabled={ratingBusy}
+                    className="flex-1 min-h-11 rounded-xl border border-gray-200 dark:border-app-border text-xs font-bold disabled:opacity-50"
+                  >
+                    {lang === 'uz' ? 'Bekor qilish' : 'Отмена'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={submitRating}
+                    disabled={ratingBusy || !canSubmit}
+                    aria-busy={ratingBusy || undefined}
+                    className="flex-1 min-h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-md disabled:opacity-50"
+                  >
+                    {ratingBusy
+                      ? lang === 'uz' ? 'Yuborilmoqda...' : 'Отправка...'
+                      : lang === 'uz' ? 'Yuborish' : 'Отправить'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -12,6 +12,17 @@ import {
   customerStatusText,
   performStaffTransition,
 } from './orderStatus';
+import {
+  RATING_COMMENT_MAX,
+  type Rating,
+  type RatingOrder,
+  canRateCourier,
+  claimSurvey,
+  getRating,
+  loadRatingOrder,
+  ownsOrder,
+  saveRating,
+} from './ratings';
 
 export const DEFAULT_WEBAPP_URL = 'https://jangoo-delivery.jangotezkor.workers.dev';
 
@@ -254,6 +265,158 @@ function customerKeyboard(linked: boolean) {
 }
 
 // -------------------------------------------------------------------------
+// RATINGS (customer bot)
+// -------------------------------------------------------------------------
+
+/** rf = food stars, rc = courier stars, rm = leave a comment. At most 45 bytes (Telegram allows 64). */
+const RATING_CALLBACK_RE = /^(?:(rf|rc)\|([A-Za-z0-9_-]{3,40})\|([1-5])|(rm)\|([A-Za-z0-9_-]{3,40}))$/;
+const COMMENT_PROMPT_RE = /^Izoh: buyurtma #([A-Za-z0-9_-]{3,40})(?=\s|$)/;
+/** Reply-keyboard buttons: never taken for a comment. */
+const MENU_TEXTS = ['🍔 Buyurtma berish', 'Buyurtma berish', '📦 Buyurtmalarim', '🎁 Aksiyalar'];
+const SURVEY_QUESTION = '\n\n⭐ <b>Taom sizga yoqdimi? Baholang:</b>';
+const NOT_YOURS_TEXT = 'Bu buyurtma sizga tegishli emas.';
+const NOT_COMPLETED_TEXT = 'Buyurtma hali yakunlanmagan.';
+const CANCELLED_TEXT = 'Buyurtma bekor qilingan.';
+const NOT_FOUND_TEXT = 'Buyurtma topilmadi.';
+const COMMENT_EXISTS_TEXT = 'Izohingiz avval saqlangan';
+
+function trackingRow(env: Env, orderId?: string) {
+  return [{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders${orderId ? `&order=${encodeURIComponent(orderId)}` : ''}` } }];
+}
+
+const starRow = (kind: 'rf' | 'rc', orderId: string) => [1, 2, 3, 4, 5].map(n => ({ text: `${n}⭐`, callback_data: `${kind}|${orderId}|${n}` }));
+
+/** The "order completed" message at its current step: food question, courier question or thanks. */
+function ratingView(env: Env, order: RatingOrder, rating: Rating | null): { text: string; rows: any[][] } {
+  const base = customerStatusText(escapeHtml(order.id), 'completed', '', order.delivery_type || 'delivery') || '';
+  const rows: any[][] = [];
+  let text: string;
+  if (!rating) {
+    text = base + SURVEY_QUESTION;
+    rows.push(starRow('rf', order.id));
+  } else if (canRateCourier(order) && !rating.courierStars) {
+    text = `${base}\n\nTaom: ${rating.foodStars}⭐\n🛵 <b>Kuryer xizmatini baholang:</b>`;
+    rows.push(starRow('rc', order.id));
+  } else {
+    const courier = rating.courierStars ? ` · Kuryer: ${rating.courierStars}⭐` : '';
+    text = `${base}\n\nTaom: ${rating.foodStars}⭐${courier}\n\n🙏 <b>Bahoyingiz uchun rahmat!</b>`;
+    if (!rating.comment) rows.push([{ text: '✍️ Izoh qoldirish', callback_data: `rm|${order.id}` }]);
+  }
+  rows.push(trackingRow(env, order.id));
+  return { text, rows };
+}
+
+async function sendCommentPrompt(env: Env, chatId: number, orderId: string) {
+  await deliverTelegram(env, 'customer', chatId, `Izoh: buyurtma #${orderId}\n\nFikringizni shu xabarga javob qilib yozing (${RATING_COMMENT_MAX} belgigacha).`, {
+    force_reply: true,
+    input_field_placeholder: 'Fikringizni yozing',
+  });
+}
+
+/** The customer account linked to this Telegram user that the order belongs to, or null. */
+async function ratingOwner(env: Env, telegramId: unknown, order: RatingOrder): Promise<{ id: string; phone: string } | null> {
+  const { results } = await env.DB.prepare('SELECT id, phone FROM users WHERE telegram_id = ?').bind(Number(telegramId)).all<{ id: string; phone: string }>();
+  return (results || []).find(u => ownsOrder(order, u.phone)) || null;
+}
+
+async function handleRatingCallback(env: Env, cb: any, match: RegExpExecArray) {
+  const token = env.BOT_TOKEN;
+  const kind = match[1] || match[4];
+  const orderId = match[2] || match[5];
+  const stars = Number(match[3]);
+  const chatId = cb.message?.chat?.id;
+  let answerText: string | undefined;
+  let alert = false;
+  let after: (() => Promise<unknown>) | null = null;
+
+  const deny = (text: string) => {
+    answerText = text;
+    alert = true;
+  };
+  const rerender = async () => {
+    if (!chatId || !cb.message?.message_id) return;
+    const order = await loadRatingOrder(env.DB, orderId);
+    if (!order || order.status !== 'completed') return;
+    const view = ratingView(env, order, await getRating(env.DB, orderId));
+    await tgCall(token, 'editMessageText', {
+      chat_id: chatId,
+      message_id: cb.message.message_id,
+      text: view.text,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: view.rows },
+    });
+  };
+  const removeRatingButtons = () => setMessageButtons(token, cb.message, [trackingRow(env, orderId)]);
+
+  try {
+    const order = await loadRatingOrder(env.DB, orderId);
+    const owner = order ? await ratingOwner(env, cb.from?.id, order) : null;
+    if (!order) {
+      deny(NOT_FOUND_TEXT);
+      after = removeRatingButtons;
+    } else if (!owner) {
+      deny(NOT_YOURS_TEXT);
+    } else if (order.status === 'cancelled') {
+      deny(CANCELLED_TEXT);
+      after = removeRatingButtons;
+    } else if (order.status !== 'completed') {
+      // It may be completed again, so the buttons stay
+      deny(NOT_COMPLETED_TEXT);
+    } else {
+      const who = { userId: owner.id, phone: owner.phone, source: 'bot' as const };
+      const current = kind === 'rf' ? null : await getRating(env.DB, orderId);
+      if (kind !== 'rf' && !current) {
+        after = rerender; // the food comes first
+      } else if (kind === 'rm') {
+        if (current!.comment) {
+          answerText = COMMENT_EXISTS_TEXT;
+          after = rerender;
+        } else {
+          after = () => sendCommentPrompt(env, Number(chatId ?? cb.from.id), orderId);
+        }
+      } else if (kind === 'rc' && !current!.courierStars && !canRateCourier(order)) {
+        deny("Bu buyurtmada kuryerni baholab bo'lmaydi.");
+        after = rerender;
+      } else {
+        const r = await saveRating(env.DB, order, kind === 'rf' ? { ...who, foodStars: stars } : { ...who, courierStars: stars });
+        if (!r.ok) {
+          deny(NOT_COMPLETED_TEXT);
+        } else {
+          const saved = kind === 'rf' ? r.rating.foodStars : r.rating.courierStars;
+          answerText = r.stored ? `Rahmat! ${saved}⭐` : `Bahoyingiz avval saqlangan: ${saved}⭐`;
+          after = rerender;
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Rating callback error:', e);
+    deny("Xatolik yuz berdi. Qayta urinib ko'ring.");
+    after = null;
+  }
+  // Exactly one answer per press, then the message is updated
+  await answerCallback(token, cb.id, answerText, alert);
+  if (after) await after();
+}
+
+/** The customer replied to the comment prompt. */
+async function handleRatingComment(env: Env, message: any, orderId: string, text: string) {
+  const chatId: number = message.chat.id;
+  if (text.length > RATING_COMMENT_MAX) {
+    await deliverTelegram(env, 'customer', chatId, `Izoh juda uzun. ${RATING_COMMENT_MAX} belgigacha qisqartirib, qayta yuboring.`);
+    await sendCommentPrompt(env, chatId, orderId);
+    return;
+  }
+  const say = (reply: string) => deliverTelegram(env, 'customer', chatId, reply, customerKeyboard(true));
+  const order = await loadRatingOrder(env.DB, orderId);
+  const owner = order ? await ratingOwner(env, message.from?.id, order) : null;
+  if (!order || !owner) return say(NOT_YOURS_TEXT);
+  if (order.status !== 'completed') return say(order.status === 'cancelled' ? CANCELLED_TEXT : NOT_COMPLETED_TEXT);
+  const r = await saveRating(env.DB, order, { comment: text, userId: owner.id, phone: owner.phone, source: 'bot' });
+  if (!r.ok) return say(r.reason === 'need_food' ? 'Avval taomni baholang.' : NOT_COMPLETED_TEXT);
+  return say(r.stored ? '✅ Izohingiz saqlandi. Rahmat!' : COMMENT_EXISTS_TEXT);
+}
+
+// -------------------------------------------------------------------------
 // CUSTOMER BOT
 // -------------------------------------------------------------------------
 
@@ -321,6 +484,11 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
       const cb = update.callback_query;
       const chatId = cb.message?.chat?.id;
       const data = String(cb.data || '');
+      const ratingMatch = RATING_CALLBACK_RE.exec(data);
+      if (ratingMatch) {
+        await handleRatingCallback(env, cb, ratingMatch);
+        return new Response('OK');
+      }
       const known = ['cb_branches', 'cb_contact', 'cb_status'].includes(data);
       await answerCallback(token, cb.id, known ? undefined : STALE_BUTTON_TEXT, !known);
 
@@ -430,6 +598,14 @@ export async function handleTelegramWebhook(request: Request, env: Env): Promise
         `Bu yerda fayl va rasmlar qabul qilinmaydi. Buyurtma uchun pastdagi tugmani bosing, savol bo'lsa: ☎️ ${escapeHtml(support.phone)}`,
         { inline_keyboard: [...supportRow(support), [{ text: '🍔 Buyurtma berish', web_app: { url: webappUrl } }]] },
       );
+      return new Response('OK');
+    }
+
+    // 5. A reply to the "leave a comment" prompt
+    const reply = message.reply_to_message;
+    const prompt = reply?.from?.is_bot ? COMMENT_PROMPT_RE.exec(String(reply.text || '')) : null;
+    if (prompt && text && !text.startsWith('/') && !MENU_TEXTS.includes(text)) {
+      await handleRatingComment(env, message, prompt[1], text);
       return new Response('OK');
     }
 
@@ -737,12 +913,7 @@ export async function handleStaffTelegramWebhook(request: Request, env: Env): Pr
         }
         await answerCallback(token, cb.id, `✅ #${orderId}: ${label}`);
         await setMessageButtons(token, cb.message, withoutOrderButtons(cb.message, orderId, nextStatus));
-        const order = r.order;
-        const phone = order.customer_phone || order.phone;
-        const customerText = customerStatusText(escapeHtml(orderId), nextStatus, '', order.delivery_type);
-        if (phone && customerText) {
-          await notifyCustomer(env, phone, customerText, orderId).catch(e => console.error('Customer status notify error:', e));
-        }
+        await notifyOrderStatus(env, r.order, nextStatus).catch(e => console.error('Customer status notify error:', e));
         if (nextStatus === 'ready') await notifyCouriersOrderReady(env, orderId).catch(e => console.error('Courier ready notify error:', e));
         return new Response('OK');
       }
@@ -1058,12 +1229,37 @@ export async function notifyStaffOrderCancelled(env: Env, order: { id: string; b
   }
 }
 
-export async function notifyCustomer(env: Env, phone: string, text: string, orderId?: string) {
+export async function notifyCustomer(env: Env, phone: string, text: string, orderId?: string, extraRows: any[][] = []) {
   const token = env.BOT_TOKEN;
   if (!token || !phone) return;
   const dbUser = await env.DB.prepare('SELECT telegram_id FROM users WHERE phone = ?').bind(normalizePhone(phone)).first<any>();
   if (!dbUser?.telegram_id) return;
   await deliverTelegram(env, 'customer', Number(dbUser.telegram_id), text, {
-    inline_keyboard: [[{ text: '📦 Buyurtmani kuzatish', web_app: { url: `${webappUrlOf(env)}?tab=orders${orderId ? `&order=${encodeURIComponent(orderId)}` : ''}` } }]],
+    inline_keyboard: [...extraRows, trackingRow(env, orderId)],
   });
+}
+
+/** Tells the customer about a status change. The first "completed" message also asks for a rating. */
+export async function notifyOrderStatus(
+  env: Env,
+  order: { id: string; phone?: string | null; customer_phone?: string | null; delivery_type?: string | null },
+  status: string,
+  safeReason = '',
+) {
+  let text = customerStatusText(escapeHtml(order.id), status, safeReason, order.delivery_type || 'delivery');
+  const phone = order.customer_phone || order.phone;
+  if (!text || !phone) return;
+  const extraRows: any[][] = [];
+  if (status === 'completed' && env.BOT_TOKEN) {
+    // The survey is an extra: if it can't be claimed, the status message still goes out
+    try {
+      if (await claimSurvey(env.DB, order.id, normalizePhone(phone))) {
+        text += SURVEY_QUESTION;
+        extraRows.push(starRow('rf', order.id));
+      }
+    } catch (e) {
+      console.error('Rating survey error:', e);
+    }
+  }
+  await notifyCustomer(env, phone, text, order.id, extraRows);
 }
